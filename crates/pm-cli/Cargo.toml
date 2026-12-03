@@ -9,13 +9,13 @@ repository.workspace = true
 keywords = ["package-manager", "assets", "packslip", "cli"]
 categories = ["command-line-utilities", "development-tools"]
 
-[[bin]]
-name = "pm"
-path = "src/main.rs"
-
 [package.metadata.docs.rs]
 all-features = true
 rustdoc-args = ["--cfg", "docsrs", "--cap-lints", "warn"]
+
+[[bin]]
+name = "pm"
+path = "src/main.rs"
 
 [dependencies]
 pm-core.workspace = true
