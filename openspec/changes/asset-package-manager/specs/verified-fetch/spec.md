@@ -16,10 +16,10 @@ It SHALL pin `scheme`, `issuer`, `key_id`, and `pin_workflow` in `pm.lock`.
 - **WHEN** a bundle is signed by a new repo or workflow not in `pm.lock`
 - **THEN** the check fails before writing any bytes to the store
 
-### Requirement: Platform-neutral artifacts and typed resources
+### Requirement: Platform-neutral artifacts and projection-selected resources
 
-`pm-fetch` SHALL select platform-neutral `[[artifact]]` entries (`os == None`, `arch == None`) or named `[[resource]]` rows (`archive`, `asset`, `repo`).
-It SHALL reject `exec` resources.
+`pm-fetch` SHALL select explicit `package.resource`, or `<projection.resource_prefix>/<mount>` when declared, or a platform-neutral `[[artifact]]` (`os == None`, `arch == None`).
+It SHALL support `archive`, `asset`, and `repo` sources and reject `exec` resources.
 
 #### Scenario: Exec resource is rejected
 

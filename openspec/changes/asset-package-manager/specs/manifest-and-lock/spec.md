@@ -2,14 +2,24 @@
 
 ## Purpose
 
-Define `pm.toml`, `pm.lock`, asset types, mount conflict rules, and nested manifest resolution in `pm-core`.
+Define generic `Projection` and `LayoutRule` types, built-in presets, `pm.toml`, `pm.lock`, mount conflict rules, and nested manifest resolution in `pm-core`.
 
 ## ADDED Requirements
+
+### Requirement: Generic projection registry with built-in presets
+
+`pm-core` SHALL model every target root as a generic `Projection` (`name`, `dir`, optional `resource_prefix`, optional `env_var`, `layout`).
+Built-in presets (`nu`, `kiban`, `skills`, `assets`) SHALL be concrete `Projection` instances, and `pm.toml` SHALL allow custom `[projections.<name>]` definitions.
+
+#### Scenario: Custom projection works like a built-in preset
+
+- **WHEN** `pm.toml` defines `[projections.schemas]` with `env_var = "SCHEMA_DIRS"` and a package with `projection = "schemas"`
+- **THEN** resolution validates and locks it with the same rules as `nu` or `skills`
 
 ### Requirement: Strict manifest parsing
 
 `pm-core` SHALL parse `pm.toml` with `deny_unknown_fields`.
-It SHALL accept `nu`, `kiban-pack`, `skill`, and `asset`, and reject unknown keys or invalid mounts.
+It SHALL reject unknown keys, unknown `projection` names, and invalid mounts.
 
 #### Scenario: Unknown field in manifest fails
 
@@ -21,19 +31,19 @@ It SHALL accept `nu`, `kiban-pack`, `skill`, and `asset`, and reject unknown key
 - **WHEN** a package sets `mount = "../outside"` or an absolute path
 - **THEN** validation fails before any fetch or link runs
 
-### Requirement: Mount uniqueness per asset type
+### Requirement: Mount uniqueness per projection
 
-`pm-core` SHALL reject any graph where two packages of the same asset type share one normalized `mount`.
+`pm-core` SHALL reject any graph where two packages targeting the same `projection` share one normalized `mount`.
 
-#### Scenario: Duplicate Nushell module mount fails closed
+#### Scenario: Duplicate mount within one projection fails closed
 
-- **WHEN** two `kind = "nu"` packages both map to `mount = "vsh"`
+- **WHEN** two packages targeting `projection = "nu"` both map to `mount = "vsh"`
 - **THEN** resolution fails with a conflict error naming both keys
 
 ### Requirement: Deterministic lockfile serialization
 
 `pm-core` SHALL write `pm.lock` sorted by package key.
-Each row SHALL record `source`, `version`, `kind`, `mount`, `signer` (when signed), download digest, and `tree_blake3`.
+Each row SHALL record `source`, `version`, `projection`, `mount`, `signer` (when signed), download digest, and `tree_blake3`.
 
 #### Scenario: Repeated lock on unchanged inputs is identical
 
@@ -47,4 +57,4 @@ Each row SHALL record `source`, `version`, `kind`, `mount`, `signer` (when signe
 #### Scenario: Nested module dependency is locked
 
 - **WHEN** package `a` contains a `pm.toml` that needs `b`
-- **THEN** `pm.lock` records both `a` and `b`, and version conflicts for one `(kind, mount)` fail closed
+- **THEN** `pm.lock` records both `a` and `b`, and version conflicts for one `(projection, mount)` fail closed

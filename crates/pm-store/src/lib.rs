@@ -1,9 +1,9 @@
-//! Read-only BLAKE3 store and symlink roots for `pm`.
+//! Read-only BLAKE3 store and generic symlink projections for `pm`.
 
-use pm_core::AssetClass;
+use pm_core::Projection;
 
-/// Returns the subfolder name under a link root for `class`.
+/// Returns the subfolder name under a link root for `projection`.
 #[must_use]
-pub const fn projection_subdir(class: &AssetClass) -> &'static str {
-    class.projection_dir()
+pub fn projection_subdir(projection: &Projection) -> &str {
+    &projection.dir
 }

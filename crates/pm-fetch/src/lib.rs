@@ -1,14 +1,9 @@
 //! Verified `packslip` v1, OCI digest, and pinned Git fetchers for `pm`.
 
-use pm_core::AssetClass;
+use pm_core::Projection;
 
-/// Default `packslip` v1 resource prefix for an [`AssetClass`].
+/// Default `packslip` v1 resource prefix configured on `projection`, if any.
 #[must_use]
-pub const fn default_resource_prefix(class: &AssetClass) -> &'static str {
-    match class {
-        AssetClass::Nu => "nu-module",
-        AssetClass::KibanPack => "kiban-pack",
-        AssetClass::Skill => "skill",
-        AssetClass::Asset => "asset",
-    }
+pub fn default_resource_prefix(projection: &Projection) -> Option<&str> {
+    projection.resource_prefix.as_deref()
 }

@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Define the read-only BLAKE3 global store, safe archive extract, symlink roots, and garbage collection (GC) in `pm-store`.
+Define the read-only BLAKE3 global store, safe archive extract, generic symlink projections, and garbage collection (GC) in `pm-store`.
 
 ## ADDED Requirements
 
@@ -16,9 +16,10 @@ Trees SHALL be read-only and renamed into place under a per-hash file lock.
 - **WHEN** two `pm sync` runs extract the same `tree_blake3` at once
 - **THEN** the file lock orders them and both leave one valid read-only tree
 
-### Requirement: Safe archive extraction
+### Requirement: Safe archive extraction and layout checks
 
 `pm-store` SHALL reject archives with absolute paths, `..` parts, hardlinks, device nodes, or symlinks pointing outside the tree root.
+It SHALL validate each extracted tree against its `Projection.layout` rule before committing to the store.
 
 #### Scenario: Archive with parent path is rejected
 
@@ -27,11 +28,11 @@ Trees SHALL be read-only and renamed into place under a per-hash file lock.
 
 ### Requirement: Single-root symlink projections without copying
 
-`pm-store` SHALL link installed packages by asset type into one folder (`<root>/nu`, `<root>/kiban`, `<root>/skills`, `<root>/assets`) with symlinks only.
+`pm-store` SHALL link installed packages by `Projection.dir` into `<root>/<projection.dir>/<mount>` with symlinks only, using no consumer-specific branches.
 
 #### Scenario: Nushell modules share one NU_LIB_DIRS path
 
-- **WHEN** a manifest installs three `kind = "nu"` packages named `vsh`, `nutest`, and `gitx`
+- **WHEN** a manifest installs three `projection = "nu"` packages named `vsh`, `nutest`, and `gitx`
 - **THEN** `<root>/nu` contains three symlinks to the store and `NU_LIB_DIRS` needs only that one path
 
 ### Requirement: Out-of-tree and local layouts

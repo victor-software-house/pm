@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Define `pm` commands, `--locked` and `--offline` rules, global profiles, and env exports in `pm-cli`.
+Define `pm` commands, `--locked` and `--offline` rules, global profiles, and projection-driven env exports in `pm-cli`.
 
 ## ADDED Requirements
 
@@ -21,15 +21,20 @@ It SHALL pass offline when every locked `tree_blake3` is already in the store.
 - **WHEN** `pm.toml` changes a version without updating `pm.lock` and `pm sync --locked` runs
 - **THEN** `pm` exits non-zero, names the drifted key, and does not change `pm.lock`
 
-### Requirement: Environment variable export
+### Requirement: Projection-driven environment export
 
-`pm env` SHALL print `NU_LIB_DIRS`, `KIBAN_PACKS_DIR`, `PM_SKILLS_DIR`, and `PM_ASSETS_DIR` for every asset type in the manifest.
+`pm env` SHALL print `env_var` exports for every active projection that configures one, including built-in presets (`NU_LIB_DIRS`, `KIBAN_PACKS_DIR`, `PM_SKILLS_DIR`, `PM_ASSETS_DIR`) and custom `[projections.<name>]` entries.
 It SHALL support `--shell nu`, `--shell sh`, and `--shell json`.
 
 #### Scenario: Nushell imports linked module via bare use
 
 - **WHEN** a shell loads `pm env --shell nu` and runs `nu -c 'use vsh/check.nu *'`
 - **THEN** Nushell loads `vsh/check.nu` from the single `NU_LIB_DIRS` root at parse time
+
+#### Scenario: Custom projection exports its own env var
+
+- **WHEN** a manifest defines `[projections.schemas]` with `env_var = "SCHEMA_DIRS"` and runs `pm env --shell json`
+- **THEN** the JSON output maps `SCHEMA_DIRS` to `<root>/schemas`
 
 ### Requirement: Integrity verification command
 
