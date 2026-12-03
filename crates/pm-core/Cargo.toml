@@ -1,0 +1,17 @@
+[package]
+name = "pm-core"
+description = "Manifest, lockfile, asset kinds, and resolution types for pm"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+keywords = ["package-manager", "assets", "packslip", "lockfile"]
+categories = ["development-tools"]
+
+[package.metadata.docs.rs]
+all-features = true
+rustdoc-args = ["--cfg", "docsrs", "--cap-lints", "warn"]
+
+[lints]
+workspace = true

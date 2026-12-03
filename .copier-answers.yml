@@ -1,0 +1,107 @@
+# Changes here will be overwritten by Copier; edit with `copier update --data`.
+_commit: v0.0.188
+_src_path: https://github.com/victor-software-house/templates.git
+build_os: linux
+cargo_min_publish_age: 3 days
+cargo_trusted_owners:
+- any-victor
+ci_runner: github-hosted
+clippy_disallowed_methods: []
+clippy_disallowed_types: []
+default_branch: main
+deny_bans:
+-   crate: tokio
+    reason: pm stays synchronous with zero async runtime
+-   crate: packslip
+    reason: only pm-fetch links packslip verification directly
+    wrappers:
+    - pm-fetch
+-   crate: blake3
+    reason: only pm-store hashes extracted trees directly
+    wrappers:
+    - pm-store
+-   crate: tar
+    reason: archive extraction stays isolated in pm-store
+    wrappers:
+    - pm-store
+-   crate: flate2
+    reason: archive decompression stays isolated in pm-store
+    wrappers:
+    - pm-store
+-   crate: zip
+    reason: zip extraction stays isolated in pm-store
+    wrappers:
+    - pm-store
+-   crate: unixd-os
+    reason: OS locking stays isolated in pm-store
+    wrappers:
+    - pm-store
+deny_ignore: []
+deny_licenses: []
+feature_sets: []
+generated_paths: []
+github_owner: victor-software-house
+layer: whole
+layout: workspace
+linux_image: ubuntu-26.04
+max_width: 100
+merge_queue: true
+merge_queue_cancel_lower: true
+mise_experimental: false
+nightly_fmt: true
+pieces:
+- hooks
+- lint_markdown
+- lint_toml
+- lint_typos
+- lint_shell
+- lint_prose
+- openspec
+- ci
+- drift_check
+- rust_tasks
+- rustfmt
+- clippy
+- cargo_lints
+- deny
+pieces_extra:
+- lint_workflows
+- machete
+- doc_tests
+- rustdoc
+platforms:
+- linux-x64
+- macos-arm64
+project: rust-crate
+prose_fail_level: suggestion
+published: false
+repository_id: 1482782182
+repository_visibility: public
+rust_asset_modules:
+- '**/src/assets.rs'
+rust_embedded_text_max_lines: 20
+rust_inline_snapshot_max_lines: 10
+rust_inline_test_max_lines: 40
+rust_nightly: nightly-2026-11-18
+rust_no_escaped_quote: true
+rust_placeholder_name_allow: []
+rust_placeholder_names: true
+rust_single_integration_binary: true
+rust_structure_max_dir_files: 12
+rust_structure_max_lines: 800
+rust_structure_warn_dir_files: 8
+rust_structure_warn_lines: 500
+rust_version: 1.100.0
+test_profiles: []
+tokio: false
+verify_tasks: []
+verify_timeout: 8
+workflow_policy:
+- drafts
+- concurrency
+- labels
+- permissions
+- pins
+- mise_env
+- scripts
+workflow_policy_namespaces: []
