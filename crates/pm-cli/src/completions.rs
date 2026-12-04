@@ -101,23 +101,7 @@ fn resolve_profile_target(args: &[OsString]) -> ProfileTarget {
     if global {
         return ProfileTarget::Global;
     }
-    if manifest.is_some() {
-        return ProfileTarget::Project(manifest);
-    }
-    if is_env_flag_true("PM_GLOBAL") {
-        return ProfileTarget::Global;
-    }
-    let env_manifest = env::var_os("PM_MANIFEST")
-        .filter(|val| !val.is_empty())
-        .map(PathBuf::from);
-    ProfileTarget::Project(env_manifest)
-}
-
-fn is_env_flag_true(name: &str) -> bool {
-    env::var(name).is_ok_and(|raw| {
-        let trimmed = raw.trim();
-        trimmed.eq_ignore_ascii_case("true") || trimmed == "1"
-    })
+    ProfileTarget::Project(manifest)
 }
 
 fn load_manifest_at(path: &Path) -> Option<Manifest> {
