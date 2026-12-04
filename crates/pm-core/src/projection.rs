@@ -320,8 +320,8 @@ pub(crate) fn normalize_safe_rel_path(raw: &str) -> Result<String, &'static str>
     if raw.is_empty() {
         return Err("path must not be empty");
     }
-    if raw.contains('\0') {
-        return Err("path must not contain NUL bytes");
+    if raw.bytes().any(|byte| byte < 0x20 || byte == 0x7f) {
+        return Err("path must not contain control characters");
     }
     if raw.starts_with('/') || raw.starts_with('\\') {
         return Err("path must be relative");

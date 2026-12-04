@@ -109,7 +109,7 @@ fn rejects_traversal_and_absolute_mounts() {
             source = "packslip:github.com/example/nu-lib"
             version = "0.1.0"
             projection = "nu"
-            mount = "{bad_mount}"
+            mount = '{bad_mount}'
         "#};
         let err = Manifest::parse(&raw).expect_err("unsafe mount must fail");
         assert!(
