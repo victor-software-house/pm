@@ -10,7 +10,7 @@ It checks each signature and hash, unpacks files into a store, and links them in
 
 ## Scope
 
-Use `pm` when a repo or user profile lists packs in `pm.toml` and pins them in `pm.lock`.
+Use `pm` when a repo or global profile declares packs in `pm.toml` and pins them in `pm.lock`.
 Run `pm describe --format json` or `pm skill` for the full list of verbs and flags.
 
 ## Rules
