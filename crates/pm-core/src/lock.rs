@@ -32,6 +32,15 @@ pub struct LockedSigner {
     /// Forge repo ID from the cert, when set.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub repository_id: Option<String>,
+    /// Project name recorded in the verified statement (tracks renames).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub signed_project: Option<String>,
+    /// Signer fingerprint (`ps1_...` for keyless or minisign key fingerprint).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fingerprint: Option<String>,
+    /// Who attested the release (`vendor` or `repackager`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub attested_by: Option<String>,
 }
 
 /// One locked package under `[packages.<key>]` in `pm.lock`.
@@ -52,15 +61,22 @@ pub struct LockedPackage {
     /// Subpath inside the store tree, when set.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub subpath: Option<String>,
+    /// Subpath derived from a verified `packslip:` `archive` or `repo`
+    /// resource.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub resource_subpath: Option<String>,
     /// Strip top folder flag from `pm.toml`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub strip_prefix: Option<bool>,
     /// Signer pin (required for `packslip:` sources).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub signer: Option<LockedSigner>,
-    /// Archive SHA-256 hash (64 lowercase hex chars).
+    /// Archive or asset SHA-256 hash (64 lowercase hex chars).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub archive_sha256: Option<String>,
+    /// Pinned 40-hex source commit SHA for `repo`-backed `packslip:` resources.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source_commit: Option<String>,
     /// OCI manifest digest (`sha256:<64-hex>`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub manifest_digest: Option<String>,
@@ -76,6 +92,29 @@ impl LockedPackage {
     #[must_use]
     pub fn should_strip_prefix(&self) -> bool {
         self.strip_prefix.unwrap_or(true)
+    }
+
+    /// Combines any `packslip:` resource subpath and declared `subpath`.
+    #[must_use]
+    pub fn effective_subpath(&self) -> Option<String> {
+        match (self.resource_subpath.as_deref(), self.subpath.as_deref()) {
+            (Some(base), Some(extra)) => {
+                let b = base.trim_matches('/');
+                let e = extra.trim_matches('/');
+                if b.is_empty() {
+                    (!e.is_empty()).then(|| e.to_owned())
+                } else if e.is_empty() {
+                    Some(b.to_owned())
+                } else {
+                    Some(format!("{b}/{e}"))
+                }
+            }
+            (Some(base), None) => Some(base.trim_matches('/').to_owned()).filter(|s| !s.is_empty()),
+            (None, Some(extra)) => {
+                Some(extra.trim_matches('/').to_owned()).filter(|s| !s.is_empty())
+            }
+            (None, None) => None,
+        }
     }
 }
 
@@ -165,6 +204,17 @@ impl Lockfile {
                     CoreError::InvalidRelativePath {
                         package: key.clone(),
                         field: "subpath",
+                        path: subpath.clone(),
+                        reason: reason.to_owned(),
+                    }
+                })?;
+            }
+
+            if let Some(subpath) = &entry.resource_subpath {
+                normalize_safe_rel_path(subpath).map_err(|reason| {
+                    CoreError::InvalidRelativePath {
+                        package: key.clone(),
+                        field: "resource_subpath",
                         path: subpath.clone(),
                         reason: reason.to_owned(),
                     }
@@ -391,6 +441,24 @@ fn compare_locked_fields(
             spec.should_strip_prefix()
         ));
     }
+
+    if let Some(expected_fp) = &spec.fingerprint {
+        let locked_fp = locked
+            .signer
+            .as_ref()
+            .and_then(|signer| signer.fingerprint.as_deref());
+        if locked_fp != Some(expected_fp.as_str()) {
+            push(format!(
+                "signer fingerprint changed from {locked_fp:?} to '{expected_fp}'"
+            ));
+        }
+    }
+
+    if spec.pubkey.is_some()
+        && locked.signer.as_ref().map(|signer| signer.scheme.as_str()) != Some("sigstore-key")
+    {
+        push("manifest pins 'pubkey' but pm.lock is not signed with 'sigstore-key'".to_owned());
+    }
 }
 
 fn validate_locked_hashes(
@@ -418,6 +486,17 @@ fn validate_locked_hashes(
         });
     }
 
+    if let Some(commit) = &entry.source_commit
+        && !is_valid_git_commit_sha(commit)
+    {
+        return Err(CoreError::InvalidDigest {
+            package: key.to_owned(),
+            field: "source_commit",
+            digest: commit.clone(),
+            reason: "expected 40 lowercase hex characters".to_owned(),
+        });
+    }
+
     if let Some(digest) = &entry.manifest_digest
         && !is_valid_sha256_digest(digest)
     {
@@ -437,10 +516,11 @@ fn validate_locked_hashes(
                     reason: "locked packslip package requires a 'signer' pin".to_owned(),
                 });
             }
-            if entry.archive_sha256.is_none() {
+            if entry.archive_sha256.is_none() && entry.source_commit.is_none() {
                 return Err(CoreError::InvalidPin {
                     package: key.to_owned(),
-                    reason: "locked packslip package requires 'archive_sha256'".to_owned(),
+                    reason: "locked packslip package requires 'archive_sha256' or 'source_commit'"
+                        .to_owned(),
                 });
             }
         }

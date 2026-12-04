@@ -196,6 +196,9 @@ fn parses_packslip_oci_and_git_sources() {
         "git:https://github.com/example/repo.git"
     );
 
+    let domain = PackageSource::parse("pkg", "packslip:mise.jdx.dev").expect("bare host packslip");
+    assert_eq!(domain.as_canonical_string(), "packslip:mise.jdx.dev");
+
     let bad = PackageSource::parse("pkg", "http://example.com/archive.tar.gz")
         .expect_err("http scheme must be rejected");
     assert!(matches!(
@@ -203,6 +206,53 @@ fn parses_packslip_oci_and_git_sources() {
         CoreError::InvalidSource {
             package: _,
             source_spec: _,
+            reason: _,
+        }
+    ));
+}
+
+#[test]
+fn validates_packslip_fingerprint_and_pubkey_pins() {
+    let valid_fp = indoc! {r#"
+        [packages.mise]
+        source = "packslip:mise.jdx.dev"
+        version = "2026.1.0"
+        projection = "skills"
+        fingerprint = "ps1_snirenkjwr7m5ozgcufameodnm"
+    "#};
+    let manifest = Manifest::parse(valid_fp).expect("valid fingerprint parses");
+    assert_eq!(
+        manifest.packages["mise"].fingerprint.as_deref(),
+        Some("ps1_snirenkjwr7m5ozgcufameodnm")
+    );
+
+    let both = indoc! {r#"
+        [packages.mise]
+        source = "packslip:mise.jdx.dev"
+        version = "2026.1.0"
+        projection = "skills"
+        fingerprint = "ps1_snirenkjwr7m5ozgcufameodnm"
+        pubkey = "RWQf6LRCGA9i53mlYecO4IzT51TGPpvWucNSCh1CBM0QTaLn73Y7GFO3"
+    "#};
+    assert!(matches!(
+        Manifest::parse(both).expect_err("both pins must fail"),
+        CoreError::InvalidPin {
+            package: _,
+            reason: _,
+        }
+    ));
+
+    let bad_fp = indoc! {r#"
+        [packages.mise]
+        source = "packslip:mise.jdx.dev"
+        version = "2026.1.0"
+        projection = "skills"
+        fingerprint = "not_a_fingerprint"
+    "#};
+    assert!(matches!(
+        Manifest::parse(bad_fp).expect_err("bad fingerprint must fail"),
+        CoreError::InvalidPin {
+            package: _,
             reason: _,
         }
     ));

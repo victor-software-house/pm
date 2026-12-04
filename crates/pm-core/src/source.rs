@@ -43,15 +43,19 @@ impl PackageSource {
 
         if let Some(project) = raw.strip_prefix("packslip:") {
             let trimmed = project.trim();
+            let host = trimmed.split('/').next().unwrap_or_default();
+            let valid_host = !host.is_empty() && (host.contains('.') || host == "localhost");
             if trimmed.is_empty()
+                || !valid_host
                 || trimmed.contains("://")
                 || trimmed.starts_with('/')
                 || trimmed.ends_with('/')
+                || trimmed.contains("//")
                 || trimmed.contains("..")
-                || !trimmed.contains('/')
+                || trimmed.bytes().any(|b| b.is_ascii_whitespace())
             {
                 return Err(make_err(
-                    "packslip source must be 'packslip:<host>/<path>' without scheme",
+                    "packslip source must be 'packslip:<host>[/<path>]' without scheme",
                 ));
             }
             return Ok(Self::Packslip {

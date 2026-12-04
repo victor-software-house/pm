@@ -8,13 +8,29 @@ license.workspace = true
 repository.workspace = true
 keywords = ["package-manager", "packslip", "sigstore", "oci"]
 categories = ["development-tools"]
+autotests = false
 
 [package.metadata.docs.rs]
 all-features = true
 rustdoc-args = ["--cfg", "docsrs", "--cap-lints", "warn"]
 
 [dependencies]
+hex.workspace = true
+jiff.workspace = true
+packslip.workspace = true
 pm-core.workspace = true
+pm-store.workspace = true
+rustls.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+tempfile.workspace = true
+thiserror.workspace = true
+ureq.workspace = true
+
+[[test]]
+name = "it"
+path = "tests/it/main.rs"
 
 [lints]
 workspace = true

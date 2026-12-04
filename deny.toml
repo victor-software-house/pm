@@ -10,8 +10,12 @@ ignore = []
 [licenses]
 allow = [
     "MIT",
+    "MIT-0",
     "Apache-2.0",
     "Apache-2.0 WITH LLVM-exception",
+    "BSD-3-Clause",
+    "CDLA-Permissive-2.0",
+    "ISC",
     "Unicode-3.0",
     "Zlib",
 ]
@@ -31,7 +35,7 @@ highlight = "all"
 deny = [
     { crate = "openssl", reason = "TLS is rustls" },
     { crate = "native-tls", reason = "TLS is rustls" },
-    { crate = "tokio", reason = "pm stays synchronous with zero async runtime" },
+    { crate = "tokio", wrappers = ["packslip", "hyper", "hyper-rustls", "hyper-util", "reqwest", "tokio-rustls", "tower", "wasm-bindgen-futures"], reason = "pm workspace crates stay synchronous; only packslip's internal Rekor client pulls tokio" },
     { crate = "packslip", wrappers = ["pm-fetch"], reason = "only pm-fetch links packslip verification directly" },
     { crate = "blake3", wrappers = ["pm-store"], reason = "only pm-store hashes extracted trees directly" },
     { crate = "tar", wrappers = ["pm-store"], reason = "archive extraction stays isolated in pm-store" },
@@ -41,6 +45,12 @@ deny = [
 ]
 skip = [
     { crate = "syn@2", reason = "zeroize_derive pulled by zip 9.9.0 still requires syn 2" },
+    { crate = "const-oid@0.9.6", reason = "sigstore 0.16 pulled by packslip 1.11.6 requires const-oid 0.9 while packslip uses 0.10" },
+    { crate = "der@0.7.10", reason = "sigstore 0.16 pulled by packslip 1.11.6 requires der 0.7 while x509-cert 0.3 uses 0.8" },
+    { crate = "der_derive@0.7.3", reason = "der 0.7 pulled by sigstore 0.16 requires der_derive 0.7 while der 0.8 uses 0.8" },
+    { crate = "spki@0.7.3", reason = "sigstore 0.16 pulled by packslip 1.11.6 requires spki 0.7 while x509-cert 0.3 uses 0.8" },
+    { crate = "untrusted@0.7.1", reason = "aws-lc-rs 1.19 requires untrusted 0.7 while rustls-webpki 0.103 requires 0.9" },
+    { crate = "x509-cert@0.2.5", reason = "sigstore 0.16 pulled by packslip 1.11.6 requires x509-cert 0.2 while packslip uses 0.3" },
 ]
 
 # Declarations repeated outside [workspace.dependencies], and unused entries.
