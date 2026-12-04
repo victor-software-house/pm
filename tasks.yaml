@@ -1,0 +1,27 @@
+# yaml-language-server: $schema=https://github.com/victor-software-house/qctl/releases/download/v0.6.0/tasks.schema.json
+schema_version: 6
+prefix: PM
+
+style:
+  timezone: "-03:00"
+  section_order: [queue, horizon, archive]
+active: PM-001
+
+queue:
+  - id: PM-001
+    title: Implement signed, locked non-binary asset manager (pm-core, pm-store, pm-fetch, pm-cli)
+    scope: crates/pm-core, crates/pm-store, crates/pm-fetch, crates/pm-cli
+    outcome: >-
+      pm resolves, verifies, locks, stores, and symlink-projects Nushell modules,
+      rule packs, agent skills, and pinned assets from packslip v1, OCI digests,
+      and pinned Git commits without copying files into repositories.
+    blocked_by: []
+    plan: openspec/changes/asset-package-manager/proposal.md
+    acceptance:
+      - pm.toml and pm.lock parse with deny_unknown_fields and round-trip deterministically.
+      - packslip v1 bundles verify Sigstore/minisign identity and SHA-256 digests before extraction.
+      - Content-addressed BLAKE3 store extracts read-only trees under file lock and projects symlinks into one root per asset kind.
+      - pm sync --locked succeeds offline when warm and refuses drift, digest mismatches, or signer changes.
+      - pm env prints NU_LIB_DIRS and kind roots so Nushell modules load via bare use statements.
+horizon: []
+archive: []

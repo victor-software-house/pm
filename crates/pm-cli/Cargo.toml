@@ -1,0 +1,26 @@
+[package]
+name = "pm-cli"
+description = "Signed, locked package manager CLI for non-binary assets"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+keywords = ["package-manager", "assets", "packslip", "cli"]
+categories = ["command-line-utilities", "development-tools"]
+
+[package.metadata.docs.rs]
+all-features = true
+rustdoc-args = ["--cfg", "docsrs", "--cap-lints", "warn"]
+
+[[bin]]
+name = "pm"
+path = "src/main.rs"
+
+[dependencies]
+pm-core.workspace = true
+pm-fetch.workspace = true
+pm-store.workspace = true
+
+[lints]
+workspace = true

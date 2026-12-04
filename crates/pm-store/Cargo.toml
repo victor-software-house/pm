@@ -1,0 +1,20 @@
+[package]
+name = "pm-store"
+description = "Content-addressed BLAKE3 global store and symlink projections for pm"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+keywords = ["package-manager", "store", "blake3", "assets"]
+categories = ["development-tools"]
+
+[package.metadata.docs.rs]
+all-features = true
+rustdoc-args = ["--cfg", "docsrs", "--cap-lints", "warn"]
+
+[dependencies]
+pm-core.workspace = true
+
+[lints]
+workspace = true
