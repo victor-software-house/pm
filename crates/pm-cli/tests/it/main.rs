@@ -1,0 +1,390 @@
+//! End-to-end integration tests for the `pm` CLI binary.
+
+use std::collections::BTreeMap;
+use std::os::unix::fs::PermissionsExt as _;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Output};
+use std::{fs, io};
+
+use indoc::{formatdoc, indoc};
+use serde_json::Value;
+use tempfile::TempDir;
+
+struct TestEnv {
+    temp: TempDir,
+    project_dir: PathBuf,
+    store_dir: PathBuf,
+    state_dir: PathBuf,
+    config_dir: PathBuf,
+}
+
+impl TestEnv {
+    fn new() -> io::Result<Self> {
+        let temp = TempDir::new()?;
+        let project_dir = temp.path().join("project");
+        let store_dir = temp.path().join("data").join("pm").join("store");
+        let state_dir = temp.path().join("state").join("pm");
+        let config_dir = temp.path().join("config");
+        fs::create_dir_all(&project_dir)?;
+        fs::create_dir_all(&config_dir)?;
+        Ok(Self {
+            temp,
+            project_dir,
+            store_dir,
+            state_dir,
+            config_dir,
+        })
+    }
+
+    fn pm(&self, args: &[&str]) -> io::Result<Output> {
+        Command::new(env!("CARGO_BIN_EXE_pm"))
+            .current_dir(&self.project_dir)
+            .args(args)
+            .env("PM_STORE_DIR", &self.store_dir)
+            .env("PM_STATE_DIR", &self.state_dir)
+            .env("XDG_CONFIG_HOME", &self.config_dir)
+            .env_remove("PM_OFFLINE")
+            .env_remove("PM_LOCKED")
+            .env_remove("PM_LOCAL")
+            .env_remove("PM_GLOBAL")
+            .env_remove("PM_FORMAT")
+            .output()
+    }
+
+    fn create_git_repo(&self, name: &str, files: &[(&str, &str)]) -> io::Result<(String, String)> {
+        let repo_dir = self.temp.path().join("repos").join(name);
+        fs::create_dir_all(&repo_dir)?;
+        for (rel, body) in files {
+            let target = repo_dir.join(rel);
+            if let Some(parent) = target.parent() {
+                fs::create_dir_all(parent)?;
+            }
+            fs::write(&target, body)?;
+        }
+
+        let run = |args: &[&str]| -> io::Result<String> {
+            let out = Command::new("git")
+                .current_dir(&repo_dir)
+                .args(args)
+                .output()?;
+            if !out.status.success() {
+                return Err(io::Error::other(format!(
+                    "git {:?} failed: {}",
+                    args,
+                    String::from_utf8_lossy(&out.stderr)
+                )));
+            }
+            Ok(String::from_utf8_lossy(&out.stdout).trim().to_owned())
+        };
+
+        run(&["init", "--quiet", "--initial-branch=main"])?;
+        run(&["config", "user.email", "test@example.com"])?;
+        run(&["config", "user.name", "Test"])?;
+        run(&["add", "."])?;
+        run(&["commit", "--quiet", "-m", "initial"])?;
+        let sha = run(&["rev-parse", "HEAD"])?;
+        Ok((repo_dir.display().to_string(), sha))
+    }
+}
+
+fn assert_ok(out: &Output, label: &str) -> String {
+    assert!(
+        out.status.success(),
+        "{label} failed (status {:?}): stdout={:?}, stderr={:?}",
+        out.status.code(),
+        String::from_utf8_lossy(&out.stdout),
+        String::from_utf8_lossy(&out.stderr),
+    );
+    String::from_utf8_lossy(&out.stdout).into_owned()
+}
+
+fn make_writable_and_corrupt(file: &Path) -> io::Result<()> {
+    if let Some(parent) = file.parent() {
+        fs::set_permissions(parent, fs::Permissions::from_mode(0o755))?;
+    }
+    fs::set_permissions(file, fs::Permissions::from_mode(0o644))?;
+    fs::write(file, "tampered content\n")
+}
+
+#[test]
+fn offline_locked_sync_drift_rejection_and_verify_tamper_detection() {
+    let env = TestEnv::new().expect("test env");
+    let (repo_url, sha) = env
+        .create_git_repo("nu-lib", &[("mod.nu", "export def hello [] { 'hi' }\n")])
+        .expect("git fixture");
+
+    let manifest = formatdoc! {r#"
+        [packages.vsh-nu]
+        source = "git:{repo_url}"
+        rev = "{sha}"
+        projection = "nu"
+        mount = "vsh"
+    "#};
+    let manifest_path = env.project_dir.join("pm.toml");
+    fs::write(&manifest_path, &manifest).expect("write pm.toml");
+
+    // Lock populates store and writes deterministic pm.lock.
+    let lock_out = env.pm(&["lock", "--json"]).expect("run pm lock");
+    let lock_json: Value = serde_json::from_str(&assert_ok(&lock_out, "pm lock")).expect("json");
+    assert_eq!(lock_json["package_count"], 1);
+    let lock_bytes = fs::read(env.project_dir.join("pm.lock")).expect("read pm.lock");
+
+    // Warm-store offline --locked sync succeeds with zero network and clean
+    // project dir.
+    let sync_out = env
+        .pm(&["sync", "--locked", "--offline", "--json"])
+        .expect("run pm sync");
+    let sync_json: Value = serde_json::from_str(&assert_ok(&sync_out, "pm sync")).expect("json");
+    assert_eq!(sync_json["fetched_count"], 0);
+    assert_eq!(sync_json["link_count"], 1);
+    assert!(!env.project_dir.join(".pm").exists());
+
+    // Verify and list report healthy store entry.
+    assert_ok(&env.pm(&["verify"]).expect("run verify"), "pm verify");
+    let list_out = env.pm(&["list", "--json"]).expect("run list");
+    let list_json: Value = serde_json::from_str(&assert_ok(&list_out, "pm list")).expect("json");
+    assert_eq!(list_json["packages"][0]["store"], "present");
+    let tree_hash = list_json["packages"][0]["tree_blake3"]
+        .as_str()
+        .expect("tree hash")
+        .to_owned();
+
+    // Manifest drift under --locked fails without modifying pm.lock.
+    let drifted = manifest.replace(r#"mount = "vsh""#, r#"mount = "changed""#);
+    fs::write(&manifest_path, drifted).expect("write drifted pm.toml");
+    let drift_out = env
+        .pm(&["sync", "--locked", "--offline"])
+        .expect("run drift sync");
+    assert_eq!(drift_out.status.code(), Some(1));
+    assert!(
+        String::from_utf8_lossy(&drift_out.stderr).contains("vsh-nu"),
+        "stderr must name drifted package"
+    );
+    assert_eq!(
+        fs::read(env.project_dir.join("pm.lock")).expect("lock unchanged"),
+        lock_bytes
+    );
+
+    // Tampered store file fails pm verify with exit code 1.
+    fs::write(&manifest_path, &manifest).expect("restore pm.toml");
+    let stored_file = env.store_dir.join(&tree_hash).join("mod.nu");
+    make_writable_and_corrupt(&stored_file).expect("corrupt stored file");
+    let verify_out = env.pm(&["verify"]).expect("run tampered verify");
+    assert_eq!(verify_out.status.code(), Some(1));
+    assert!(
+        String::from_utf8_lossy(&verify_out.stderr).contains("vsh-nu"),
+        "verify stderr must name tampered package"
+    );
+}
+
+#[test]
+fn custom_projection_env_shells_path_and_optional_nushell_import() {
+    let env = TestEnv::new().expect("test env");
+    let (nu_repo, nu_sha) = env
+        .create_git_repo("nu-mod", &[("mod.nu", "export def hello [] { 'hi' }\n")])
+        .expect("nu repo");
+    let (schema_repo, schema_sha) = env
+        .create_git_repo("schemas", &[("v1.json", "{}\n")])
+        .expect("schema repo");
+
+    let manifest = formatdoc! {r#"
+        [projections.schemas]
+        dir = "schemas"
+        resource_prefix = "schema"
+        env_var = "SCHEMA_DIRS"
+
+        [packages.vsh-nu]
+        source = "git:{nu_repo}"
+        rev = "{nu_sha}"
+        projection = "nu"
+        mount = "vsh"
+
+        [packages.api-schemas]
+        source = "git:{schema_repo}"
+        rev = "{schema_sha}"
+        projection = "schemas"
+    "#};
+    fs::write(env.project_dir.join("pm.toml"), manifest).expect("write pm.toml");
+
+    assert_ok(
+        &env.pm(&["sync", "--local"]).expect("sync local"),
+        "pm sync --local",
+    );
+    assert!(env.project_dir.join(".pm/nu/vsh/mod.nu").is_file());
+    assert!(
+        env.project_dir
+            .join(".pm/schemas/api-schemas/v1.json")
+            .is_file()
+    );
+
+    let env_json_raw = assert_ok(
+        &env.pm(&["env", "--shell", "json", "--local"])
+            .expect("env json"),
+        "env json",
+    );
+    let env_map: BTreeMap<String, String> = serde_json::from_str(&env_json_raw).expect("env map");
+    assert!(env_map["NU_LIB_DIRS"].ends_with(".pm/nu"));
+    assert!(env_map["SCHEMA_DIRS"].ends_with(".pm/schemas"));
+
+    let env_sh = assert_ok(
+        &env.pm(&["env", "--shell", "sh", "--local"])
+            .expect("env sh"),
+        "env sh",
+    );
+    assert!(env_sh.contains("export NU_LIB_DIRS='"));
+    assert!(env_sh.contains("export SCHEMA_DIRS='"));
+
+    let env_nu = assert_ok(
+        &env.pm(&["env", "--shell", "nu", "--local"])
+            .expect("env nu"),
+        "env nu",
+    );
+    assert!(env_nu.contains("$env.NU_LIB_DIRS = ($env.NU_LIB_DIRS? | default [] | append '"));
+    assert!(env_nu.contains("$env.SCHEMA_DIRS = '"));
+
+    let proj_path = assert_ok(
+        &env.pm(&["path", "--projection", "schemas", "--local"])
+            .expect("path proj"),
+        "path --projection",
+    );
+    assert!(proj_path.trim().ends_with(".pm/schemas"));
+    let pkg_path = assert_ok(
+        &env.pm(&["path", "api-schemas", "--local"])
+            .expect("path pkg"),
+        "path pkg",
+    );
+    assert!(pkg_path.trim().ends_with(".pm/schemas/api-schemas"));
+
+    if let Ok(nu_check) = Command::new("nu").arg("--version").output()
+        && nu_check.status.success()
+    {
+        let nu_env_file = env.temp.path().join("pm-env.nu");
+        fs::write(&nu_env_file, format!("{env_nu}\n")).expect("write nu env");
+        let nu_out = Command::new("nu")
+            .arg("-n")
+            .arg("--env-config")
+            .arg(&nu_env_file)
+            .arg("-c")
+            .arg("use vsh; vsh hello")
+            .output()
+            .expect("run nu");
+        assert_eq!(assert_ok(&nu_out, "nu -n use vsh").trim(), "hi");
+    }
+}
+
+#[test]
+fn add_remove_preserves_comments_and_store_gc_reclaims_unused_trees() {
+    let env = TestEnv::new().expect("test env");
+    let (repo_url, sha) = env
+        .create_git_repo("helper", &[("mod.nu", "export def ok [] { true }\n")])
+        .expect("git fixture");
+
+    let initial = indoc! {r#"
+        # Top-level manifest comment
+        [settings]
+        layout = "state" # keep worktree clean
+    "#};
+    let manifest_path = env.project_dir.join("pm.toml");
+    fs::write(&manifest_path, initial).expect("write pm.toml");
+
+    let add_out = env
+        .pm(&[
+            "add",
+            &format!("git:{repo_url}"),
+            "--projection",
+            "nu",
+            "--rev",
+            &sha,
+            "--mount",
+            "helper",
+            "--json",
+        ])
+        .expect("run pm add");
+    assert_ok(&add_out, "pm add");
+
+    let after_add = fs::read_to_string(&manifest_path).expect("read pm.toml");
+    assert!(after_add.contains("# Top-level manifest comment"));
+    assert!(after_add.contains("# keep worktree clean"));
+
+    let status_out = env
+        .pm(&["store", "status", "--json"])
+        .expect("run store status");
+    let status_json: Value =
+        serde_json::from_str(&assert_ok(&status_out, "store status")).expect("json");
+    assert_eq!(status_json["tree_count"], 1);
+    assert_eq!(status_json["live_tree_count"], 1);
+    assert_eq!(status_json["unreferenced_tree_count"], 0);
+
+    assert_ok(
+        &env.pm(&["remove", "helper"]).expect("run remove"),
+        "pm remove",
+    );
+    let after_remove = fs::read_to_string(&manifest_path).expect("read pm.toml");
+    assert!(after_remove.contains("# Top-level manifest comment"));
+    assert!(!after_remove.contains("[packages.helper]"));
+
+    let dry_out = env
+        .pm(&["store", "gc", "--dry-run", "--json"])
+        .expect("run dry gc");
+    let dry_gc: Value =
+        serde_json::from_str(&assert_ok(&dry_out, "store gc --dry-run")).expect("json");
+    assert_eq!(dry_gc["dry_run"], true);
+    assert_eq!(dry_gc["removed_trees"].as_array().map(Vec::len), Some(1));
+
+    let apply_out = env.pm(&["store", "gc", "--json"]).expect("run apply gc");
+    let apply_gc: Value = serde_json::from_str(&assert_ok(&apply_out, "store gc")).expect("json");
+    assert_eq!(apply_gc["dry_run"], false);
+    assert_eq!(apply_gc["removed_trees"].as_array().map(Vec::len), Some(1));
+
+    let after_out = env
+        .pm(&["store", "status", "--json"])
+        .expect("run after status");
+    let after_status: Value =
+        serde_json::from_str(&assert_ok(&after_out, "store status after gc")).expect("json");
+    assert_eq!(after_status["tree_count"], 0);
+}
+
+#[test]
+fn global_profile_usage_exit_codes_completion_and_usage_spec() {
+    let env = TestEnv::new().expect("test env");
+    let (repo_url, sha) = env
+        .create_git_repo("global-skill", &[("SKILL.md", "# Global skill\n")])
+        .expect("git fixture");
+
+    let global_dir = env.config_dir.join("pm");
+    fs::create_dir_all(&global_dir).expect("create global dir");
+    fs::write(
+        global_dir.join("pm.toml"),
+        formatdoc! {r#"
+            [packages.global-skill]
+            source = "git:{repo_url}"
+            rev = "{sha}"
+            projection = "skills"
+        "#},
+    )
+    .expect("write global pm.toml");
+
+    assert_ok(
+        &env.pm(&["--global", "sync"]).expect("global sync"),
+        "pm --global sync",
+    );
+    assert!(global_dir.join("pm.lock").is_file());
+
+    // Invalid manifest returns exit code 2.
+    fs::write(env.project_dir.join("pm.toml"), "unknown_top_key = 1\n").expect("write bad toml");
+    let bad_out = env.pm(&["lock"]).expect("run bad lock");
+    assert_eq!(bad_out.status.code(), Some(2));
+
+    // Completion and --usage-spec succeed.
+    let comp = assert_ok(
+        &env.pm(&["completion", "zsh"]).expect("completion"),
+        "completion zsh",
+    );
+    assert!(!comp.trim().is_empty());
+    let usage = assert_ok(
+        &env.pm(&["--usage-spec"]).expect("usage spec"),
+        "--usage-spec",
+    );
+    assert!(usage.contains("sync"));
+    assert!(usage.contains("verify"));
+}

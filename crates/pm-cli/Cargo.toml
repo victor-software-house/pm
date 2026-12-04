@@ -8,6 +8,7 @@ license.workspace = true
 repository.workspace = true
 keywords = ["package-manager", "assets", "packslip", "cli"]
 categories = ["command-line-utilities", "development-tools"]
+autotests = false
 
 [package.metadata.docs.rs]
 all-features = true
@@ -18,9 +19,29 @@ name = "pm"
 path = "src/main.rs"
 
 [dependencies]
+anyhow.workspace = true
+clap.workspace = true
+ctl-core = { workspace = true, features = ["app", "completion", "usage"] }
 pm-core.workspace = true
-pm-fetch.workspace = true
+pm-fetch = { workspace = true, features = [
+  "git",
+  "http",
+  "oci",
+  "packslip",
+  "tuf-root",
+] }
 pm-store.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+toml_edit.workspace = true
+
+[dev-dependencies]
+indoc.workspace = true
+tempfile.workspace = true
+
+[[test]]
+name = "it"
+path = "tests/it/main.rs"
 
 [lints]
 workspace = true
