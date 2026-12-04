@@ -509,7 +509,10 @@ fn describe_skill_and_dynamic_completions() {
         "pm skill second",
     );
     assert_eq!(skill_first, skill_second);
-    assert!(skill_first.starts_with("---\nname: pm\n"));
+    assert!(skill_first.starts_with(indoc! {"
+        ---
+        name: pm
+    "}));
     assert!(skill_first.contains("## Triggers"));
     assert!(skill_first.contains("| `pm sync` |"));
 
