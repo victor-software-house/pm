@@ -1,29 +1,46 @@
-//! Thin `pm` command-line entrypoint.
+//! Thin CLI entrypoint for `pm`.
 
-use std::env;
-use std::process::ExitCode;
+mod cli;
+mod commands;
+mod context;
+mod manifest_edit;
+mod presentation;
+mod workspace;
 
-use pm_core::presets;
-use pm_fetch::MirrorConfig;
-use pm_store::StorePaths;
+use ctl_core::prelude::*;
+use ctl_core::shell;
+
+use crate::cli::{Cli, Command};
 
 fn main() -> ExitCode {
-    let mut args = env::args().skip(1);
-    if matches!(args.next().as_deref(), Some("--version" | "-V")) {
-        let nu = presets::nu();
-        let store_label = StorePaths::from_env().map_or_else(
-            |_err| "unset".to_owned(),
-            |paths| paths.store.display().to_string(),
-        );
-        let mirror = MirrorConfig::default();
-        let probe = mirror.rewrite("https://example.invalid");
-        println!(
-            "pm {} ({}:{store_label}:{probe})",
-            env!("CARGO_PKG_VERSION"),
-            nu.dir,
-        );
-        return ExitCode::SUCCESS;
+    App::<Cli>::new("pm")
+        .mounted_as("pm")
+        .completion()
+        .view(|cli| match &cli.command {
+            Command::Completion(_) | Command::Env(_) | Command::Path(_) => {
+                shell::view(cli.output.format)
+            }
+            Command::Lock
+            | Command::Sync(_)
+            | Command::Add(_)
+            | Command::Remove(_)
+            | Command::List
+            | Command::Verify
+            | Command::Store(_) => cli.output.view(),
+        })
+        .run(commands::execute)
+}
+
+#[cfg(test)]
+mod tests {
+    use clap::CommandFactory as _;
+    use ctl_core::parser;
+
+    use crate::cli::Cli;
+
+    #[test]
+    fn cli_debug_assert() {
+        parser::verify::<Cli>();
+        let _ = Cli::command();
     }
-    eprintln!("pm: commands are planned in openspec/changes/asset-package-manager/");
-    ExitCode::FAILURE
 }
