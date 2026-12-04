@@ -109,7 +109,11 @@ fn rejects_conflicting_nested_version() {
 
     assert!(matches!(
         err,
-        CoreError::NestedConflict { ref package, .. } if package == "common"
+        CoreError::NestedConflict {
+            ref package,
+            requester: _,
+            reason: _,
+        } if package == "common"
     ));
 }
 
@@ -146,5 +150,5 @@ fn rejects_dependency_cycle() {
     })
     .expect_err("dependency cycle must fail");
 
-    assert!(matches!(err, CoreError::DependencyCycle { .. }));
+    assert!(matches!(err, CoreError::DependencyCycle { cycle: _ }));
 }

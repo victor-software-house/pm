@@ -41,11 +41,11 @@ impl<'de> Visitor<'de> for LayoutRuleVisitor {
         formatter.write_str("a layout rule string or table")
     }
 
-    fn visit_str<E>(self, raw: &str) -> Result<Self::Value, E>
+    fn visit_str<E>(self, v: &str) -> Result<Self::Value, E>
     where
         E: DeError,
     {
-        match raw {
+        match v {
             "any" => Ok(LayoutRule::Any),
             "file" => Ok(LayoutRule::File),
             "directory" => Ok(LayoutRule::Directory),

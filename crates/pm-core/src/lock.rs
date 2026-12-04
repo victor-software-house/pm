@@ -291,23 +291,29 @@ fn check_locked_source_pin(
     drifts: &mut Vec<LockDrift>,
 ) {
     match source {
-        PackageSource::Oci { digest: None, .. } => {
+        PackageSource::Oci {
+            reference: _,
+            digest: None,
+        } => {
             drifts.push(LockDrift {
                 package: key.to_owned(),
                 reason: "oci source must include '@sha256:<digest>' under --locked".to_owned(),
             });
         }
-        PackageSource::Git { .. } if !spec.rev.as_deref().is_some_and(is_valid_git_commit_sha) => {
+        PackageSource::Git { url: _ }
+            if !spec.rev.as_deref().is_some_and(is_valid_git_commit_sha) =>
+        {
             drifts.push(LockDrift {
                 package: key.to_owned(),
                 reason: "git source must pin a 40-hex commit SHA under --locked".to_owned(),
             });
         }
-        PackageSource::Packslip { .. }
+        PackageSource::Packslip { project: _ }
         | PackageSource::Oci {
-            digest: Some(_), ..
+            reference: _,
+            digest: Some(_),
         }
-        | PackageSource::Git { .. } => {}
+        | PackageSource::Git { url: _ } => {}
     }
 }
 
@@ -333,9 +339,12 @@ fn compare_locked_fields(
     }
 
     let expected_version = match source {
-        PackageSource::Packslip { .. } => spec.version.as_deref(),
-        PackageSource::Git { .. } => spec.rev.as_deref(),
-        PackageSource::Oci { digest, .. } => digest.as_deref(),
+        PackageSource::Packslip { project: _ } => spec.version.as_deref(),
+        PackageSource::Git { url: _ } => spec.rev.as_deref(),
+        PackageSource::Oci {
+            reference: _,
+            digest,
+        } => digest.as_deref(),
     };
     if let Some(expected) = expected_version
         && locked.version != expected
@@ -421,7 +430,7 @@ fn validate_locked_hashes(
     }
 
     match source {
-        PackageSource::Packslip { .. } => {
+        PackageSource::Packslip { project: _ } => {
             if entry.signer.is_none() {
                 return Err(CoreError::InvalidPin {
                     package: key.to_owned(),
@@ -435,7 +444,10 @@ fn validate_locked_hashes(
                 });
             }
         }
-        PackageSource::Oci { digest, .. } => {
+        PackageSource::Oci {
+            reference: _,
+            digest,
+        } => {
             if digest.is_none() || entry.manifest_digest.is_none() {
                 return Err(CoreError::InvalidPin {
                     package: key.to_owned(),
@@ -444,7 +456,7 @@ fn validate_locked_hashes(
                 });
             }
         }
-        PackageSource::Git { .. } => {
+        PackageSource::Git { url: _ } => {
             if !is_valid_git_commit_sha(&entry.version) {
                 return Err(CoreError::InvalidPin {
                     package: key.to_owned(),

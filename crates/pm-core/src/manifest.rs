@@ -242,8 +242,8 @@ fn validate_package_pin(
     spec: &PackageSpec,
 ) -> Result<(), CoreError> {
     match source {
-        PackageSource::Packslip { .. } => {
-            let version = spec.version.as_deref().map(str::trim).unwrap_or_default();
+        PackageSource::Packslip { project: _ } => {
+            let version = spec.version.as_deref().map_or_default(str::trim);
             if version.is_empty() {
                 return Err(CoreError::InvalidPin {
                     package: key.to_owned(),
@@ -257,7 +257,10 @@ fn validate_package_pin(
                 });
             }
         }
-        PackageSource::Oci { .. } => {
+        PackageSource::Oci {
+            reference: _,
+            digest: _,
+        } => {
             if spec.rev.is_some() {
                 return Err(CoreError::InvalidPin {
                     package: key.to_owned(),
@@ -266,8 +269,8 @@ fn validate_package_pin(
                 });
             }
         }
-        PackageSource::Git { .. } => {
-            let rev = spec.rev.as_deref().map(str::trim).unwrap_or_default();
+        PackageSource::Git { url: _ } => {
+            let rev = spec.rev.as_deref().map_or_default(str::trim);
             if rev.is_empty() {
                 return Err(CoreError::InvalidPin {
                     package: key.to_owned(),

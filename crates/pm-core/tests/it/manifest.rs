@@ -94,7 +94,10 @@ fn rejects_unknown_projection() {
     let err = Manifest::parse(raw).expect_err("undeclared projection must fail");
     assert!(matches!(
         err,
-        CoreError::UnknownProjection { ref projection, .. } if projection == "undeclared"
+        CoreError::UnknownProjection {
+            package: _,
+            ref projection,
+        } if projection == "undeclared"
     ));
 }
 
@@ -110,7 +113,15 @@ fn rejects_traversal_and_absolute_mounts() {
         "#};
         let err = Manifest::parse(&raw).expect_err("unsafe mount must fail");
         assert!(
-            matches!(err, CoreError::InvalidRelativePath { field: "mount", .. }),
+            matches!(
+                err,
+                CoreError::InvalidRelativePath {
+                    package: _,
+                    field: "mount",
+                    path: _,
+                    reason: _,
+                }
+            ),
             "unexpected error for mount '{bad_mount}': {err}"
         );
     }
@@ -138,7 +149,8 @@ fn rejects_duplicate_mount_in_same_projection() {
         CoreError::MountConflict {
             ref projection,
             ref mount,
-            ..
+            first: _,
+            second: _,
         } if projection == "nu" && mount == "shared"
     ));
 }
@@ -186,5 +198,12 @@ fn parses_packslip_oci_and_git_sources() {
 
     let bad = PackageSource::parse("pkg", "http://example.com/archive.tar.gz")
         .expect_err("http scheme must be rejected");
-    assert!(matches!(bad, CoreError::InvalidSource { .. }));
+    assert!(matches!(
+        bad,
+        CoreError::InvalidSource {
+            package: _,
+            source_spec: _,
+            reason: _,
+        }
+    ));
 }

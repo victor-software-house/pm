@@ -1,21 +1,23 @@
 //! Error types returned by `pm-core` parsing, validation, and resolution.
 
 use thiserror::Error;
+use toml::de::Error as TomlDeError;
+use toml::ser::Error as TomlSerError;
 
 /// Error produced while parsing, validating, or resolving `pm` metadata.
 #[derive(Debug, Error)]
 pub enum CoreError {
     /// Failed to parse `pm.toml`.
     #[error("invalid manifest: {0}")]
-    ManifestParse(#[source] toml::de::Error),
+    ManifestParse(#[source] TomlDeError),
 
     /// Failed to encode `pm.toml` or `pm.lock`.
     #[error("failed to encode TOML: {0}")]
-    TomlEncode(#[source] toml::ser::Error),
+    TomlEncode(#[source] TomlSerError),
 
     /// Failed to parse `pm.lock`.
     #[error("invalid lockfile: {0}")]
-    LockfileParse(#[source] toml::de::Error),
+    LockfileParse(#[source] TomlDeError),
 
     /// Unsupported `pm.lock` schema version.
     #[error("unsupported lockfile version {found}; expected {expected}")]
