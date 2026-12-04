@@ -3,6 +3,7 @@
 use std::cell::OnceCell;
 use std::collections::BTreeMap;
 use std::fs;
+use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 
 use anyhow::Result;
@@ -165,12 +166,26 @@ fn run_remove(ctx: &ProjectContext, args: &RemoveArgs) -> Result<SyncReport> {
     commit_manifest_change(ctx, &staged, placement)
 }
 
+enum PriorLock {
+    Present(String),
+    Absent,
+    Unreadable,
+}
+
+fn read_prior_lock(lock_path: &Path) -> PriorLock {
+    match fs::read_to_string(lock_path) {
+        Ok(text) => PriorLock::Present(text),
+        Err(err) if err.kind() == ErrorKind::NotFound => PriorLock::Absent,
+        Err(_) => PriorLock::Unreadable,
+    }
+}
+
 fn commit_manifest_change(
     ctx: &ProjectContext,
     staged: &StagedManifest,
     placement: PlacementChoice,
 ) -> Result<SyncReport> {
-    let original_lock = fs::read_to_string(&ctx.lock_path).ok();
+    let prior_lock = read_prior_lock(&ctx.lock_path);
     let offline = OfflineMode::from_env();
     let backend = LiveBackend::new(ctx);
     let outcome = match sync_workspace(
@@ -183,25 +198,26 @@ fn commit_manifest_change(
     ) {
         Ok(outcome) => outcome,
         Err(err) => {
-            restore_lockfile(&ctx.lock_path, original_lock.as_deref());
+            restore_lockfile(&ctx.lock_path, &prior_lock);
             return Err(err);
         }
     };
     if let Err(err) = write_text_atomic(&ctx.manifest_path, &staged.rendered) {
-        restore_lockfile(&ctx.lock_path, original_lock.as_deref());
+        restore_lockfile(&ctx.lock_path, &prior_lock);
         return Err(err);
     }
     Ok(sync_report(&outcome))
 }
 
-fn restore_lockfile(lock_path: &Path, original: Option<&str>) {
-    match original {
-        Some(text) => {
+fn restore_lockfile(lock_path: &Path, prior: &PriorLock) {
+    match prior {
+        PriorLock::Present(text) => {
             let _ = write_text_atomic(lock_path, text);
         }
-        None => {
+        PriorLock::Absent => {
             let _ = fs::remove_file(lock_path);
         }
+        PriorLock::Unreadable => {}
     }
 }
 

@@ -1,0 +1,15 @@
+# Files mise installs for pm: the binary, shell completions, and usage spec.
+bin = ["pm"]
+
+# mise runs this on the first completion and caches it per version.
+[[resource]]
+kind = "completion"
+exec = ["pm", "completion", "{shell}"]
+shells = ["bash", "zsh", "fish", "powershell", "elvish"]
+
+# Usage spec packed into each release archive from `pm --usage-spec`.
+[[resource]]
+kind = "cli-spec"
+format = "usage"
+bin = "pm"
+archive = "share/usage/pm.kdl"
