@@ -351,7 +351,12 @@ fn extract_zip_reader<R: io::Read + Seek>(reader: R, dest_root: &Path) -> Result
             .map_err(|err| StoreError::InvalidArchive {
                 reason: err.to_string(),
             })?;
-        let raw_name = entry.name().to_owned();
+        let raw_name = entry
+            .name()
+            .map_err(|err| StoreError::InvalidArchive {
+                reason: err.to_string(),
+            })?
+            .into_owned();
         let rel = match sanitize_archive_path(Path::new(&raw_name), &raw_name)? {
             Some(clean) => clean,
             None => continue,
