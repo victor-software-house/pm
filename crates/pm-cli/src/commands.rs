@@ -330,7 +330,7 @@ fn run_verify(ctx: &ProjectContext) -> Result<VerifyReport> {
 
     for (key, entry) in &lockfile.packages {
         match verify_tree(&ctx.paths, &entry.tree_blake3) {
-            Ok(()) => rows.push(VerifyRow {
+            Ok(_) => rows.push(VerifyRow {
                 package: key.clone(),
                 tree_blake3: entry.tree_blake3.clone(),
                 ok: true,

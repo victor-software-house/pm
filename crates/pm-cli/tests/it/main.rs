@@ -380,7 +380,7 @@ fn global_profile_usage_exit_codes_completion_and_usage_spec() {
         &env.pm(&["completion", "zsh"]).expect("completion"),
         "completion zsh",
     );
-    assert!(!comp.trim().is_empty());
+    assert!(comp.contains("pm"), "zsh completion must mention pm");
     let usage = assert_ok(
         &env.pm(&["--usage-spec"]).expect("usage spec"),
         "--usage-spec",

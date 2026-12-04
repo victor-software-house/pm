@@ -27,7 +27,7 @@ Tracked as [PM-001][tasks].
 
 - [x] 4.1 Wire `pm` commands (`lock`, `sync`, `add`, `remove`, `env`, `path`, `list`, `verify`, `store`) on [`ctl-core`][ctl-core] with `--locked`, `--offline`, `--local`, and `--global`.
   Verify: tests prove offline `--locked` sync, drift failure, `pm verify`, custom roots, and `nu -n` `use <mount>/<mod>` via `pm env --shell nu`.
-- [x] 4.2 Add `verctl` release config (`.ctl/ver.yaml` and `packslip.sigstore.json` for `linux-x64-musl`, `linux-arm64-musl`, `darwin-arm64`) for `0.0.1`.
+- [ ] 4.2 Add `verctl` release config (`.ctl/ver.yaml` and `packslip.sigstore.json` for `linux-x64-musl`, `linux-arm64-musl`, `darwin-arm64`) for `0.0.1`.
   Verify: release dry-run prints a valid plan and `verify / Verify` passes.
 
 [tasks]: ../../../tasks.yaml

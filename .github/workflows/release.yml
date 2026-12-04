@@ -1,11 +1,9 @@
 name: Release
 
-# Releases any new version at HEAD on push to main or on demand.
+# Registers the release workflow on main for verctl bootstrap.
 # Builds darwin-arm64, linux-x64-musl, and linux-arm64-musl tarballs.
 # Signs packslip.sigstore.json, ships the GitHub Release, and updates the Version PR.
 on:
-  push:
-    branches: [main]
   workflow_dispatch:
 
 concurrency:

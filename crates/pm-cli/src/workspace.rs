@@ -92,9 +92,9 @@ pub(crate) fn lock_workspace(
             .as_ref()
             .and_then(|lock| lock.packages.get(&pkg.key));
         match fetcher.fetch(pkg, prev, &fetch_ctx) {
-            Ok(fetched) => {
-                let nested = read_nested_manifest(&fetched.stored.path, &fetched.locked)?;
-                locked_entries.insert(pkg.key.clone(), fetched.locked);
+            Ok(outcome) => {
+                let nested = read_nested_manifest(&outcome.stored.path, &outcome.locked)?;
+                locked_entries.insert(pkg.key.clone(), outcome.locked);
                 Ok(nested)
             }
             Err(err) => {
@@ -249,13 +249,13 @@ fn hydrate_missing_locked_trees(
             .get(key)
             .ok_or_else(|| runtime_error(format!("package '{key}' missing from pm.lock")))?;
         let pkg = resolved_package_from_lock(key, locked, manifest, &projections)?;
-        let fetched = fetcher
+        let outcome = fetcher
             .fetch(&pkg, Some(locked), &fetch_ctx)
             .map_err(|err| runtime_error(format!("failed to fetch '{key}': {err}")))?;
-        if fetched.stored.tree_blake3 != locked.tree_blake3 {
+        if outcome.stored.tree_blake3 != locked.tree_blake3 {
             return Err(runtime_error(format!(
                 "package '{key}' hash mismatch: pm.lock expects {}, fetched {}",
-                locked.tree_blake3, fetched.stored.tree_blake3
+                locked.tree_blake3, outcome.stored.tree_blake3
             )));
         }
         count = count.saturating_add(1);
