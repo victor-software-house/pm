@@ -1,0 +1,281 @@
+//! Strict `pm.toml` manifest schema, parsing, validation, and formatting.
+
+use std::collections::BTreeMap;
+
+use serde::{Deserialize, Serialize};
+
+use crate::error::CoreError;
+use crate::projection::{ProjectionRegistry, ProjectionSpec, normalize_safe_rel_path};
+use crate::source::{PackageSource, is_valid_git_commit_sha};
+
+/// Where symlink projection roots are materialized.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum LayoutMode {
+    /// Out-of-tree under `$XDG_STATE_HOME/pm/env/<manifest-hash>/`.
+    #[default]
+    State,
+    /// In-project under `<project-root>/.pm/` (gitignored).
+    Local,
+}
+
+/// Top-level `[settings]` table in `pm.toml`.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Settings {
+    /// Symlink root placement (`state` default or `local`).
+    #[serde(default)]
+    pub layout: LayoutMode,
+    /// Optional upstream prefix -> mirror prefix rewrites.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub mirrors: BTreeMap<String, String>,
+}
+
+/// One package declaration under `[packages.<key>]` in `pm.toml`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PackageSpec {
+    /// Origin URI (`packslip:...`, `oci:...`, or `git:...`).
+    pub source: String,
+    /// Release version for `packslip:` sources (optional for `oci:` / `git:`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub version: Option<String>,
+    /// Git commit SHA (or ref when unlocked) for `git:` sources.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rev: Option<String>,
+    /// Target projection name (built-in preset or `[projections.<name>]`).
+    pub projection: String,
+    /// Relative mount path inside `<root>/<projection.dir>/` (defaults to key).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mount: Option<String>,
+    /// Explicit `packslip` resource selector (for example `skill/kiban`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub resource: Option<String>,
+    /// Optional relative subpath inside the stored tree to link.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub subpath: Option<String>,
+    /// Whether to strip one shared top-level directory on extract (default
+    /// `true`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub strip_prefix: Option<bool>,
+}
+
+impl PackageSpec {
+    /// Returns whether archive extraction strips one shared top folder.
+    #[must_use]
+    pub fn should_strip_prefix(&self) -> bool {
+        self.strip_prefix.unwrap_or(true)
+    }
+
+    /// Returns the effective mount path for this package key.
+    #[must_use]
+    pub fn effective_mount<'a>(&'a self, key: &'a str) -> &'a str {
+        self.mount.as_deref().unwrap_or(key)
+    }
+
+    /// Returns the declared version/revision pin string used for comparison.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`CoreError::InvalidSource`] if `self.source` cannot be parsed.
+    pub fn parsed_source(&self, key: &str) -> Result<PackageSource, CoreError> {
+        PackageSource::parse(key, &self.source)
+    }
+}
+
+/// Parsed and validated `pm.toml` manifest.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Manifest {
+    /// Global manifest settings.
+    #[serde(default)]
+    pub settings: Settings,
+    /// Optional repository-defined projections merged over built-in presets.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub projections: BTreeMap<String, ProjectionSpec>,
+    /// Declared packages keyed by package name.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub packages: BTreeMap<String, PackageSpec>,
+}
+
+impl Manifest {
+    /// Parses and validates `pm.toml` text with strict `deny_unknown_fields`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`CoreError`] when TOML syntax fails, unknown keys are present,
+    /// any projection/source/mount/subpath/pin is invalid, or two packages
+    /// collide on `(projection, mount)`.
+    pub fn parse(input: &str) -> Result<Self, CoreError> {
+        let manifest: Self = toml::from_str(input).map_err(CoreError::ManifestParse)?;
+        manifest.validate()?;
+        Ok(manifest)
+    }
+
+    /// Builds the effective [`ProjectionRegistry`] (built-ins + manifest
+    /// entries).
+    ///
+    /// # Errors
+    ///
+    /// Returns [`CoreError`] if any `[projections.<name>]` entry is invalid or
+    /// collides with an existing projection directory.
+    pub fn projection_registry(&self) -> Result<ProjectionRegistry, CoreError> {
+        let mut registry = ProjectionRegistry::with_builtins();
+        for (name, spec) in &self.projections {
+            registry.register(name, spec)?;
+        }
+        Ok(registry)
+    }
+
+    /// Validates all settings, projections, packages, and mount uniqueness.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`CoreError`] on the first invariant violation found.
+    pub fn validate(&self) -> Result<(), CoreError> {
+        for (from, to) in &self.settings.mirrors {
+            if from.trim().is_empty() || to.trim().is_empty() {
+                return Err(CoreError::InvalidMirror {
+                    from: from.clone(),
+                    to: to.clone(),
+                    reason: "mirror prefix and target must not be empty".to_owned(),
+                });
+            }
+        }
+
+        let registry = self.projection_registry()?;
+        let mut claimed_mounts: BTreeMap<(String, String), String> = BTreeMap::new();
+
+        for (key, spec) in &self.packages {
+            validate_package_key(key)?;
+            if registry.get(&spec.projection).is_none() {
+                return Err(CoreError::UnknownProjection {
+                    package: key.clone(),
+                    projection: spec.projection.clone(),
+                });
+            }
+
+            let source = PackageSource::parse(key, &spec.source)?;
+            validate_package_pin(key, &source, spec)?;
+
+            let raw_mount = spec.effective_mount(key);
+            let normalized_mount = normalize_safe_rel_path(raw_mount).map_err(|reason| {
+                CoreError::InvalidRelativePath {
+                    package: key.clone(),
+                    field: "mount",
+                    path: raw_mount.to_owned(),
+                    reason: reason.to_owned(),
+                }
+            })?;
+
+            if let Some(subpath) = &spec.subpath {
+                normalize_safe_rel_path(subpath).map_err(|reason| {
+                    CoreError::InvalidRelativePath {
+                        package: key.clone(),
+                        field: "subpath",
+                        path: subpath.clone(),
+                        reason: reason.to_owned(),
+                    }
+                })?;
+            }
+
+            if let Some(resource) = &spec.resource
+                && (resource.trim().is_empty() || resource.contains(".."))
+            {
+                return Err(CoreError::InvalidPin {
+                    package: key.clone(),
+                    reason: format!("invalid resource selector '{resource}'"),
+                });
+            }
+
+            let mount_key = (spec.projection.clone(), normalized_mount.clone());
+            if let Some(first) = claimed_mounts.insert(mount_key, key.clone()) {
+                return Err(CoreError::MountConflict {
+                    projection: spec.projection.clone(),
+                    mount: normalized_mount,
+                    first,
+                    second: key.clone(),
+                });
+            }
+        }
+
+        Ok(())
+    }
+
+    /// Serializes this manifest into deterministic sorted TOML.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`CoreError::TomlEncode`] if serialization fails.
+    pub fn to_toml_string(&self) -> Result<String, CoreError> {
+        toml::to_string_pretty(self).map_err(CoreError::TomlEncode)
+    }
+}
+
+/// Checks whether `rev` satisfies strict `--locked` pinning for a `git:`
+/// source.
+#[must_use]
+pub fn is_locked_git_rev(rev: Option<&str>) -> bool {
+    rev.is_some_and(is_valid_git_commit_sha)
+}
+
+fn validate_package_key(key: &str) -> Result<(), CoreError> {
+    let valid = !key.is_empty()
+        && key
+            .bytes()
+            .next()
+            .is_some_and(|b| b.is_ascii_alphanumeric())
+        && key
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.'));
+    if !valid || key == "." || key == ".." {
+        return Err(CoreError::InvalidPackageKey {
+            key: key.to_owned(),
+            reason: "key must match [A-Za-z0-9][A-Za-z0-9._-]*".to_owned(),
+        });
+    }
+    Ok(())
+}
+
+fn validate_package_pin(
+    key: &str,
+    source: &PackageSource,
+    spec: &PackageSpec,
+) -> Result<(), CoreError> {
+    match source {
+        PackageSource::Packslip { .. } => {
+            let version = spec.version.as_deref().map(str::trim).unwrap_or_default();
+            if version.is_empty() {
+                return Err(CoreError::InvalidPin {
+                    package: key.to_owned(),
+                    reason: "packslip source requires a non-empty 'version'".to_owned(),
+                });
+            }
+            if spec.rev.is_some() {
+                return Err(CoreError::InvalidPin {
+                    package: key.to_owned(),
+                    reason: "packslip source does not accept 'rev'".to_owned(),
+                });
+            }
+        }
+        PackageSource::Oci { .. } => {
+            if spec.rev.is_some() {
+                return Err(CoreError::InvalidPin {
+                    package: key.to_owned(),
+                    reason: "oci source pins via '@sha256:<digest>' in 'source', not 'rev'"
+                        .to_owned(),
+                });
+            }
+        }
+        PackageSource::Git { .. } => {
+            let rev = spec.rev.as_deref().map(str::trim).unwrap_or_default();
+            if rev.is_empty() {
+                return Err(CoreError::InvalidPin {
+                    package: key.to_owned(),
+                    reason: "git source requires a non-empty 'rev'".to_owned(),
+                });
+            }
+        }
+    }
+    Ok(())
+}
