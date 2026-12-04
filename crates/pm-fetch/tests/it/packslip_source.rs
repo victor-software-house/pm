@@ -229,7 +229,7 @@ fn rejects_tampered_packslip_artifact_digest() {
 }
 
 #[test]
-fn selects_archive_and_asset_resources_through_mirror() {
+fn selects_archive_resource_through_mirror() {
     let temp = TempDir::new().expect("temp dir");
     let (_paths, store) = test_store(&temp);
     let secret = sample_key(11);
@@ -240,17 +240,11 @@ fn selects_archive_and_asset_resources_through_mirror() {
         ("release-1.0/skills/kiban/SKILL.md", b"# kiban skill\n"),
     ])
     .expect("build archive tar");
-    let skill_asset_tar =
-        build_tar(&[("kiban-skill/SKILL.md", b"# asset skill\n")]).expect("build skill asset tar");
-
     let bundle_sha = sha256_hex(&bundle_tar);
-    let asset_sha = sha256_hex(&skill_asset_tar);
+    let bundle_len = bundle_tar.len();
 
-    let bundle_tar_clone = bundle_tar.clone();
-    let asset_tar_clone = skill_asset_tar.clone();
-    let server = spawn_http_server(2, move |path, _| match path {
-        "/mirror/bundle.tar" => MockResponse::ok(bundle_tar_clone.clone()),
-        "/mirror/kiban-skill.tar" => MockResponse::ok(asset_tar_clone.clone()),
+    let server = spawn_http_server(1, move |path, _| match path {
+        "/mirror/bundle.tar" => MockResponse::ok(bundle_tar.clone()),
         _ => MockResponse::not_found(),
     })
     .expect("spawn mirror server");
@@ -266,7 +260,7 @@ fn selects_archive_and_asset_resources_through_mirror() {
             "artifacts": [{
                 "name": "bundle.tar",
                 "format": "tar",
-                "size": bundle_tar.len(),
+                "size": bundle_len,
                 "url": "https://upstream.example/bundle.tar",
             }],
             "resources": [{
@@ -322,6 +316,51 @@ fn selects_archive_and_asset_resources_through_mirror() {
             .join("release-1.0/skills/kiban/SKILL.md")
             .is_file()
     );
+}
+
+#[test]
+fn selects_asset_resource_through_mirror() {
+    let temp = TempDir::new().expect("temp dir");
+    let (_paths, store) = test_store(&temp);
+    let secret = sample_key(11);
+    let pubkey_text = secret.public_key().to_file();
+
+    let bundle_sha = "a".repeat(64);
+    let skill_asset_tar =
+        build_tar(&[("kiban-skill/SKILL.md", b"# asset skill\n")]).expect("build skill asset tar");
+    let asset_sha = sha256_hex(&skill_asset_tar);
+
+    let server = spawn_http_server(1, move |path, _| match path {
+        "/mirror/kiban-skill.tar" => MockResponse::ok(skill_asset_tar.clone()),
+        _ => MockResponse::not_found(),
+    })
+    .expect("spawn mirror server");
+
+    let mut prefixes = BTreeMap::new();
+    prefixes.insert(
+        "https://upstream.example".to_owned(),
+        format!("{}/mirror", server.base_url),
+    );
+    let mirror = MirrorConfig::new(prefixes, None, MirrorMode::Enabled);
+    let http = ReqwestTransport::new().expect("reqwest transport");
+    let skills_proj = presets::skills();
+    let opts = PackslipOptions {
+        mirror: &mirror,
+        log_policy: LogPolicy::AllowUnloggedForTests,
+        trust_root: TrustRootSource::Embedded,
+    };
+    let req = PackslipRequest {
+        project: "github.com/example/kiban",
+        version: "1.0.0",
+        mount: "kiban",
+        projection: &skills_proj,
+        resource: None,
+        subpath: None,
+        strip_prefix: Some(true),
+        fingerprint: None,
+        pubkey: Some(&pubkey_text),
+        previous_signer: None,
+    };
 
     let asset_stmt = json!({
         "_type": STATEMENT_TYPE,
@@ -334,7 +373,7 @@ fn selects_archive_and_asset_resources_through_mirror() {
             "project": "github.com/example/kiban",
             "version": "1.0.0",
             "published_at": "2026-12-01T00:00:00Z",
-            "artifacts": [{ "name": "bundle.tar", "format": "tar", "size": bundle_tar.len() }],
+            "artifacts": [{ "name": "bundle.tar", "format": "tar", "size": 1024 }],
             "resources": [{
                 "kind": "skill",
                 "name": "kiban",
@@ -456,16 +495,9 @@ fn selects_repo_resource_and_refuses_exec() {
     ));
 }
 
-#[test]
-fn verifies_domain_release_list_expiry_and_yank_status() {
-    let secret = sample_key(15);
-    let pubkey_text = secret.public_key().to_file();
-    let mirror = MirrorConfig::default();
-    let nu_proj = presets::nu();
-
-    let bundle_sha = "a".repeat(64);
+fn sample_release_list_statement(secret: &SecretKey, bundle_sha: &str) -> Value {
     let yanked_sha = "b".repeat(64);
-    let list_stmt = json!({
+    json!({
         "_type": STATEMENT_TYPE,
         "subject": [
             {
@@ -498,9 +530,20 @@ fn verifies_domain_release_list_expiry_and_yank_status() {
                     "status_reason": "broken checksum"
                 }
             ],
-            "identity": key_identity_json(&secret),
+            "identity": key_identity_json(secret),
         }
-    });
+    })
+}
+
+#[test]
+fn verifies_domain_release_list_expiry_and_yank_status() {
+    let secret = sample_key(15);
+    let pubkey_text = secret.public_key().to_file();
+    let mirror = MirrorConfig::default();
+    let nu_proj = presets::nu();
+
+    let bundle_sha = "a".repeat(64);
+    let list_stmt = sample_release_list_statement(&secret, &bundle_sha);
     let list_bundle = sign_bundle(&list_stmt, &secret).expect("sign list bundle");
     let opts = PackslipOptions {
         mirror: &mirror,

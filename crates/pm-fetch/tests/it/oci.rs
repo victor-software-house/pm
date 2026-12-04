@@ -38,8 +38,6 @@ fn fetches_verified_oci_artifact_with_bearer_auth_and_rejects_unpinned_or_tamper
     .expect("serialize oci manifest");
     let manifest_digest = format!("sha256:{}", sha256_hex(&manifest_bytes));
 
-    let manifest_for_srv = manifest_bytes.clone();
-    let layer_for_srv = layer_tar.clone();
     let manifest_path = format!("/v2/org/pack/manifests/{manifest_digest}");
     let blob_path = format!("/v2/org/pack/blobs/{layer_digest}");
 
@@ -68,10 +66,10 @@ fn fetches_verified_oci_artifact_with_bearer_auth_and_rejects_unpinned_or_tamper
         }
 
         if path == manifest_path || path == "/v2/org/pack/manifests/v1" {
-            return MockResponse::ok_json(manifest_for_srv.clone());
+            return MockResponse::ok_json(manifest_bytes.clone());
         }
         if path == blob_path {
-            return MockResponse::ok(layer_for_srv.clone());
+            return MockResponse::ok(layer_tar.clone());
         }
         MockResponse {
             status: 404,
@@ -141,10 +139,9 @@ fn rejects_tampered_oci_manifest_and_blob_digests() {
     let real_manifest_digest = format!("sha256:{}", sha256_hex(&manifest_bytes));
     let wrong_manifest_digest = format!("sha256:{}", "d".repeat(64));
 
-    let manifest_for_srv = manifest_bytes.clone();
     let server = spawn_http_server(3, move |path, _| {
         if path.contains("/manifests/") {
-            return MockResponse::ok_json(manifest_for_srv.clone());
+            return MockResponse::ok_json(manifest_bytes.clone());
         }
         if path.contains("/blobs/") {
             return MockResponse::ok(b"0123456789".to_vec());
