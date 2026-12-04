@@ -8,7 +8,7 @@ use std::process;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use flate2::read::GzDecoder;
-use tar::{Archive as TarArchive, EntryType};
+use tar::Archive as TarArchive;
 use unixd_os::lock::KeyLockGuard;
 use zip::ZipArchive;
 
@@ -300,54 +300,43 @@ fn extract_tar_stream<R: io::Read>(reader: R, dest_root: &Path) -> Result<(), St
         let entry_type = entry.header().entry_type();
         let mode = entry.header().mode().unwrap_or(0o644);
 
-        match entry_type {
-            EntryType::Directory => {
-                create_safe_dir_all(dest_root, &rel)?;
-            }
-            EntryType::Regular | EntryType::Continuous => {
-                let target = prepare_parent_for_write(dest_root, &rel)?;
-                let mut out = File::create(&target).map_err(|err| StoreError::io(&target, err))?;
-                copy_bounded(&mut entry, &mut out, &mut budget.bytes, &target)?;
-                apply_exec_mode(&target, mode)?;
-                out.sync_all().map_err(|err| StoreError::io(&target, err))?;
-            }
-            EntryType::Symlink => {
-                let link_target = entry
-                    .link_name()
-                    .map_err(|err| StoreError::InvalidArchive {
-                        reason: err.to_string(),
-                    })?
-                    .ok_or_else(|| StoreError::UnsafeArchiveEntry {
-                        entry: raw_display.clone(),
-                        reason: "symlink entry has no target".to_owned(),
-                    })?;
-                validate_safe_symlink(&rel, &link_target, &raw_display)?;
-                let target = prepare_parent_for_write(dest_root, &rel)?;
-                symlink(link_target.as_ref(), &target)
-                    .map_err(|err| StoreError::io(&target, err))?;
-            }
-            EntryType::Link => {
-                return Err(StoreError::UnsafeArchiveEntry {
-                    entry: raw_display,
-                    reason: "hardlinks are not permitted in archives".to_owned(),
-                });
-            }
-            EntryType::XHeader
-            | EntryType::XGlobalHeader
-            | EntryType::GNULongName
-            | EntryType::GNULongLink => {}
-            EntryType::Char | EntryType::Block | EntryType::Fifo | EntryType::GNUSparse => {
-                return Err(StoreError::UnsafeArchiveEntry {
-                    entry: raw_display,
-                    reason: format!("special tar entry type {entry_type:?} is not permitted"),
-                });
-            }
-            _ => {
-                return Err(StoreError::UnsafeArchiveEntry {
-                    entry: raw_display,
-                    reason: format!("unsupported tar entry type {entry_type:?}"),
-                });
-            }
+        if entry_type.is_dir() {
+            create_safe_dir_all(dest_root, &rel)?;
+        } else if entry_type.is_file() || entry_type.is_contiguous() {
+            let target = prepare_parent_for_write(dest_root, &rel)?;
+            let mut out = File::create(&target).map_err(|err| StoreError::io(&target, err))?;
+            copy_bounded(&mut entry, &mut out, &mut budget.bytes, &target)?;
+            apply_exec_mode(&target, mode)?;
+            out.sync_all().map_err(|err| StoreError::io(&target, err))?;
+        } else if entry_type.is_symlink() {
+            let link_target = entry
+                .link_name()
+                .map_err(|err| StoreError::InvalidArchive {
+                    reason: err.to_string(),
+                })?
+                .ok_or_else(|| StoreError::UnsafeArchiveEntry {
+                    entry: raw_display.clone(),
+                    reason: "symlink entry has no target".to_owned(),
+                })?;
+            validate_safe_symlink(&rel, &link_target, &raw_display)?;
+            let target = prepare_parent_for_write(dest_root, &rel)?;
+            symlink(link_target.as_ref(), &target).map_err(|err| StoreError::io(&target, err))?;
+        } else if entry_type.is_hard_link() {
+            return Err(StoreError::UnsafeArchiveEntry {
+                entry: raw_display,
+                reason: "hardlinks are not permitted in archives".to_owned(),
+            });
+        } else if entry_type.is_pax_local_extensions()
+            || entry_type.is_pax_global_extensions()
+            || entry_type.is_gnu_longname()
+            || entry_type.is_gnu_longlink()
+        {
+            // Skip archive metadata headers.
+        } else {
+            return Err(StoreError::UnsafeArchiveEntry {
+                entry: raw_display,
+                reason: format!("unsupported tar entry type {entry_type:?}"),
+            });
         }
     }
     Ok(())
