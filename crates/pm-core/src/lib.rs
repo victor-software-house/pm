@@ -31,7 +31,7 @@
 //! mount = "vsh"
 //! "#;
 //!
-//! let manifest = Manifest::parse_str(raw)?;
+//! let manifest = Manifest::parse(raw)?;
 //! let graph = resolve_graph(&manifest, |_| Ok(None))?;
 //! assert_eq!(graph.packages.len(), 1);
 //! # Ok::<(), pm_core::CoreError>(())
