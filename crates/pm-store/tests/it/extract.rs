@@ -1,6 +1,6 @@
 //! Tests for safe archive extract, read-only modes, locks, and hash checks.
 
-use std::io::{Cursor, Write as _};
+use std::io::{self, Cursor, Write as _};
 use std::os::unix::fs::PermissionsExt as _;
 use std::path::Path;
 use std::sync::Arc;
@@ -26,23 +26,18 @@ fn test_store(temp: &TempDir) -> StorePaths {
     )
 }
 
-fn build_tar_gz(files: &[(&str, &[u8], u32)]) -> Vec<u8> {
+fn build_tar_gz(files: &[(&str, &[u8], u32)]) -> io::Result<Vec<u8>> {
     let encoder = GzEncoder::new(Vec::new(), Compression::fast());
     let mut builder = Builder::new(encoder);
     for (name, bytes, mode) in files {
         let mut header = Header::new_gnu();
-        header.set_size(u64::try_from(bytes.len()).expect("len fits u64"));
+        let len = u64::try_from(bytes.len()).map_err(io::Error::other)?;
+        header.set_size(len);
         header.set_mode(*mode);
         header.set_cksum();
-        builder
-            .append_data(&mut header, *name, *bytes)
-            .expect("append tar entry");
+        builder.append_data(&mut header, *name, *bytes)?;
     }
-    builder
-        .into_inner()
-        .expect("finish tar")
-        .finish()
-        .expect("finish gzip")
+    builder.into_inner()?.finish()
 }
 
 fn build_raw_tar_with_raw_header(
@@ -82,7 +77,8 @@ fn extracts_tar_gz_readonly_and_strips_prefix() {
             0o644,
         ),
         ("pkg-1.0.0/bin/run.sh", run_script.as_bytes(), 0o755),
-    ]);
+    ])
+    .expect("build tar.gz");
 
     let first = ingest_archive_bytes(&paths, &archive, ArchiveFormat::TarGz, StripPrefix::Auto)
         .expect("extract tar.gz");
@@ -231,22 +227,20 @@ fn rejects_traversal_absolute_hardlink_and_escaping_symlink() {
 fn concurrent_ingest_of_same_archive_is_safe() {
     let temp = TempDir::new().expect("tempdir");
     let paths = Arc::new(test_store(&temp));
-    let archive = Arc::new(build_tar_gz(&[(
-        "mod-1/mod.nu",
-        b"export def answer [] { 42 }\n",
-        0o644,
-    )]));
+    let archive = Arc::new(
+        build_tar_gz(&[("mod-1/mod.nu", b"export def answer [] { 42 }\n", 0o644)])
+            .expect("build tar.gz"),
+    );
 
-    let handles: Vec<_> = (0..6)
-        .map(|_| {
-            let paths = Arc::clone(&paths);
-            let archive = Arc::clone(&archive);
-            thread::spawn(move || {
-                ingest_archive_bytes(&paths, &archive, ArchiveFormat::TarGz, StripPrefix::Auto)
-                    .expect("concurrent ingest succeeds")
-            })
-        })
-        .collect();
+    let mut handles = Vec::with_capacity(6);
+    for _ in 0..6 {
+        let paths = Arc::clone(&paths);
+        let archive = Arc::clone(&archive);
+        handles.push(thread::spawn(move || {
+            ingest_archive_bytes(&paths, &archive, ArchiveFormat::TarGz, StripPrefix::Auto)
+                .expect("concurrent ingest succeeds")
+        }));
+    }
 
     let hashes: Vec<String> = handles
         .into_iter()
@@ -259,7 +253,5 @@ fn concurrent_ingest_of_same_archive_is_safe() {
 }
 
 fn is_dir_empty(dir: &Path) -> bool {
-    fs::read_dir(dir)
-        .map(|mut iter| iter.next().is_none())
-        .unwrap_or(true)
+    fs::read_dir(dir).map_or(true, |mut iter| iter.next().is_none())
 }

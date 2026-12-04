@@ -1,7 +1,7 @@
 //! Tests for symlink roots, layout rules, atomic swap, and store cleanup.
 
 use std::fs;
-use std::io::Write as _;
+use std::io::{self, Write as _};
 
 use flate2::Compression;
 use flate2::write::GzEncoder;
@@ -21,21 +21,20 @@ fn test_store(temp: &TempDir) -> StorePaths {
     )
 }
 
-fn build_tar_gz(files: &[(&str, &[u8])]) -> Vec<u8> {
+fn build_tar_gz(files: &[(&str, &[u8])]) -> io::Result<Vec<u8>> {
     let encoder = GzEncoder::new(Vec::new(), Compression::fast());
     let mut builder = Builder::new(encoder);
     for (name, bytes) in files {
         let mut header = Header::new_gnu();
-        header.set_size(u64::try_from(bytes.len()).expect("len fits u64"));
+        let len = u64::try_from(bytes.len()).map_err(io::Error::other)?;
+        header.set_size(len);
         header.set_mode(0o644);
         header.set_cksum();
-        builder
-            .append_data(&mut header, *name, *bytes)
-            .expect("append tar entry");
+        builder.append_data(&mut header, *name, *bytes)?;
     }
-    let mut gz = builder.into_inner().expect("finish tar");
-    gz.flush().expect("flush gzip");
-    gz.finish().expect("finish gzip")
+    let mut gz = builder.into_inner()?;
+    gz.flush()?;
+    gz.finish()
 }
 
 #[test]
@@ -43,11 +42,12 @@ fn projects_symlinks_only_and_exports_custom_env_vars() {
     let temp = TempDir::new().expect("tempdir");
     let paths = test_store(&temp);
 
-    let nu_tar = build_tar_gz(&[("vsh-0.1/mod.nu", b"export def ok [] { true }\n")]);
+    let nu_tar =
+        build_tar_gz(&[("vsh-0.1/mod.nu", b"export def ok [] { true }\n")]).expect("build nu tar");
     let nu_tree = ingest_archive_bytes(&paths, &nu_tar, ArchiveFormat::TarGz, StripPrefix::Auto)
         .expect("nu store");
 
-    let schema_tar = build_tar_gz(&[("schemas-1.0/v1.json", b"{}\n")]);
+    let schema_tar = build_tar_gz(&[("schemas-1.0/v1.json", b"{}\n")]).expect("build schema tar");
     let schema_tree =
         ingest_archive_bytes(&paths, &schema_tar, ArchiveFormat::TarGz, StripPrefix::Auto)
             .expect("schema store");
@@ -107,7 +107,8 @@ fn enforces_layout_rules_on_projection() {
     let temp = TempDir::new().expect("tempdir");
     let paths = test_store(&temp);
 
-    let bad_skill_tar = build_tar_gz(&[("bad-skill/README.md", b"# Missing SKILL.md\n")]);
+    let bad_skill_tar =
+        build_tar_gz(&[("bad-skill/README.md", b"# Missing SKILL.md\n")]).expect("build skill tar");
     let bad_tree = ingest_archive_bytes(
         &paths,
         &bad_skill_tar,
@@ -148,8 +149,10 @@ fn atomic_swap_and_gc_dry_run_and_apply() {
     let temp = TempDir::new().expect("tempdir");
     let paths = test_store(&temp);
 
-    let v1_tar = build_tar_gz(&[("mod-v1/mod.nu", b"export def ver [] { 1 }\n")]);
-    let v2_tar = build_tar_gz(&[("mod-v2/mod.nu", b"export def ver [] { 2 }\n")]);
+    let v1_tar =
+        build_tar_gz(&[("mod-v1/mod.nu", b"export def ver [] { 1 }\n")]).expect("build v1 tar");
+    let v2_tar =
+        build_tar_gz(&[("mod-v2/mod.nu", b"export def ver [] { 2 }\n")]).expect("build v2 tar");
     let v1 =
         ingest_archive_bytes(&paths, &v1_tar, ArchiveFormat::TarGz, StripPrefix::Auto).expect("v1");
     let v2 =
