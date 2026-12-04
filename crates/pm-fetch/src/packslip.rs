@@ -1,18 +1,89 @@
 //! Verified `packslip` v1 fetcher backed by the `packslip` crate.
+//!
+//! Protocol logic depends only on [`HttpTransport`] and [`TreeStore`], never
+//! on concrete HTTP clients or filesystem paths.
 
 mod ingest;
+mod trust;
 mod verify;
 
 use jiff::Timestamp;
 use packslip::model::{Statement, list_url, repository, repository_subpath};
 use packslip::sigstore;
-use pm_core::{LockedSigner, Projection};
-use pm_store::{StorePaths, StoredTree};
+use pm_core::{LockedPackage, LockedSigner, PackageSource, Projection, ResolvedPackage};
+use pm_store::{StoredTree, TreeStore};
 
+pub use self::trust::TrustRootSource;
 pub use self::verify::verify_and_resolve_release_list;
 use crate::error::FetchError;
-use crate::http::{HttpClient, MAX_METADATA_BYTES, verify_sha256, verify_sha512};
+use crate::fetcher::{FetchContext, FetchedPackage, SourceFetcher};
 use crate::mirror::MirrorConfig;
+use crate::transport::{HttpTransport, MAX_METADATA_BYTES, verify_sha256, verify_sha512};
+
+/// Concrete [`SourceFetcher`] for `packslip:` sources.
+#[derive(Debug, Default, Clone, Copy)]
+pub struct PackslipFetcher;
+
+impl SourceFetcher for PackslipFetcher {
+    fn fetch(
+        &self,
+        pkg: &ResolvedPackage,
+        previous_lock: Option<&LockedPackage>,
+        ctx: &FetchContext<'_>,
+    ) -> Result<FetchedPackage, FetchError> {
+        let PackageSource::Packslip { project } = &pkg.source else {
+            return Err(FetchError::PackslipVerify {
+                project: pkg.raw_source.clone(),
+                reason: "expected a packslip: package source".to_owned(),
+            });
+        };
+        let version = pkg
+            .version
+            .as_deref()
+            .ok_or_else(|| FetchError::PackslipVerify {
+                project: project.clone(),
+                reason: "packslip package is missing 'version'".to_owned(),
+            })?;
+        let req = PackslipRequest {
+            project,
+            version,
+            mount: &pkg.mount,
+            projection: &pkg.projection,
+            resource: pkg.resource.as_deref(),
+            subpath: pkg.subpath.as_deref(),
+            strip_prefix: pkg.strip_prefix,
+            fingerprint: pkg.fingerprint.as_deref(),
+            pubkey: pkg.pubkey.as_deref(),
+            previous_signer: previous_lock.and_then(|item| item.signer.as_ref()),
+        };
+        let ps_opts = PackslipOptions {
+            mirror: ctx.options.mirror,
+            log_policy: ctx.options.log_policy,
+            trust_root: ctx.options.trust_root,
+        };
+        let fetched = fetch_packslip(ctx.transport, ctx.store, &req, &ps_opts)?;
+        let locked = LockedPackage {
+            source: pkg.raw_source.clone(),
+            version: version.to_owned(),
+            projection: pkg.projection.name.clone(),
+            mount: pkg.mount.clone(),
+            resource: pkg.resource.clone(),
+            subpath: pkg.subpath.clone(),
+            resource_subpath: fetched.resource_subpath,
+            strip_prefix: pkg.strip_prefix,
+            signer: Some(fetched.signer),
+            archive_sha256: fetched.archive_sha256,
+            source_commit: fetched.source_commit,
+            manifest_digest: None,
+            tree_blake3: fetched.stored.tree_blake3.clone(),
+            dependencies: pkg.dependencies.clone(),
+        };
+        Ok(FetchedPackage {
+            stored: fetched.stored,
+            locked,
+        })
+    }
+}
 
 /// Controls whether Sigstore log entries (Rekor) are required.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -31,9 +102,8 @@ pub struct PackslipOptions<'a> {
     pub mirror: &'a MirrorConfig,
     /// Transparency log requirement policy.
     pub log_policy: LogPolicy,
-    /// Optional custom Sigstore trusted root JSON (defaults to embedded
-    /// production root).
-    pub trusted_root_json: Option<&'a str>,
+    /// Source for the Sigstore trusted root.
+    pub trust_root: TrustRootSource<'a>,
 }
 
 /// Request parameters for fetching and verifying a `packslip:` package.
@@ -91,6 +161,8 @@ pub struct ResolvedReleaseBundle {
     pub expected_sha256: Option<String>,
     /// Expected SHA-512 digest of the release bundle, when listed in `subject`.
     pub expected_sha512: Option<String>,
+    /// Monotonic release-list sequence number recorded for rollback checks.
+    pub sequence: u64,
 }
 
 /// Fetches, checks, and stores a `packslip:` release.
@@ -100,26 +172,29 @@ pub struct ResolvedReleaseBundle {
 /// Fails when bundle lookup fails, signer checks fail, or a hash mismatches.
 /// Also fails on missing resources, `exec` resources, or store errors.
 pub fn fetch_packslip(
-    http: &HttpClient,
-    store_paths: &StorePaths,
+    transport: &dyn HttpTransport,
+    store: &dyn TreeStore,
     req: &PackslipRequest<'_>,
     opts: &PackslipOptions<'_>,
 ) -> Result<FetchedPackslip, FetchError> {
-    let bundle_json = discover_and_download_bundle(http, req, opts)?;
-    fetch_packslip_from_bundle(http, store_paths, req, &bundle_json, opts)
+    let (bundle_json, list_sequence) = discover_and_download_bundle(transport, req, opts)?;
+    let mut fetched = fetch_packslip_from_bundle(transport, store, req, &bundle_json, opts)?;
+    if let Some(seq) = list_sequence {
+        fetched.signer.list_sequence = Some(seq);
+    }
+    Ok(fetched)
 }
 
 /// Checks a `packslip.sigstore.json` bundle, downloads its file, and stores it
-/// in `store_paths`.
+/// in `store`.
 ///
 /// # Errors
 ///
 /// Fails on bad signatures, signer downgrades, missing resources, or `exec`
-/// entries.
-/// Also fails on hash, size, HTTP, or store errors.
+/// entries. Also fails on hash, size, HTTP, or store errors.
 pub fn fetch_packslip_from_bundle(
-    http: &HttpClient,
-    store_paths: &StorePaths,
+    transport: &dyn HttpTransport,
+    store: &dyn TreeStore,
     req: &PackslipRequest<'_>,
     bundle_json: &str,
     opts: &PackslipOptions<'_>,
@@ -156,8 +231,8 @@ pub fn fetch_packslip_from_bundle(
         })?;
 
     ingest::ingest_verified_statement(
-        http,
-        store_paths,
+        transport,
+        store,
         req,
         &statement,
         outcome.signer,
@@ -170,21 +245,23 @@ pub(super) fn is_forge_project(project: &str) -> bool {
 }
 
 fn discover_and_download_bundle(
-    http: &HttpClient,
+    transport: &dyn HttpTransport,
     req: &PackslipRequest<'_>,
     opts: &PackslipOptions<'_>,
-) -> Result<String, FetchError> {
+) -> Result<(String, Option<u64>), FetchError> {
     if is_forge_project(req.project) {
         let candidates = forge_bundle_candidates(req.project, req.version);
         let mut last_status = None;
         for raw_url in candidates {
             let url = opts.mirror.rewrite(&raw_url);
-            let resp = http.get(&url, &[], MAX_METADATA_BYTES)?;
+            let resp = transport.get(&url, &[], MAX_METADATA_BYTES)?;
             if (200..300).contains(&resp.status) {
-                return String::from_utf8(resp.body).map_err(|err| FetchError::PackslipVerify {
-                    project: req.project.to_owned(),
-                    reason: format!("bundle is not valid UTF-8: {err}"),
-                });
+                let text =
+                    String::from_utf8(resp.body).map_err(|err| FetchError::PackslipVerify {
+                        project: req.project.to_owned(),
+                        reason: format!("bundle is not valid UTF-8: {err}"),
+                    })?;
+                return Ok((text, None));
             }
             if resp.status != 404 {
                 return Err(FetchError::HttpStatus {
@@ -201,7 +278,7 @@ fn discover_and_download_bundle(
     let host = req.project.split('/').next().unwrap_or(req.project);
     let raw_list_url = list_url(host, req.project);
     let rewritten_list_url = opts.mirror.rewrite(&raw_list_url);
-    let list_bytes = http.get_ok(&rewritten_list_url, &[], MAX_METADATA_BYTES)?;
+    let list_bytes = transport.get_ok(&rewritten_list_url, &[], MAX_METADATA_BYTES)?;
     let list_json = String::from_utf8(list_bytes).map_err(|err| FetchError::ReleaseList {
         project: req.project.to_owned(),
         reason: format!("release list is not valid UTF-8: {err}"),
@@ -209,7 +286,7 @@ fn discover_and_download_bundle(
 
     let resolved = verify_and_resolve_release_list(req, &list_json, Timestamp::now(), opts)?;
     let bundle_url = opts.mirror.rewrite(&resolved.packslip_url);
-    let bundle_bytes = http.get_ok(&bundle_url, &[], MAX_METADATA_BYTES)?;
+    let bundle_bytes = transport.get_ok(&bundle_url, &[], MAX_METADATA_BYTES)?;
     if let Some(expected_sha256) = &resolved.expected_sha256 {
         verify_sha256(&resolved.packslip_url, &bundle_bytes, expected_sha256)?;
     }
@@ -217,10 +294,11 @@ fn discover_and_download_bundle(
         verify_sha512(&resolved.packslip_url, &bundle_bytes, expected_sha512)?;
     }
 
-    String::from_utf8(bundle_bytes).map_err(|err| FetchError::PackslipVerify {
+    let text = String::from_utf8(bundle_bytes).map_err(|err| FetchError::PackslipVerify {
         project: req.project.to_owned(),
         reason: format!("bundle is not valid UTF-8: {err}"),
-    })
+    })?;
+    Ok((text, Some(resolved.sequence)))
 }
 
 fn forge_bundle_candidates(project: &str, version: &str) -> Vec<String> {

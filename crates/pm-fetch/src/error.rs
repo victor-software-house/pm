@@ -1,4 +1,4 @@
-//! Errors from `pm-fetch`.
+//! Errors returned by `pm-fetch`.
 
 use std::io;
 use std::path::PathBuf;
@@ -37,6 +37,13 @@ pub enum FetchError {
         limit: u64,
     },
 
+    /// Sigstore trust root load or refresh failed.
+    #[error("Sigstore trust root failed: {reason}")]
+    TrustRoot {
+        /// Plain reason.
+        reason: String,
+    },
+
     /// Bundle or statement check failed.
     #[error("packslip verification failed for '{project}': {reason}")]
     PackslipVerify {
@@ -55,7 +62,8 @@ pub enum FetchError {
         reason: String,
     },
 
-    /// Signed release list was expired, yanked, or missing the version.
+    /// Signed release list was expired, rolled back, yanked, or missing the
+    /// version.
     #[error("packslip release list check failed for '{project}': {reason}")]
     ReleaseList {
         /// Project name.
@@ -142,7 +150,7 @@ pub enum FetchError {
         rev: String,
     },
 
-    /// Local `git` run failed or checked out the wrong commit.
+    /// Local `git` run failed or returned the wrong commit.
     #[error("git command '{command}' failed for '{url}': {reason}")]
     GitCommand {
         /// Repo URL.
@@ -151,6 +159,13 @@ pub enum FetchError {
         command: String,
         /// Error text.
         reason: String,
+    },
+
+    /// Source backend was disabled at compile time via Cargo features.
+    #[error("source backend '{scheme}' is not enabled in this build of pm-fetch")]
+    BackendDisabled {
+        /// Source scheme name (`packslip`, `oci`, or `git`).
+        scheme: &'static str,
     },
 
     /// Store extract or hash check failed.

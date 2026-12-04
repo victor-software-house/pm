@@ -13,6 +13,7 @@ use packslip::sigstore::{self, Policy, SourceRepository, Trust};
 use packslip::verify::{self, Options as VerifyOptions, Verified};
 use pm_core::LockedSigner;
 
+use super::trust::load_trusted_root;
 use super::{LogPolicy, PackslipOptions, PackslipRequest, ResolvedReleaseBundle, is_forge_project};
 use crate::error::FetchError;
 
@@ -34,12 +35,7 @@ pub fn verify_and_resolve_release_list(
     now: Timestamp,
     opts: &PackslipOptions<'_>,
 ) -> Result<ResolvedReleaseBundle, FetchError> {
-    let trusted_root = sigstore::trusted_root(opts.trusted_root_json).map_err(|err| {
-        FetchError::PackslipVerify {
-            project: req.project.to_owned(),
-            reason: err.to_string(),
-        }
-    })?;
+    let trusted_root = load_trusted_root(opts.trust_root)?;
     let verify_opts = VerifyOptions {
         require_log: matches!(opts.log_policy, LogPolicy::RequireLog),
         trusted_root: &trusted_root,
@@ -96,6 +92,18 @@ pub fn verify_and_resolve_release_list(
         });
     }
 
+    if let Some(prev_seq) = req.previous_signer.and_then(|signer| signer.list_sequence)
+        && list_stmt.predicate.sequence < prev_seq
+    {
+        return Err(FetchError::ReleaseList {
+            project: req.project.to_owned(),
+            reason: format!(
+                "release list sequence {} is older than locked sequence {prev_seq}",
+                list_stmt.predicate.sequence
+            ),
+        });
+    }
+
     let release = list_stmt
         .predicate
         .releases
@@ -126,6 +134,7 @@ pub fn verify_and_resolve_release_list(
         packslip_url: release.packslip.clone(),
         expected_sha256: subject.map(|item| item.digest.sha256.clone()),
         expected_sha512: subject.and_then(|item| item.digest.sha512.clone()),
+        sequence: list_stmt.predicate.sequence,
     })
 }
 
@@ -134,12 +143,7 @@ pub(super) fn verify_release_bundle(
     bundle_json: &str,
     opts: &PackslipOptions<'_>,
 ) -> Result<VerifiedBundleOutcome, FetchError> {
-    let trusted_root = sigstore::trusted_root(opts.trusted_root_json).map_err(|err| {
-        FetchError::PackslipVerify {
-            project: req.project.to_owned(),
-            reason: err.to_string(),
-        }
-    })?;
+    let trusted_root = load_trusted_root(opts.trust_root)?;
     let verify_opts = VerifyOptions {
         require_log: matches!(opts.log_policy, LogPolicy::RequireLog),
         trusted_root: &trusted_root,
@@ -281,6 +285,7 @@ fn verify_with_minisign_key(
         signed_project: Some(verified.project.clone()),
         fingerprint: Some(pk.fingerprint()),
         attested_by: Some(attestor_label(verified.attested_by).to_owned()),
+        list_sequence: req.previous_signer.and_then(|prev| prev.list_sequence),
     };
 
     Ok(VerifiedBundleOutcome {
@@ -331,6 +336,7 @@ fn verify_with_forge_oidc(
         signed_project: Some(forge_verified.verified.project.clone()),
         fingerprint,
         attested_by: Some(attestor_label(forge_verified.verified.attested_by).to_owned()),
+        list_sequence: req.previous_signer.and_then(|prev| prev.list_sequence),
     };
 
     Ok(VerifiedBundleOutcome {
@@ -383,6 +389,7 @@ fn verify_domain_oidc(
         signed_project: Some(verified.project.clone()),
         fingerprint,
         attested_by: Some(attestor_label(verified.attested_by).to_owned()),
+        list_sequence: req.previous_signer.and_then(|prev| prev.list_sequence),
     };
 
     Ok(VerifiedBundleOutcome {

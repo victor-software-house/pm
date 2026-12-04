@@ -31,6 +31,7 @@ fn sample_lockfile() -> Lockfile {
                 signed_project: Some("github.com/example/zeta".to_owned()),
                 fingerprint: None,
                 attested_by: Some("vendor".to_owned()),
+                list_sequence: None,
             }),
             archive_sha256: Some(sample_hash("a")),
             source_commit: None,

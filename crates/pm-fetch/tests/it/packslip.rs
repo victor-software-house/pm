@@ -10,8 +10,9 @@ use packslip::minisign::{SecretKey, key_id_hex};
 use packslip::model::{PREDICATE_TYPE, RELEASES_PREDICATE_TYPE, STATEMENT_TYPE};
 use pm_core::{LockedSigner, presets};
 use pm_fetch::{
-    FetchError, HttpClient, LogPolicy, MirrorConfig, PackslipOptions, PackslipRequest,
-    fetch_packslip_from_bundle, sha256_hex, sha512_hex, verify_and_resolve_release_list,
+    FetchError, LogPolicy, MirrorConfig, PackslipOptions, PackslipRequest, ReqwestTransport,
+    TrustRootSource, fetch_packslip_from_bundle, sha256_hex, sha512_hex,
+    verify_and_resolve_release_list,
 };
 use pm_store::verify_tree;
 use serde_json::{Value, json};
@@ -68,7 +69,7 @@ fn build_archive_statement(
 #[test]
 fn verifies_signed_packslip_artifact_and_checks_signer_continuity() {
     let temp = TempDir::new().expect("temp dir");
-    let store = test_store(&temp);
+    let (paths, store) = test_store(&temp);
     let secret = sample_key(7);
     let other_key = sample_key(9);
     let pubkey_text = secret.public_key().to_file();
@@ -95,7 +96,7 @@ fn verifies_signed_packslip_artifact_and_checks_signer_continuity() {
         &secret,
     );
     let bundle = sign_bundle(&stmt, &secret).expect("sign bundle");
-    let http = HttpClient::new();
+    let http = ReqwestTransport::new().expect("reqwest transport");
     let mirror = MirrorConfig::default();
     let nu_proj = presets::nu();
 
@@ -114,7 +115,7 @@ fn verifies_signed_packslip_artifact_and_checks_signer_continuity() {
     let opts = PackslipOptions {
         mirror: &mirror,
         log_policy: LogPolicy::AllowUnloggedForTests,
-        trusted_root_json: None,
+        trust_root: TrustRootSource::Embedded,
     };
 
     let fetched = fetch_packslip_from_bundle(&http, &store, &req, &bundle, &opts)
@@ -125,7 +126,7 @@ fn verifies_signed_packslip_artifact_and_checks_signer_continuity() {
     );
     assert_eq!(fetched.signer.scheme, "sigstore-key");
     assert!(fetched.stored.path.join("mod.nu").is_file());
-    verify_tree(&store, &fetched.stored.tree_blake3).expect("store tree verifies");
+    verify_tree(&paths, &fetched.stored.tree_blake3).expect("store tree verifies");
 
     // Wrong pinned key fails before any network call.
     let wrong_pubkey = other_key.public_key().to_file();
@@ -154,6 +155,7 @@ fn verifies_signed_packslip_artifact_and_checks_signer_continuity() {
         signed_project: Some("github.com/example/vsh".to_owned()),
         fingerprint: None,
         attested_by: Some("vendor".to_owned()),
+        list_sequence: None,
     };
     let downgrade_req = PackslipRequest {
         previous_signer: Some(&oidc_prev),
@@ -173,7 +175,7 @@ fn verifies_signed_packslip_artifact_and_checks_signer_continuity() {
 #[test]
 fn rejects_tampered_packslip_artifact_digest() {
     let temp = TempDir::new().expect("temp dir");
-    let store = test_store(&temp);
+    let (_paths, store) = test_store(&temp);
     let secret = sample_key(8);
     let pubkey_text = secret.public_key().to_file();
 
@@ -192,7 +194,7 @@ fn rejects_tampered_packslip_artifact_digest() {
         &secret,
     );
     let bundle = sign_bundle(&stmt, &secret).expect("sign tampered bundle");
-    let http = HttpClient::new();
+    let http = ReqwestTransport::new().expect("reqwest transport");
     let mirror = MirrorConfig::default();
     let nu_proj = presets::nu();
     let req = PackslipRequest {
@@ -210,7 +212,7 @@ fn rejects_tampered_packslip_artifact_digest() {
     let opts = PackslipOptions {
         mirror: &mirror,
         log_policy: LogPolicy::AllowUnloggedForTests,
-        trusted_root_json: None,
+        trust_root: TrustRootSource::Embedded,
     };
 
     let digest_err = fetch_packslip_from_bundle(&http, &store, &req, &bundle, &opts)
@@ -229,7 +231,7 @@ fn rejects_tampered_packslip_artifact_digest() {
 #[test]
 fn selects_archive_and_asset_resources_through_mirror() {
     let temp = TempDir::new().expect("temp dir");
-    let store = test_store(&temp);
+    let (_paths, store) = test_store(&temp);
     let secret = sample_key(11);
     let pubkey_text = secret.public_key().to_file();
 
@@ -283,12 +285,12 @@ fn selects_archive_and_asset_resources_through_mirror() {
         format!("{}/mirror", server.base_url),
     );
     let mirror = MirrorConfig::new(prefixes, None, false);
-    let http = HttpClient::new();
+    let http = ReqwestTransport::new().expect("reqwest transport");
     let skills_proj = presets::skills();
     let opts = PackslipOptions {
         mirror: &mirror,
         log_policy: LogPolicy::AllowUnloggedForTests,
-        trusted_root_json: None,
+        trust_root: TrustRootSource::Embedded,
     };
     let req = PackslipRequest {
         project: "github.com/example/kiban",
@@ -355,16 +357,16 @@ fn selects_archive_and_asset_resources_through_mirror() {
 #[test]
 fn selects_repo_resource_and_refuses_exec() {
     let temp = TempDir::new().expect("temp dir");
-    let store = test_store(&temp);
+    let (_paths, store) = test_store(&temp);
     let secret = sample_key(12);
     let pubkey_text = secret.public_key().to_file();
-    let http = HttpClient::new();
+    let http = ReqwestTransport::new().expect("reqwest transport");
     let mirror = MirrorConfig::default();
     let skills_proj = presets::skills();
     let opts = PackslipOptions {
         mirror: &mirror,
         log_policy: LogPolicy::AllowUnloggedForTests,
-        trusted_root_json: None,
+        trust_root: TrustRootSource::Embedded,
     };
     let req = PackslipRequest {
         project: "github.com/example/kiban",
@@ -503,7 +505,7 @@ fn verifies_domain_release_list_expiry_and_yank_status() {
     let opts = PackslipOptions {
         mirror: &mirror,
         log_policy: LogPolicy::AllowUnloggedForTests,
-        trusted_root_json: None,
+        trust_root: TrustRootSource::Embedded,
     };
     let req = PackslipRequest {
         project: "mise.jdx.dev",
@@ -521,10 +523,38 @@ fn verifies_domain_release_list_expiry_and_yank_status() {
     let valid_now: Timestamp = "2026-12-05T00:00:00Z".parse().expect("valid ts");
     let resolved = verify_and_resolve_release_list(&req, &list_bundle, valid_now, &opts)
         .expect("current release list resolves");
+    assert_eq!(resolved.sequence, 1);
     assert_eq!(
         resolved.expected_sha256.as_deref(),
         Some(bundle_sha.as_str())
     );
+
+    // Monotonic release-list sequence rollback must fail.
+    let newer_prev = LockedSigner {
+        scheme: "sigstore-key".to_owned(),
+        issuer: None,
+        key_id: key_id_hex(&secret.public_key().key_id),
+        pin_workflow: false,
+        repository_id: None,
+        signed_project: Some("mise.jdx.dev".to_owned()),
+        fingerprint: None,
+        attested_by: None,
+        list_sequence: Some(5),
+    };
+    let rollback_req = PackslipRequest {
+        previous_signer: Some(&newer_prev),
+        ..req
+    };
+    let rollback_err =
+        verify_and_resolve_release_list(&rollback_req, &list_bundle, valid_now, &opts)
+            .expect_err("older sequence number must be refused");
+    assert!(matches!(
+        rollback_err,
+        FetchError::ReleaseList {
+            project: _,
+            reason: _,
+        }
+    ));
 
     let expired_now: Timestamp = "2026-12-11T00:00:00Z".parse().expect("expired ts");
     let exp_err = verify_and_resolve_release_list(&req, &list_bundle, expired_now, &opts)

@@ -3,16 +3,20 @@
 use std::fs;
 use std::process::Command;
 
-use pm_fetch::{FetchError, MirrorConfig, PinPolicy, fetch_git};
+use pm_core::{PackageSource, ResolvedPackage, presets};
+use pm_fetch::{
+    FetchContext, FetchError, FetchOptions, LogPolicy, MirrorConfig, OciTransport, PinPolicy,
+    TrustRootSource, fetch_git, fetch_package,
+};
 use pm_store::verify_tree;
 use tempfile::TempDir;
 
-use crate::test_store;
+use crate::{InMemoryTransport, test_store};
 
 #[test]
 fn rejects_branch_under_locked_and_fetches_exact_sha_without_dot_git() {
     let temp = TempDir::new().expect("temp dir");
-    let store = test_store(&temp);
+    let (paths, store) = test_store(&temp);
     let mirror = MirrorConfig::default();
 
     let repo_dir = temp.path().join("sample-git");
@@ -47,18 +51,46 @@ fn rejects_branch_under_locked_and_fetches_exact_sha_without_dot_git() {
         .expect_err("branch ref must fail under --locked");
     assert!(matches!(err, FetchError::GitUnpinned { url: _, rev: _ }));
 
-    // Unlocked mode resolves branch to 40-hex commit SHA.
+    // Unlocked mode resolves branch to 40-hex commit SHA via bare archive.
     let resolved = fetch_git(&store, &repo_url, "main", PinPolicy::AllowResolve, &mirror)
         .expect("unlocked branch resolves");
     assert_eq!(resolved.commit_sha, commit_sha);
     assert!(resolved.stored.path.join("mod.nu").is_file());
     assert!(!resolved.stored.path.join(".git").exists());
 
-    // Exact 40-hex commit SHA passes under --locked and reuses the same store
-    // entry.
-    let locked = fetch_git(&store, &repo_url, &commit_sha, PinPolicy::Locked, &mirror)
-        .expect("full SHA succeeds under --locked");
-    assert_eq!(locked.commit_sha, commit_sha);
-    assert_eq!(locked.stored.tree_blake3, resolved.stored.tree_blake3);
-    verify_tree(&store, &locked.stored.tree_blake3).expect("git store tree verifies");
+    // Exact 40-hex commit SHA passes through FetchEngine with zero HTTP.
+    let transport = InMemoryTransport::new([]);
+    let options = FetchOptions {
+        mirror: &mirror,
+        pin_policy: PinPolicy::Locked,
+        log_policy: LogPolicy::AllowUnloggedForTests,
+        trust_root: TrustRootSource::Embedded,
+        oci_transport: OciTransport::HttpsOnly,
+    };
+    let ctx = FetchContext {
+        transport: &transport,
+        store: &store,
+        options: &options,
+    };
+    let raw_source = format!("git:{repo_url}");
+    let pkg = ResolvedPackage {
+        key: "sample".to_owned(),
+        source: PackageSource::Git { url: repo_url },
+        raw_source,
+        version: None,
+        rev: Some(commit_sha.clone()),
+        projection: presets::nu(),
+        mount: "sample".to_owned(),
+        resource: None,
+        subpath: None,
+        strip_prefix: None,
+        fingerprint: None,
+        pubkey: None,
+        dependencies: Vec::new(),
+        requested_by: Vec::new(),
+    };
+    let fetched = fetch_package(&ctx, &pkg, None).expect("full SHA succeeds via FetchEngine");
+    assert_eq!(fetched.locked.version, commit_sha);
+    assert_eq!(fetched.stored.tree_blake3, resolved.stored.tree_blake3);
+    verify_tree(&paths, &fetched.stored.tree_blake3).expect("git store tree verifies");
 }

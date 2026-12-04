@@ -13,16 +13,66 @@ use std::thread::{self, JoinHandle};
 use packslip::dsse::{Envelope, IN_TOTO_PAYLOAD_TYPE};
 use packslip::minisign::SecretKey;
 use packslip::sigstore::key_hint;
-use pm_store::StorePaths;
+use pm_fetch::{FetchError, HttpResponse, HttpTransport};
+use pm_store::{FsStore, StorePaths};
 use serde_json::{Value, json};
 use tempfile::TempDir;
 
-pub(crate) fn test_store(temp: &TempDir) -> StorePaths {
-    StorePaths::from_roots(
+pub(crate) fn test_store(temp: &TempDir) -> (StorePaths, FsStore) {
+    let paths = StorePaths::from_roots(
         &temp.path().join("data"),
         &temp.path().join("state"),
         &temp.path().join("config"),
-    )
+    );
+    let store = FsStore::new(paths.clone());
+    (paths, store)
+}
+
+/// Pure in-memory [`HttpTransport`] proving protocol code works without TCP.
+pub(crate) struct InMemoryTransport {
+    routes: BTreeMap<String, MockResponse>,
+}
+
+impl InMemoryTransport {
+    pub(crate) fn new(routes: impl IntoIterator<Item = (String, MockResponse)>) -> Self {
+        Self {
+            routes: routes.into_iter().collect(),
+        }
+    }
+}
+
+impl HttpTransport for InMemoryTransport {
+    fn get(
+        &self,
+        url: &str,
+        _headers: &[(&str, &str)],
+        max_bytes: u64,
+    ) -> Result<HttpResponse, FetchError> {
+        let Some(resp) = self.routes.get(url) else {
+            return Ok(HttpResponse {
+                status: 404,
+                headers: BTreeMap::new(),
+                body: Vec::new(),
+            });
+        };
+        let actual = u64::try_from(resp.body.len()).unwrap_or(u64::MAX);
+        if actual > max_bytes {
+            return Err(FetchError::ResponseTooLarge {
+                url: url.to_owned(),
+                limit: max_bytes,
+            });
+        }
+        let headers = resp
+            .headers
+            .iter()
+            .map(|(k, v)| (k.to_ascii_lowercase(), v.clone()))
+            .collect();
+        Ok(HttpResponse {
+            status: resp.status,
+            headers,
+            body: resp.body.clone(),
+        })
+    }
 }
 
 /// Builds a plain POSIX tar in memory for tests.

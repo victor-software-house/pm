@@ -232,7 +232,7 @@ fn validates_packslip_fingerprint_and_pubkey_pins() {
         version = "2026.1.0"
         projection = "skills"
         fingerprint = "ps1_snirenkjwr7m5ozgcufameodnm"
-        pubkey = "RWQf6LRCGA9i53mlYecO4IzT51TGPpvWucNSCh1CBM0QTaLn73Y7GFO3"
+        pubkey = "RWQf6LRCGA9i53mlYecO4KsT51TGPpvWucNSCh1CBM0QTaLn73Y7GFO3"
     "#};
     assert!(matches!(
         Manifest::parse(both).expect_err("both pins must fail"),

@@ -1,18 +1,23 @@
 //! Resource pick, download, hash checks, and store writes for `packslip`.
 
 use packslip::model::{Artifact, Resource, ResourceSource, Statement, repository};
-use pm_core::{LockedSigner, is_valid_git_commit_sha};
-use pm_store::{ArchiveFormat, StorePaths, StripPrefix, ingest_archive_bytes};
+use pm_core::LockedSigner;
+#[cfg(feature = "git")]
+use pm_core::is_valid_git_commit_sha;
+use pm_store::{ArchiveFormat, StripPrefix, TreeStore};
 
 use super::{FetchedPackslip, PackslipRequest};
 use crate::error::FetchError;
-use crate::git::{PinPolicy, fetch_git};
-use crate::http::{HttpClient, MAX_ARTIFACT_BYTES, verify_sha256, verify_sha512};
+#[cfg(feature = "git")]
+use crate::fetcher::PinPolicy;
+#[cfg(feature = "git")]
+use crate::git::fetch_git;
 use crate::mirror::MirrorConfig;
+use crate::transport::{HttpTransport, MAX_ARTIFACT_BYTES, verify_sha256, verify_sha512};
 
 pub(super) fn ingest_verified_statement(
-    http: &HttpClient,
-    store_paths: &StorePaths,
+    transport: &dyn HttpTransport,
+    store: &dyn TreeStore,
     req: &PackslipRequest<'_>,
     statement: &Statement,
     signer: LockedSigner,
@@ -20,26 +25,20 @@ pub(super) fn ingest_verified_statement(
 ) -> Result<FetchedPackslip, FetchError> {
     if let Some((identity, resource)) = select_packslip_resource(req, statement)? {
         return ingest_resource(
-            http,
-            store_paths,
-            req,
-            statement,
-            &identity,
-            resource,
-            signer,
-            mirror,
+            transport, store, req, statement, &identity, resource, signer, mirror,
         );
     }
 
     let artifact = select_platform_neutral_artifact(req.project, statement)?;
-    let (bytes, sha256) = download_and_verify_artifact(http, req, statement, artifact, mirror)?;
+    let (bytes, sha256) =
+        download_and_verify_artifact(transport, req, statement, artifact, mirror)?;
     let format = artifact_archive_format(artifact, &bytes)?;
     let strip = if req.strip_prefix.unwrap_or(true) {
         StripPrefix::Auto
     } else {
         StripPrefix::Keep
     };
-    let stored = ingest_archive_bytes(store_paths, &bytes, format, strip)?;
+    let stored = store.ingest_archive_bytes(&bytes, format, strip)?;
 
     Ok(FetchedPackslip {
         stored,
@@ -53,11 +52,11 @@ pub(super) fn ingest_verified_statement(
 
 #[expect(
     clippy::too_many_arguments,
-    reason = "resource ingest needs request, verified statement, selected resource, and store paths"
+    reason = "resource ingest needs transport, store, request, verified statement, and resource"
 )]
 fn ingest_resource(
-    http: &HttpClient,
-    store_paths: &StorePaths,
+    transport: &dyn HttpTransport,
+    store: &dyn TreeStore,
     req: &PackslipRequest<'_>,
     statement: &Statement,
     identity: &str,
@@ -78,44 +77,24 @@ fn ingest_resource(
             resource: identity.to_owned(),
         }),
         ResourceSource::Archive => ingest_archive_resource(
-            http,
-            store_paths,
-            req,
-            statement,
-            identity,
-            resource,
-            signer,
-            mirror,
+            transport, store, req, statement, identity, resource, signer, mirror,
         ),
         ResourceSource::Asset => ingest_asset_resource(
-            http,
-            store_paths,
-            req,
-            statement,
-            identity,
-            resource,
-            signer,
-            mirror,
+            transport, store, req, statement, identity, resource, signer, mirror,
         ),
-        ResourceSource::Repo => ingest_repo_resource(
-            store_paths,
-            req,
-            statement,
-            identity,
-            resource,
-            signer,
-            mirror,
-        ),
+        ResourceSource::Repo => {
+            ingest_repo_resource(store, req, statement, identity, resource, signer, mirror)
+        }
     }
 }
 
 #[expect(
     clippy::too_many_arguments,
-    reason = "archive resource fetch needs request, statement, resource, signer, and mirror"
+    reason = "archive resource fetch needs transport, store, request, statement, and mirror"
 )]
 fn ingest_archive_resource(
-    http: &HttpClient,
-    store_paths: &StorePaths,
+    transport: &dyn HttpTransport,
+    store: &dyn TreeStore,
     req: &PackslipRequest<'_>,
     statement: &Statement,
     identity: &str,
@@ -132,10 +111,11 @@ fn ingest_archive_resource(
                 reason: format!("archive resource '{identity}' is missing 'archive' path"),
             })?;
     let artifact = select_artifact_for_resource(req.project, statement, resource)?;
-    let (bytes, sha256) = download_and_verify_artifact(http, req, statement, artifact, mirror)?;
+    let (bytes, sha256) =
+        download_and_verify_artifact(transport, req, statement, artifact, mirror)?;
     let format = artifact_archive_format(artifact, &bytes)?;
     // Archive paths start at the raw root, so keep top folders intact.
-    let stored = ingest_archive_bytes(store_paths, &bytes, format, StripPrefix::Keep)?;
+    let stored = store.ingest_archive_bytes(&bytes, format, StripPrefix::Keep)?;
     let trimmed = archive_subpath.trim_matches('/').to_owned();
     Ok(FetchedPackslip {
         stored,
@@ -149,11 +129,11 @@ fn ingest_archive_resource(
 
 #[expect(
     clippy::too_many_arguments,
-    reason = "asset resource fetch needs request, statement, resource, signer, and mirror"
+    reason = "asset resource fetch needs transport, store, request, statement, and mirror"
 )]
 fn ingest_asset_resource(
-    http: &HttpClient,
-    store_paths: &StorePaths,
+    transport: &dyn HttpTransport,
+    store: &dyn TreeStore,
     req: &PackslipRequest<'_>,
     statement: &Statement,
     identity: &str,
@@ -185,7 +165,7 @@ fn ingest_asset_resource(
             reason: format!("asset '{asset_name}' has no download URL"),
         })?;
     let url = mirror.rewrite(&raw_url);
-    let bytes = http.get_ok(&url, &[], MAX_ARTIFACT_BYTES)?;
+    let bytes = transport.get_ok(&url, &[], MAX_ARTIFACT_BYTES)?;
     verify_sha256(asset_name, &bytes, &subject.digest.sha256)?;
     if let Some(sha512) = &subject.digest.sha512 {
         verify_sha512(asset_name, &bytes, sha512)?;
@@ -196,7 +176,7 @@ fn ingest_asset_resource(
     } else {
         StripPrefix::Keep
     };
-    let stored = ingest_archive_bytes(store_paths, &bytes, format, strip)?;
+    let stored = store.ingest_archive_bytes(&bytes, format, strip)?;
     Ok(FetchedPackslip {
         stored,
         signer,
@@ -208,7 +188,7 @@ fn ingest_asset_resource(
 }
 
 fn ingest_repo_resource(
-    store_paths: &StorePaths,
+    store: &dyn TreeStore,
     req: &PackslipRequest<'_>,
     statement: &Statement,
     identity: &str,
@@ -216,39 +196,48 @@ fn ingest_repo_resource(
     signer: LockedSigner,
     mirror: &MirrorConfig,
 ) -> Result<FetchedPackslip, FetchError> {
-    let repo_subpath = resource
-        .repo
-        .as_deref()
-        .ok_or_else(|| FetchError::PackslipVerify {
-            project: req.project.to_owned(),
-            reason: format!("repo resource '{identity}' is missing 'repo' path"),
-        })?;
-    let src = statement
-        .predicate
-        .source
-        .as_ref()
-        .ok_or_else(|| FetchError::PackslipVerify {
-            project: req.project.to_owned(),
-            reason: format!("repo resource '{identity}' requires statement 'source'"),
-        })?;
-    let commit = src
-        .commit
-        .as_deref()
-        .filter(|sha| is_valid_git_commit_sha(sha))
-        .ok_or_else(|| FetchError::PackslipVerify {
-            project: req.project.to_owned(),
-            reason: format!("repo resource '{identity}' requires a 40-hex 'source.commit' SHA"),
-        })?;
-    let fetched_git = fetch_git(store_paths, &src.repo, commit, PinPolicy::Locked, mirror)?;
-    let trimmed = repo_subpath.trim_matches('/').to_owned();
-    Ok(FetchedPackslip {
-        stored: fetched_git.stored,
-        signer,
-        archive_sha256: None,
-        source_commit: Some(fetched_git.commit_sha),
-        resource_subpath: (!trimmed.is_empty()).then_some(trimmed),
-        resolved_resource: Some(identity.to_owned()),
-    })
+    #[cfg(feature = "git")]
+    {
+        let repo_subpath = resource
+            .repo
+            .as_deref()
+            .ok_or_else(|| FetchError::PackslipVerify {
+                project: req.project.to_owned(),
+                reason: format!("repo resource '{identity}' is missing 'repo' path"),
+            })?;
+        let src =
+            statement
+                .predicate
+                .source
+                .as_ref()
+                .ok_or_else(|| FetchError::PackslipVerify {
+                    project: req.project.to_owned(),
+                    reason: format!("repo resource '{identity}' requires statement 'source'"),
+                })?;
+        let commit = src
+            .commit
+            .as_deref()
+            .filter(|sha| is_valid_git_commit_sha(sha))
+            .ok_or_else(|| FetchError::PackslipVerify {
+                project: req.project.to_owned(),
+                reason: format!("repo resource '{identity}' requires a 40-hex 'source.commit' SHA"),
+            })?;
+        let fetched_git = fetch_git(store, &src.repo, commit, PinPolicy::Locked, mirror)?;
+        let trimmed = repo_subpath.trim_matches('/').to_owned();
+        Ok(FetchedPackslip {
+            stored: fetched_git.stored,
+            signer,
+            archive_sha256: None,
+            source_commit: Some(fetched_git.commit_sha),
+            resource_subpath: (!trimmed.is_empty()).then_some(trimmed),
+            resolved_resource: Some(identity.to_owned()),
+        })
+    }
+    #[cfg(not(feature = "git"))]
+    {
+        let _ = (store, req, statement, identity, resource, signer, mirror);
+        Err(FetchError::BackendDisabled { scheme: "git" })
+    }
 }
 
 fn select_packslip_resource<'a>(
@@ -380,7 +369,7 @@ fn select_artifact_for_resource<'a>(
 }
 
 fn download_and_verify_artifact(
-    http: &HttpClient,
+    transport: &dyn HttpTransport,
     req: &PackslipRequest<'_>,
     statement: &Statement,
     artifact: &Artifact,
@@ -407,7 +396,7 @@ fn download_and_verify_artifact(
             reason: format!("artifact '{}' has no download URL", artifact.name),
         })?;
     let url = mirror.rewrite(&raw_url);
-    let bytes = http.get_ok(&url, &[], MAX_ARTIFACT_BYTES)?;
+    let bytes = transport.get_ok(&url, &[], MAX_ARTIFACT_BYTES)?;
 
     verify_sha256(&artifact.name, &bytes, &subject.digest.sha256)?;
     if let Some(sha512) = &subject.digest.sha512 {

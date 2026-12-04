@@ -1,20 +1,21 @@
 //! Tests for OCI hash checks and auth.
 
+use pm_core::{PackageSource, ResolvedPackage, presets};
 use pm_fetch::{
-    FetchError, HttpClient, MirrorConfig, OciRequest, OciTransport, PinPolicy, fetch_oci,
-    sha256_hex,
+    FetchContext, FetchError, FetchOptions, LogPolicy, MirrorConfig, OciRequest, OciTransport,
+    PinPolicy, ReqwestTransport, TrustRootSource, fetch_oci, fetch_package, sha256_hex,
 };
 use pm_store::{StripPrefix, verify_tree};
 use serde_json::json;
 use tempfile::TempDir;
 
-use crate::{MockResponse, build_tar, spawn_http_server, test_store};
+use crate::{InMemoryTransport, MockResponse, build_tar, spawn_http_server, test_store};
 
 #[test]
 fn fetches_verified_oci_artifact_with_bearer_auth_and_rejects_unpinned_or_tampered() {
     let temp = TempDir::new().expect("temp dir");
-    let store = test_store(&temp);
-    let http = HttpClient::new();
+    let (paths, store) = test_store(&temp);
+    let http = ReqwestTransport::new().expect("reqwest transport");
     let mirror = MirrorConfig::default();
 
     let layer_tar =
@@ -107,7 +108,7 @@ fn fetches_verified_oci_artifact_with_bearer_auth_and_rejects_unpinned_or_tamper
     assert_eq!(fetched.manifest_digest, manifest_digest);
     assert_eq!(fetched.layer_sha256, layer_hex);
     assert!(fetched.stored.path.join("rules.luau").is_file());
-    verify_tree(&store, &fetched.stored.tree_blake3).expect("oci store tree verifies");
+    verify_tree(&paths, &fetched.stored.tree_blake3).expect("oci store tree verifies");
 
     // 3. Unlocked tag resolves to the real manifest hash.
     let unlocked_req = OciRequest {
@@ -123,8 +124,8 @@ fn fetches_verified_oci_artifact_with_bearer_auth_and_rejects_unpinned_or_tamper
 #[test]
 fn rejects_tampered_oci_manifest_and_blob_digests() {
     let temp = TempDir::new().expect("temp dir");
-    let store = test_store(&temp);
-    let http = HttpClient::new();
+    let (_paths, store) = test_store(&temp);
+    let http = ReqwestTransport::new().expect("reqwest transport");
     let mirror = MirrorConfig::default();
 
     let expected_blob_digest = format!("sha256:{}", "c".repeat(64));
@@ -196,4 +197,76 @@ fn rejects_tampered_oci_manifest_and_blob_digests() {
             found: _,
         }
     ));
+}
+
+#[test]
+fn oci_fetcher_runs_against_in_memory_transport_without_tcp() {
+    let temp = TempDir::new().expect("temp dir");
+    let (paths, store) = test_store(&temp);
+    let mirror = MirrorConfig::default();
+
+    let layer_tar = build_tar(&[("pack/mod.nu", b"export def ok [] { true }\n")]).expect("tar");
+    let layer_hex = sha256_hex(&layer_tar);
+    let layer_digest = format!("sha256:{layer_hex}");
+    let manifest_bytes = serde_json::to_vec(&json!({
+        "schemaVersion": 2,
+        "layers": [{
+            "mediaType": "application/vnd.oci.image.layer.v1.tar",
+            "digest": layer_digest,
+            "size": layer_tar.len(),
+        }]
+    }))
+    .expect("manifest json");
+    let manifest_digest = format!("sha256:{}", sha256_hex(&manifest_bytes));
+
+    let transport = InMemoryTransport::new([
+        (
+            format!("https://ghcr.io/v2/org/pack/manifests/{manifest_digest}"),
+            MockResponse::ok_json(manifest_bytes),
+        ),
+        (
+            format!("https://ghcr.io/v2/org/pack/blobs/{layer_digest}"),
+            MockResponse::ok(layer_tar),
+        ),
+    ]);
+
+    let options = FetchOptions {
+        mirror: &mirror,
+        pin_policy: PinPolicy::Locked,
+        log_policy: LogPolicy::AllowUnloggedForTests,
+        trust_root: TrustRootSource::Embedded,
+        oci_transport: OciTransport::HttpsOnly,
+    };
+    let ctx = FetchContext {
+        transport: &transport,
+        store: &store,
+        options: &options,
+    };
+    let pkg = ResolvedPackage {
+        key: "pack".to_owned(),
+        source: PackageSource::Oci {
+            reference: "ghcr.io/org/pack".to_owned(),
+            digest: Some(manifest_digest.clone()),
+        },
+        raw_source: format!("oci:ghcr.io/org/pack@{manifest_digest}"),
+        version: None,
+        rev: None,
+        projection: presets::nu(),
+        mount: "pack".to_owned(),
+        resource: None,
+        subpath: None,
+        strip_prefix: None,
+        fingerprint: None,
+        pubkey: None,
+        dependencies: Vec::new(),
+        requested_by: Vec::new(),
+    };
+
+    let fetched = fetch_package(&ctx, &pkg, None).expect("in-memory oci fetch succeeds");
+    assert_eq!(
+        fetched.locked.manifest_digest.as_deref(),
+        Some(manifest_digest.as_str())
+    );
+    assert!(fetched.stored.path.join("mod.nu").is_file());
+    verify_tree(&paths, &fetched.stored.tree_blake3).expect("store verifies");
 }
