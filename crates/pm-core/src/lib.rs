@@ -1,7 +1,41 @@
-//! Core manifest, lockfile, projection, source, and dependency graph types for
-//! `pm`.
+//! Pure domain model for `pm`.
 //!
-//! `pm-core` is pure and performs no disk, network, archive, or async I/O.
+//! This crate contains the data types, validation rules, and graph solver that
+//! `pm-store`, `pm-fetch`, and `pm-cli` share. It performs no disk, network,
+//! archive, or async I/O.
+//!
+//! # Architecture
+//!
+//! - [`Manifest`] parses `pm.toml` with strict field checks
+//!   (`deny_unknown_fields`).
+//! - [`Projection`] and [`LayoutRule`] define symlink roots and shape rules as
+//!   data, with built-in [`presets`] (`nu`, `kiban`, `skills`, `assets`) using
+//!   the same path as custom `[projections.<name>]` rows.
+//! - [`PackageSource`] parses and checks `packslip:`, `oci:`, and `git:` source
+//!   strings.
+//! - [`resolve_graph`] flattens nested `pm.toml` trees and rejects clashes on a
+//!   `(projection, mount)` pair.
+//! - [`Lockfile`] reads, checks drift against a [`Manifest`], and writes sorted
+//!   `pm.lock` bytes.
+//!
+//! # Examples
+//!
+//! ```
+//! use pm_core::{Manifest, resolve_graph};
+//!
+//! let raw = r#"
+//! [packages.vsh-nu]
+//! source = "packslip:github.com/example/nu-lib"
+//! version = "0.2.0"
+//! projection = "nu"
+//! mount = "vsh"
+//! "#;
+//!
+//! let manifest = Manifest::parse_str(raw)?;
+//! let graph = resolve_graph(&manifest, |_| Ok(None))?;
+//! assert_eq!(graph.packages.len(), 1);
+//! # Ok::<(), pm_core::CoreError>(())
+//! ```
 
 pub mod error;
 pub mod graph;
