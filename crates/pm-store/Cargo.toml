@@ -1,20 +1,35 @@
 [package]
 name = "pm-store"
-description = "Content-addressed BLAKE3 global store and symlink projections for pm"
+description = "Content-addressed BLAKE3 store, safe archive extraction, symlink roots, and GC for pm"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
-keywords = ["package-manager", "store", "blake3", "assets"]
+keywords = ["package-manager", "store", "blake3", "symlinks"]
 categories = ["development-tools"]
+autotests = false
 
 [package.metadata.docs.rs]
 all-features = true
 rustdoc-args = ["--cfg", "docsrs", "--cap-lints", "warn"]
 
 [dependencies]
+blake3.workspace = true
+flate2.workspace = true
 pm-core.workspace = true
+tar.workspace = true
+thiserror.workspace = true
+unixd-os.workspace = true
+zip.workspace = true
+
+[dev-dependencies]
+indoc.workspace = true
+tempfile.workspace = true
+
+[[test]]
+name = "it"
+path = "tests/it/main.rs"
 
 [lints]
 workspace = true

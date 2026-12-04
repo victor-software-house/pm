@@ -15,6 +15,10 @@ license = "MIT"
 repository = "https://github.com/victor-software-house/pm"
 
 [workspace.dependencies]
+blake3 = { version = "1.8.9", default-features = false, features = ["std"] }
+flate2 = { version = "1.1.11", default-features = false, features = [
+  "zlib-rs",
+] }
 indoc = { version = "2.0.8", default-features = false }
 pm-core = { path = "crates/pm-core", version = "=0.0.0", default-features = false }
 pm-fetch = { path = "crates/pm-fetch", version = "=0.0.0", default-features = false }
@@ -23,6 +27,8 @@ serde = { version = "1.0.229", default-features = false, features = [
   "derive",
   "std",
 ] }
+tar = { version = "0.4.46", default-features = false }
+tempfile = { version = "3.27.0", default-features = false }
 thiserror = { version = "2.0.21", default-features = false, features = [
   "std",
 ] }
@@ -31,6 +37,10 @@ toml = { version = "1.2.3", default-features = false, features = [
   "parse",
   "serde",
   "std",
+] }
+unixd-os = { version = "0.0.7", default-features = false }
+zip = { version = "9.9.0", default-features = false, features = [
+  "deflate-flate2-zlib-rs",
 ] }
 
 [workspace.lints.rust]
