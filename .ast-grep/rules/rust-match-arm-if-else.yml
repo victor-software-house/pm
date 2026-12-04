@@ -8,6 +8,9 @@ note: >-
   or drop the outer block so `rustfmt` formats short expression ternaries onto one
   line. Guarded match arms lower to identical MIR and LLVM IR with flatter control
   flow.
+ignores:
+  - "tests/fixtures/**"
+  - "crates/*/tests/fixtures/**"
 rule:
   all:
     - kind: match_arm

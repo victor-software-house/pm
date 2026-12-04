@@ -1,9 +1,10 @@
 name: Release
 
-# Registers the release workflow on main for verctl bootstrap.
-# Builds darwin-arm64, linux-x64-musl, and linux-arm64-musl tarballs.
-# Signs packslip.sigstore.json, ships the GitHub Release, and updates the Version PR.
+# Builds darwin-arm64, linux-x64-musl, and linux-arm64-musl tarballs, signs
+# packslip.sigstore.json, ships the GitHub Release, and updates the Version PR.
 on:
+  push:
+    branches: [main]
   workflow_dispatch:
 
 concurrency:
@@ -15,13 +16,13 @@ permissions: {}
 jobs:
   release:
     permissions:
-      contents: write # tags, Releases, assets, and verctl/release/main without the App
+      contents: write # tags, Releases, and verctl/release/main without the App
       pull-requests: write # the Version PR without the App
       id-token: write # every job requests it for the release mirror and keyless signing
       attestations: write # attests the tarballs packslip lists
-    uses: victor-software-house/verctl/.github/workflows/release.yml@cbf446d74ddc7570943ed648f379b4ec30c1ae97 # v0.9.8
+    uses: victor-software-house/verctl/.github/workflows/release.yml@3c2af6971e7cc9b87fb7658ea5c7dc17284fe761 # v0.10.0-rc.2
     with:
-      mise-version: 2026.11.16
+      mise-version: 2026.12.2
       mise-env: ci
       crates-io-trusted-publishing: false
     secrets:

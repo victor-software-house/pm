@@ -1,0 +1,62 @@
+# Release config for pm.
+# Builds macOS and Linux musl archives and signs packslip.sigstore.json.
+# Ships a GitHub Release with no crates.io upload.
+
+owners = ["any-victor"]
+
+[prepare]
+after = ["cargo", "update", "--workspace"]
+stage = ["Cargo.lock"]
+
+[[packages]]
+name = "pm"
+path = "Cargo.toml"
+publisher = "none"
+
+# Workspace crates release together at one version, and root Cargo.toml pins
+# each internal crate to that exact version.
+[patterns.pm-core-requirement]
+match = 'pm-core = { path = "crates/pm-core", version = "={version}", default-features = false }'
+occurrences = "once"
+whole_line = true
+
+[patterns.pm-fetch-requirement]
+match = 'pm-fetch = { path = "crates/pm-fetch", version = "={version}", default-features = false }'
+occurrences = "once"
+whole_line = true
+
+[patterns.pm-store-requirement]
+match = 'pm-store = { path = "crates/pm-store", version = "={version}", default-features = false }'
+occurrences = "once"
+whole_line = true
+
+[[pins]]
+file = "Cargo.toml"
+package = "pm"
+patterns = [
+  "pm-core-requirement",
+  "pm-fetch-requirement",
+  "pm-store-requirement",
+]
+
+[packslip]
+manifest = ".config/packslip.toml"
+attest = true
+
+[[assets.generated]]
+path = "share/usage/{bin}.kdl"
+run = ["{binary}", "--usage-spec"]
+
+[assets.darwin-arm64.packslip]
+requires = { os_min = "11.0" }
+
+[assets.linux-x64-musl]
+
+[assets.linux-arm64-musl]
+
+[changelog]
+internal_authors = [
+  "any-victor",
+  "github-actions[bot]",
+  "vsh-changeset-version[bot]",
+]
