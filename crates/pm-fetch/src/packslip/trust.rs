@@ -21,6 +21,17 @@ use tokio::runtime::Builder as RuntimeBuilder;
 
 use crate::error::FetchError;
 
+/// Controls whether a cached trust root may use the network.
+#[cfg(feature = "tuf-root")]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum TufMode {
+    /// Refresh from the Sigstore trust repository and update the cache.
+    #[default]
+    Online,
+    /// Replay an unexpired cache without making network requests.
+    Offline,
+}
+
 /// Source of the Sigstore trusted root used during `packslip` verification.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum TrustRootSource<'a> {
@@ -36,8 +47,8 @@ pub enum TrustRootSource<'a> {
     TufCached {
         /// File path where signed trust-root metadata is cached.
         cache_path: &'a Path,
-        /// When `true`, replays an unexpired cache with no network calls.
-        offline: bool,
+        /// Whether to refresh over the network or replay offline only.
+        mode: TufMode,
     },
 }
 
@@ -60,15 +71,12 @@ pub(super) fn load_trusted_root(source: TrustRootSource<'_>) -> Result<TrustedRo
             })
         }
         #[cfg(feature = "tuf-root")]
-        TrustRootSource::TufCached {
-            cache_path,
-            offline,
-        } => refresh_tuf_root(cache_path, offline),
+        TrustRootSource::TufCached { cache_path, mode } => refresh_tuf_root(cache_path, mode),
     }
 }
 
 #[cfg(feature = "tuf-root")]
-fn refresh_tuf_root(cache_path: &Path, offline: bool) -> Result<TrustedRoot, FetchError> {
+fn refresh_tuf_root(cache_path: &Path, mode: TufMode) -> Result<TrustedRoot, FetchError> {
     let parent = cache_path.parent().unwrap_or_else(|| Path::new("."));
     fs::create_dir_all(parent).map_err(|err| FetchError::io(parent, err))?;
 
@@ -80,15 +88,21 @@ fn refresh_tuf_root(cache_path: &Path, offline: bool) -> Result<TrustedRoot, Fet
         .truncate(false)
         .open(&lock_path)
         .map_err(|err| FetchError::io(&lock_path, err))?;
-    if offline {
-        lock_file
-            .lock_shared()
-            .map_err(|err| FetchError::io(&lock_path, err))?;
-    } else {
-        lock_file
-            .lock()
-            .map_err(|err| FetchError::io(&lock_path, err))?;
-    }
+
+    let offline = match mode {
+        TufMode::Offline => {
+            lock_file
+                .lock_shared()
+                .map_err(|err| FetchError::io(&lock_path, err))?;
+            true
+        }
+        TufMode::Online => {
+            lock_file
+                .lock()
+                .map_err(|err| FetchError::io(&lock_path, err))?;
+            false
+        }
+    };
 
     let (repository, network_failed) =
         HttpRepository::production().map_err(|err| FetchError::TrustRoot {

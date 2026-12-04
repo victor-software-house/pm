@@ -4,6 +4,16 @@
 use std::collections::BTreeMap;
 use std::env;
 
+/// Controls whether URL mirror rewrites apply.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum MirrorMode {
+    /// Apply prefix and `PM_MIRROR_URL` rewrites.
+    #[default]
+    Enabled,
+    /// Bypass all mirror rewrites (`PM_NO_MIRROR=1`).
+    Disabled,
+}
+
 /// Mirror rules applied to HTTP URLs.
 ///
 /// Mirrors change only the download URL.
@@ -12,16 +22,16 @@ use std::env;
 pub struct MirrorConfig {
     prefixes: BTreeMap<String, String>,
     env_mirror_url: Option<String>,
-    disabled: bool,
+    mode: MirrorMode,
 }
 
 impl MirrorConfig {
-    /// Builds a [`MirrorConfig`] from explicit rules and flags.
+    /// Builds a [`MirrorConfig`] from explicit rules and a [`MirrorMode`].
     #[must_use]
     pub fn new(
         prefixes: BTreeMap<String, String>,
         env_mirror_url: Option<String>,
-        disabled: bool,
+        mode: MirrorMode,
     ) -> Self {
         let cleaned_env = env_mirror_url
             .map(|raw| raw.trim().trim_end_matches('/').to_owned())
@@ -29,24 +39,26 @@ impl MirrorConfig {
         Self {
             prefixes,
             env_mirror_url: cleaned_env,
-            disabled,
+            mode,
         }
     }
 
     /// Builds a [`MirrorConfig`] from `[settings.mirrors]` and env vars.
     #[must_use]
     pub fn from_env(prefixes: BTreeMap<String, String>) -> Self {
-        let disabled = env::var("PM_NO_MIRROR")
-            .ok()
-            .is_some_and(|val| is_truthy_env(&val));
+        let mode = if env::var("PM_NO_MIRROR").is_ok_and(|val| is_truthy_env(&val)) {
+            MirrorMode::Disabled
+        } else {
+            MirrorMode::Enabled
+        };
         let env_mirror_url = env::var("PM_MIRROR_URL").ok();
-        Self::new(prefixes, env_mirror_url, disabled)
+        Self::new(prefixes, env_mirror_url, mode)
     }
 
     /// Rewrites `url` with the longest matching prefix or `PM_MIRROR_URL`.
     #[must_use]
     pub fn rewrite(&self, url: &str) -> String {
-        if self.disabled {
+        if self.mode == MirrorMode::Disabled {
             return url.to_owned();
         }
 

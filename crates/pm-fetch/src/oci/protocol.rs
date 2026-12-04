@@ -1,6 +1,7 @@
 //! OCI JSON types, ref parsing, Bearer auth, and layer format checks.
 
 use std::collections::BTreeMap;
+use std::path::Path;
 
 use pm_store::ArchiveFormat;
 use serde::Deserialize;
@@ -88,9 +89,8 @@ pub(super) fn parse_oci_reference(reference: &str) -> Result<ParsedOciRef<'_>, F
 
 pub(super) fn registry_base_url(registry: &str, transport: OciTransport) -> String {
     let scheme = match transport {
-        OciTransport::HttpsOnly => "https",
         OciTransport::AllowHttpForLoopback if is_loopback_host(registry) => "http",
-        OciTransport::AllowHttpForLoopback => "https",
+        OciTransport::HttpsOnly | OciTransport::AllowHttpForLoopback => "https",
     };
     format!("{scheme}://{registry}")
 }
@@ -252,15 +252,14 @@ fn parse_bearer_challenge_url(header: &str, oci_transport: OciTransport) -> Opti
 pub(super) fn select_index_entry(entries: &[OciIndexEntry]) -> Option<&OciIndexEntry> {
     entries
         .iter()
-        .find(|entry| match &entry.platform {
-            None => true,
-            Some(plat) => {
+        .find(|entry| {
+            entry.platform.as_ref().is_none_or(|plat| {
                 plat.os.as_deref().is_none_or(|os| os == "unknown")
                     && plat
                         .architecture
                         .as_deref()
                         .is_none_or(|arch| arch == "unknown")
-            }
+            })
         })
         .or_else(|| (entries.len() == 1).then(|| &entries[0]))
 }
@@ -270,7 +269,12 @@ pub(super) fn detect_oci_layer_format(layer: &OciDescriptor, bytes: &[u8]) -> Ar
     if media.contains("tar+gzip") || media.ends_with("+gzip") {
         return ArchiveFormat::TarGz;
     }
-    if media.ends_with(".tar") || media.contains("application/x-tar") || media.ends_with("+tar") {
+    if Path::new(&media)
+        .extension()
+        .is_some_and(|ext| ext.eq_ignore_ascii_case("tar"))
+        || media.contains("application/x-tar")
+        || media.ends_with("+tar")
+    {
         return ArchiveFormat::Tar;
     }
     if media.contains("zip") {

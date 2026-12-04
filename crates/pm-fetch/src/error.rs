@@ -187,6 +187,7 @@ pub enum FetchError {
     },
 }
 
+#[cfg(any(feature = "git", feature = "tuf-root"))]
 impl FetchError {
     pub(crate) fn io(path: impl Into<PathBuf>, source: io::Error) -> Self {
         Self::Io {

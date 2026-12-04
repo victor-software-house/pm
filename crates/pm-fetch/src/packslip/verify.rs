@@ -218,9 +218,8 @@ pub(super) fn check_signer_continuity(
             )));
         }
         if prev.pin_workflow {
-            let continues = match forge_check {
-                Some(check) => check.continues_signer(&prev.key_id),
-                None => {
+            let continues = forge_check.map_or_else(
+                || {
                     let prev_pin = previous_forge_pin(project, Some(prev));
                     let cur_pin = current.repository_id.as_deref().map(|repo_id| {
                         ForgePin::of(
@@ -234,8 +233,9 @@ pub(super) fn check_signer_continuity(
                         &current.key_id,
                         cur_pin.as_ref(),
                     )
-                }
-            };
+                },
+                |check| check.continues_signer(&prev.key_id),
+            );
             if !continues {
                 return Err(err(format!(
                     "signing workflow changed from '{}' to '{}' while pin_workflow is enabled",

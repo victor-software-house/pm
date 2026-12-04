@@ -27,14 +27,14 @@
 //! ```
 //! use std::collections::BTreeMap;
 //!
-//! use pm_fetch::MirrorConfig;
+//! use pm_fetch::{MirrorConfig, MirrorMode};
 //!
 //! let mut prefixes = BTreeMap::new();
 //! prefixes.insert(
 //!     "https://github.com/example/".to_owned(),
 //!     "https://mirror.example.test/gh/".to_owned(),
 //! );
-//! let mirrors = MirrorConfig::new(prefixes, None, false);
+//! let mirrors = MirrorConfig::new(prefixes, None, MirrorMode::Enabled);
 //! assert_eq!(
 //!     mirrors.rewrite("https://github.com/example/pkg.tar.gz"),
 //!     "https://mirror.example.test/gh/pkg.tar.gz"
@@ -63,9 +63,11 @@ pub use crate::fetcher::{
 pub use crate::git::{FetchedGit, GitFetcher, fetch_git};
 #[cfg(feature = "http")]
 pub use crate::http::ReqwestTransport;
-pub use crate::mirror::MirrorConfig;
+pub use crate::mirror::{MirrorConfig, MirrorMode};
 #[cfg(feature = "oci")]
 pub use crate::oci::{FetchedOci, OciFetcher, OciRequest, OciTransport, fetch_oci};
+#[cfg(feature = "tuf-root")]
+pub use crate::packslip::TufMode;
 #[cfg(feature = "packslip")]
 pub use crate::packslip::{
     FetchedPackslip, LogPolicy, PackslipFetcher, PackslipOptions, PackslipRequest,

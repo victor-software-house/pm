@@ -10,8 +10,8 @@ use packslip::minisign::{SecretKey, key_id_hex};
 use packslip::model::{PREDICATE_TYPE, RELEASES_PREDICATE_TYPE, STATEMENT_TYPE};
 use pm_core::{LockedSigner, presets};
 use pm_fetch::{
-    FetchError, LogPolicy, MirrorConfig, PackslipOptions, PackslipRequest, ReqwestTransport,
-    TrustRootSource, fetch_packslip_from_bundle, sha256_hex, sha512_hex,
+    FetchError, LogPolicy, MirrorConfig, MirrorMode, PackslipOptions, PackslipRequest,
+    ReqwestTransport, TrustRootSource, fetch_packslip_from_bundle, sha256_hex, sha512_hex,
     verify_and_resolve_release_list,
 };
 use pm_store::verify_tree;
@@ -284,7 +284,7 @@ fn selects_archive_and_asset_resources_through_mirror() {
         "https://upstream.example".to_owned(),
         format!("{}/mirror", server.base_url),
     );
-    let mirror = MirrorConfig::new(prefixes, None, false);
+    let mirror = MirrorConfig::new(prefixes, None, MirrorMode::Enabled);
     let http = ReqwestTransport::new().expect("reqwest transport");
     let skills_proj = presets::skills();
     let opts = PackslipOptions {
@@ -597,7 +597,7 @@ fn mirror_config_applies_longest_prefix_env_and_disable_flag() {
     let cfg = MirrorConfig::new(
         prefixes.clone(),
         Some("https://fallback.example".to_owned()),
-        false,
+        MirrorMode::Enabled,
     );
     assert_eq!(
         cfg.rewrite("https://github.com/org/repo/file.tar.gz"),
@@ -608,7 +608,11 @@ fn mirror_config_applies_longest_prefix_env_and_disable_flag() {
         "https://fallback.example/example.org/file.tar.gz"
     );
 
-    let disabled = MirrorConfig::new(prefixes, Some("https://fallback.example".to_owned()), true);
+    let disabled = MirrorConfig::new(
+        prefixes,
+        Some("https://fallback.example".to_owned()),
+        MirrorMode::Disabled,
+    );
     assert_eq!(
         disabled.rewrite("https://github.com/org/repo/file.tar.gz"),
         "https://github.com/org/repo/file.tar.gz"

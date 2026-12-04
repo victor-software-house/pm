@@ -14,6 +14,8 @@ use pm_core::{LockedPackage, LockedSigner, PackageSource, Projection, ResolvedPa
 use pm_store::{StoredTree, TreeStore};
 
 pub use self::trust::TrustRootSource;
+#[cfg(feature = "tuf-root")]
+pub use self::trust::TufMode;
 pub use self::verify::verify_and_resolve_release_list;
 use crate::error::FetchError;
 use crate::fetcher::{FetchContext, FetchedPackage, SourceFetcher};
@@ -111,7 +113,7 @@ pub struct PackslipOptions<'a> {
 pub struct PackslipRequest<'a> {
     /// Canonical project name (`github.com/owner/repo`, `mise.jdx.dev`, etc.).
     pub project: &'a str,
-    /// Expected SemVer release version (without leading `v`).
+    /// Expected `SemVer` release version (without leading `v`).
     pub version: &'a str,
     /// Package mount name inside `projection`.
     pub mount: &'a str,
