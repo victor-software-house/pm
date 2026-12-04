@@ -17,3 +17,7 @@ files:
   "target/**": {styles: []}
   # A tool writes CHANGELOG.md; nobody edits it by hand.
   "CHANGELOG.md": {styles: []}
+  # Test fixtures live under tests/fixtures/**; skip prose lint.
+  "tests/fixtures/**": {styles: []}
+  # Test fixtures live under crates/*/tests/fixtures/**; skip prose lint.
+  "crates/*/tests/fixtures/**": {styles: []}

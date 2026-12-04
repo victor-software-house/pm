@@ -1,5 +1,5 @@
 # Changes here will be overwritten by Copier; edit with `copier update --data`.
-_commit: v0.0.188
+_commit: v0.0.194
 _src_path: https://github.com/victor-software-house/templates.git
 build_os: linux
 cargo_min_publish_age: 3 days
@@ -47,7 +47,7 @@ linux_image: ubuntu-26.04
 max_width: 100
 merge_queue: true
 merge_queue_cancel_lower: true
-mise_experimental: false
+mise_experimental: true
 nightly_fmt: true
 pieces:
 - hooks
@@ -71,6 +71,7 @@ pieces_extra:
 - rustdoc
 platforms:
 - linux-x64
+- linux-arm64
 - macos-arm64
 project: rust-crate
 prose_fail_level: suggestion
@@ -79,9 +80,18 @@ repository_id: 1482782182
 repository_visibility: public
 rust_asset_modules:
 - '**/src/assets.rs'
+rust_cargo_comment_max_block: 10
+rust_cargo_comment_max_percent: 50
+rust_cargo_comment_warn_block: 6
+rust_cargo_comment_warn_percent: 40
+rust_declarative_tests: false
 rust_embedded_text_max_lines: 20
+rust_fixture_globs:
+- tests/fixtures/**
+- crates/*/tests/fixtures/**
 rust_inline_snapshot_max_lines: 10
 rust_inline_test_max_lines: 40
+rust_insta: true
 rust_nightly: nightly-2026-11-18
 rust_no_escaped_quote: true
 rust_placeholder_name_allow: []

@@ -7,6 +7,9 @@ note: >-
   Keep embedded files under src/assets/ (or tests/fixtures/ in tests) and pass
   either a relative string literal or concat!(env!("OUT_DIR"|"CARGO_MANIFEST_DIR"),
   "...") made only of relative forward-slash literals with no .. segments.
+ignores:
+  - "tests/fixtures/**"
+  - "crates/*/tests/fixtures/**"
 rule:
   all:
     - kind: macro_invocation

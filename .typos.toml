@@ -5,4 +5,4 @@
 extend-ignore-re = ["\\[`[0-9a-f]{7,40}`\\]", "\\bflate2\\b"]
 
 [files]
-extend-exclude = ["*.lock"]
+extend-exclude = ["*.lock", "tests/fixtures/**", "crates/*/tests/fixtures/**"]

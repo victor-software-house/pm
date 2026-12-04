@@ -7,6 +7,9 @@ note: >-
   Name the type, field, variant, function, or module after what the value is
   instead of ending in Kind, Type, Info, Data, Item, Value, Thing, Helper,
   Util, Manager, or Misc.
+ignores:
+  - "tests/fixtures/**"
+  - "crates/*/tests/fixtures/**"
 rule:
   all:
     - any:

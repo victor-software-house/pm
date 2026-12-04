@@ -23,5 +23,16 @@ queue:
       - Content-addressed BLAKE3 store extracts read-only trees under file lock and projects symlinks into one root per asset kind.
       - pm sync --locked succeeds offline when warm and refuses drift, digest mismatches, or signer changes.
       - pm env prints NU_LIB_DIRS and kind roots so Nushell modules load via bare use statements.
+
+  - id: PM-002
+    title: Adopt ctl-fixture and declarative Rust test checks
+    scope: crates/*/tests, .copier-answers.yml
+    outcome: >-
+      pm enables rust_declarative_tests and stages test fixtures via ctl-fixture
+      instead of imperative TempDir and fs::write calls once ctl-core 0.8.0-rc.8 publishes
+      ctl-fixture.
+    blocked_by: []
+    acceptance:
+      - 'copier update enables rust_declarative_tests: true and lint:patterns passes with zero imperative test FS violations'
 horizon: []
 archive: []

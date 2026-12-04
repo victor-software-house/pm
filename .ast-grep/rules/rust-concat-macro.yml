@@ -7,6 +7,9 @@ note: >-
   Use formatdoc! or indoc! for multiline strings instead of concat!. In
   include_str!, include_bytes!, or include!, concat! may start only with
   env!("OUT_DIR"), or env!("CARGO_MANIFEST_DIR") in test code.
+ignores:
+  - "tests/fixtures/**"
+  - "crates/*/tests/fixtures/**"
 rule:
   any:
     - all:

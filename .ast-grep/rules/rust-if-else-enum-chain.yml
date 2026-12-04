@@ -9,6 +9,9 @@ note: >-
   discriminants to a jump table or bitmask and enforces exhaustiveness via
   `clippy::wildcard_enum_match_arm`. For large enums, use a reasoned
   `#[expect(clippy::wildcard_enum_match_arm, reason = "...")]` on the match.
+ignores:
+  - "tests/fixtures/**"
+  - "crates/*/tests/fixtures/**"
 rule:
   all:
     - kind: if_expression
