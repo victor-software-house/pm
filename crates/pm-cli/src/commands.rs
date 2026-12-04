@@ -3,7 +3,7 @@
 use std::cell::OnceCell;
 use std::collections::BTreeMap;
 use std::fs;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use anyhow::Result;
 use pm_fetch::{FetchEngine, HttpTransport, ReqwestTransport, SourceFetcher};
@@ -173,26 +173,36 @@ fn commit_manifest_change(
     let original_lock = fs::read_to_string(&ctx.lock_path).ok();
     let offline = OfflineMode::from_env();
     let backend = LiveBackend::new(ctx);
-    let outcome = sync_workspace(
+    let outcome = match sync_workspace(
         ctx,
         &staged.manifest,
         LockMode::Unlocked,
         offline,
         placement,
         &backend,
-    )?;
-    if let Err(err) = write_text_atomic(&ctx.manifest_path, &staged.rendered) {
-        match original_lock {
-            Some(text) => {
-                let _ = write_text_atomic(&ctx.lock_path, &text);
-            }
-            None => {
-                let _ = fs::remove_file(&ctx.lock_path);
-            }
+    ) {
+        Ok(outcome) => outcome,
+        Err(err) => {
+            restore_lockfile(&ctx.lock_path, original_lock.as_deref());
+            return Err(err);
         }
+    };
+    if let Err(err) = write_text_atomic(&ctx.manifest_path, &staged.rendered) {
+        restore_lockfile(&ctx.lock_path, original_lock.as_deref());
         return Err(err);
     }
     Ok(sync_report(&outcome))
+}
+
+fn restore_lockfile(lock_path: &Path, original: Option<&str>) {
+    match original {
+        Some(text) => {
+            let _ = write_text_atomic(lock_path, text);
+        }
+        None => {
+            let _ = fs::remove_file(lock_path);
+        }
+    }
 }
 
 fn sync_report(outcome: &SyncOutcome) -> SyncReport {
