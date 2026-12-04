@@ -139,6 +139,9 @@ mod tests {
         let catalog = build_app().catalog();
         assert_eq!(catalog.name, "pm", "catalog carries binary name");
         assert!(catalog.command(&["sync"]).is_some(), "sync in catalog");
-        assert!(catalog.command(&["store", "gc"]).is_some(), "store gc in catalog");
+        assert!(
+            catalog.command(&["store", "gc"]).is_some(),
+            "store gc in catalog"
+        );
     }
 }

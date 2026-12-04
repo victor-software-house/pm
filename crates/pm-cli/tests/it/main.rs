@@ -501,7 +501,8 @@ fn describe_skill_and_dynamic_completions() {
     let sync_doc: Value = serde_json::from_str(&sync_out).expect("parse describe sync json");
     assert_eq!(sync_doc["hints"]["idempotent"], true);
 
-    // Built-in `pm skill` emits deterministic Markdown with frontmatter and prose.
+    // Built-in `pm skill` emits deterministic Markdown with frontmatter and
+    // prose.
     let skill_first = assert_ok(&env.pm(&["skill"]).expect("run pm skill"), "pm skill");
     let skill_second = assert_ok(
         &env.pm(&["skill"]).expect("run pm skill twice"),
@@ -512,7 +513,8 @@ fn describe_skill_and_dynamic_completions() {
     assert!(skill_first.contains("## Triggers"));
     assert!(skill_first.contains("| `pm sync` |"));
 
-    // Dynamic completion resolves built-in presets, custom projections, and packages.
+    // Dynamic completion resolves built-in presets, custom projections, and
+    // packages.
     let run_complete = |args: &[&str]| -> String {
         let out = Command::new(env!("CARGO_BIN_EXE_pm"))
             .current_dir(&env.project_dir)
