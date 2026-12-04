@@ -8,13 +8,44 @@ license.workspace = true
 repository.workspace = true
 keywords = ["package-manager", "packslip", "sigstore", "oci"]
 categories = ["development-tools"]
+autotests = false
 
 [package.metadata.docs.rs]
 all-features = true
 rustdoc-args = ["--cfg", "docsrs", "--cap-lints", "warn"]
 
+[features]
+default = ["git", "http", "oci", "packslip", "tuf-root"]
+git = ["dep:tempfile"]
+http = ["dep:reqwest"]
+oci = ["dep:serde", "dep:serde_json"]
+packslip = ["dep:jiff", "dep:packslip", "dep:serde_json", "dep:sigstore-trust-root"]
+tuf-root = [
+  "dep:tokio",
+  "packslip",
+  "packslip/trust-root",
+  "sigstore-trust-root?/tuf",
+]
+
 [dependencies]
+hex.workspace = true
+jiff = { workspace = true, optional = true }
+packslip = { workspace = true, optional = true }
 pm-core.workspace = true
+pm-store.workspace = true
+reqwest = { workspace = true, optional = true }
+serde = { workspace = true, optional = true }
+serde_json = { workspace = true, optional = true }
+sha2.workspace = true
+sigstore-trust-root = { workspace = true, optional = true }
+tempfile = { workspace = true, optional = true }
+thiserror.workspace = true
+tokio = { workspace = true, optional = true }
+
+[[test]]
+name = "it"
+path = "tests/it/main.rs"
+required-features = ["git", "http", "oci", "packslip"]
 
 [lints]
 workspace = true

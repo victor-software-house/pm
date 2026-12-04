@@ -8,3 +8,6 @@
 # single crate.
 set -euo pipefail
 cargo check --locked --workspace --all-targets --no-default-features
+cargo check --locked -p pm-fetch --no-default-features --features git
+cargo check --locked -p pm-fetch --no-default-features --features http,oci
+cargo check --locked -p pm-fetch --no-default-features --features packslip

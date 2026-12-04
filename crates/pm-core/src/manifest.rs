@@ -57,6 +57,12 @@ pub struct PackageSpec {
     /// Strip one shared top folder on extract (default `true`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub strip_prefix: Option<bool>,
+    /// Optional keyless `packslip` signer fingerprint pin (`ps1_<26 base32>`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fingerprint: Option<String>,
+    /// Optional minisign public key pin for `sigstore-key` `packslip` bundles.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pubkey: Option<String>,
 }
 
 impl PackageSpec {
@@ -256,6 +262,30 @@ fn validate_package_pin(
                     reason: "packslip source does not accept 'rev'".to_owned(),
                 });
             }
+            if spec.fingerprint.is_some() && spec.pubkey.is_some() {
+                return Err(CoreError::InvalidPin {
+                    package: key.to_owned(),
+                    reason: "packslip source accepts either 'fingerprint' or 'pubkey', not both"
+                        .to_owned(),
+                });
+            }
+            if let Some(fp) = &spec.fingerprint
+                && !is_valid_packslip_fingerprint(fp)
+            {
+                return Err(CoreError::InvalidPin {
+                    package: key.to_owned(),
+                    reason: "packslip 'fingerprint' must be 'ps1_<26 lowercase base32 chars>'"
+                        .to_owned(),
+                });
+            }
+            if let Some(pk) = &spec.pubkey
+                && pk.trim().is_empty()
+            {
+                return Err(CoreError::InvalidPin {
+                    package: key.to_owned(),
+                    reason: "packslip 'pubkey' must not be empty".to_owned(),
+                });
+            }
         }
         PackageSource::Oci {
             reference: _,
@@ -268,6 +298,12 @@ fn validate_package_pin(
                         .to_owned(),
                 });
             }
+            if spec.fingerprint.is_some() || spec.pubkey.is_some() {
+                return Err(CoreError::InvalidPin {
+                    package: key.to_owned(),
+                    reason: "oci source does not accept 'fingerprint' or 'pubkey'".to_owned(),
+                });
+            }
         }
         PackageSource::Git { url: _ } => {
             let rev = spec.rev.as_deref().map_or_default(str::trim);
@@ -277,7 +313,19 @@ fn validate_package_pin(
                     reason: "git source requires a non-empty 'rev'".to_owned(),
                 });
             }
+            if spec.fingerprint.is_some() || spec.pubkey.is_some() {
+                return Err(CoreError::InvalidPin {
+                    package: key.to_owned(),
+                    reason: "git source does not accept 'fingerprint' or 'pubkey'".to_owned(),
+                });
+            }
         }
     }
     Ok(())
+}
+
+fn is_valid_packslip_fingerprint(value: &str) -> bool {
+    value.strip_prefix("ps1_").is_some_and(|rest| {
+        rest.len() == 26 && rest.bytes().all(|b| matches!(b, b'a'..=b'z' | b'2'..=b'7'))
+    })
 }

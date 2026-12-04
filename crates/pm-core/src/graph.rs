@@ -30,6 +30,10 @@ pub struct ResolvedPackage {
     pub subpath: Option<String>,
     /// Strip top folder flag from `pm.toml`.
     pub strip_prefix: Option<bool>,
+    /// Optional keyless `packslip` signer fingerprint pin (`ps1_...`).
+    pub fingerprint: Option<String>,
+    /// Optional minisign public key pin for `sigstore-key` `packslip` bundles.
+    pub pubkey: Option<String>,
     /// Direct child keys from this package's `pm.toml`.
     pub dependencies: Vec<String>,
     /// Parent keys that need this package.
@@ -52,6 +56,8 @@ impl ResolvedPackage {
             && self.resource == other.resource
             && self.subpath == other.subpath
             && self.should_strip_prefix() == other.should_strip_prefix()
+            && self.fingerprint == other.fingerprint
+            && self.pubkey == other.pubkey
     }
 }
 
@@ -238,6 +244,8 @@ impl ResolverState {
             resource: spec.resource.clone(),
             subpath,
             strip_prefix: spec.strip_prefix,
+            fingerprint: spec.fingerprint.clone(),
+            pubkey: spec.pubkey.clone(),
             dependencies: Vec::new(),
             requested_by: vec![requester.to_owned()],
         })

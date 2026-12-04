@@ -4,7 +4,7 @@ use std::env;
 use std::process::ExitCode;
 
 use pm_core::presets;
-use pm_fetch::default_resource_prefix;
+use pm_fetch::MirrorConfig;
 use pm_store::StorePaths;
 
 fn main() -> ExitCode {
@@ -15,10 +15,11 @@ fn main() -> ExitCode {
             |_err| "unset".to_owned(),
             |paths| paths.store.display().to_string(),
         );
+        let mirror = MirrorConfig::default();
+        let probe = mirror.rewrite("https://example.invalid");
         println!(
-            "pm {} ({}:{}:{store_label})",
+            "pm {} ({}:{store_label}:{probe})",
             env!("CARGO_PKG_VERSION"),
-            default_resource_prefix(&nu).unwrap_or("none"),
             nu.dir,
         );
         return ExitCode::SUCCESS;
