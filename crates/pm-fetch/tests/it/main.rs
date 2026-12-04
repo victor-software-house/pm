@@ -2,7 +2,7 @@
 
 mod git;
 mod oci;
-mod packslip;
+mod packslip_source;
 
 use std::collections::BTreeMap;
 use std::io::{self, Read as _, Write as _};
