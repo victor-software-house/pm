@@ -49,10 +49,21 @@ pub(crate) fn resolve_package_key(args: &AddArgs) -> String {
     }
 }
 
-/// Adds or updates `[packages.<key>]` in `manifest_path`, preserving comments.
+/// Validated in-memory `pm.toml` edit staged until workspace sync succeeds.
+pub(crate) struct StagedManifest {
+    pub(crate) manifest: Manifest,
+    pub(crate) rendered: String,
+}
+
+/// Stages adding or updating `[packages.<key>]` in `manifest_path`, preserving
+/// comments.
 ///
-/// Validates the edited TOML with [`Manifest::parse`] before writing disk.
-pub(crate) fn add_package(manifest_path: &Path, key: &str, args: &AddArgs) -> Result<Manifest> {
+/// Validates the edited TOML with [`Manifest::parse`] without writing disk.
+pub(crate) fn stage_add_package(
+    manifest_path: &Path,
+    key: &str,
+    args: &AddArgs,
+) -> Result<StagedManifest> {
     if key.is_empty() || key.contains('.') || key.contains('/') {
         return Err(usage_error(format!("invalid package key '{key}'")));
     }
@@ -117,12 +128,17 @@ pub(crate) fn add_package(manifest_path: &Path, key: &str, args: &AddArgs) -> Re
     let validated = Manifest::parse(&rendered)
         .map_err(|err| usage_error(format!("updated manifest is invalid: {err}")))?;
 
-    write_text_atomic(manifest_path, &rendered)?;
-    Ok(validated)
+    Ok(StagedManifest {
+        manifest: validated,
+        rendered,
+    })
 }
 
-/// Removes `[packages.<key>]` from `manifest_path`, preserving comments.
-pub(crate) fn remove_package(manifest_path: &Path, key: &str) -> Result<Manifest> {
+/// Stages removing `[packages.<key>]` from `manifest_path`, preserving
+/// comments.
+///
+/// Validates the edited TOML with [`Manifest::parse`] without writing disk.
+pub(crate) fn stage_remove_package(manifest_path: &Path, key: &str) -> Result<StagedManifest> {
     let original = fs::read_to_string(manifest_path)
         .map_err(|err| usage_error(format!("failed to read {}: {err}", manifest_path.display())))?;
 
@@ -149,8 +165,10 @@ pub(crate) fn remove_package(manifest_path: &Path, key: &str) -> Result<Manifest
     let validated = Manifest::parse(&rendered)
         .map_err(|err| usage_error(format!("updated manifest is invalid: {err}")))?;
 
-    write_text_atomic(manifest_path, &rendered)?;
-    Ok(validated)
+    Ok(StagedManifest {
+        manifest: validated,
+        rendered,
+    })
 }
 
 pub(crate) fn write_text_atomic(path: &Path, content: &str) -> Result<()> {

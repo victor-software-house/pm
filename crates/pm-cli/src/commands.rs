@@ -2,6 +2,7 @@
 
 use std::cell::OnceCell;
 use std::collections::BTreeMap;
+use std::fs;
 use std::path::PathBuf;
 
 use anyhow::Result;
@@ -16,7 +17,9 @@ use crate::context::{
     LockMode, OfflineMode, PlacementChoice, ProfileTarget, ProjectContext, load_lockfile,
     load_manifest, load_optional_lockfile, runtime_error, usage_error,
 };
-use crate::manifest_edit::{add_package, remove_package, resolve_package_key};
+use crate::manifest_edit::{
+    StagedManifest, resolve_package_key, stage_add_package, stage_remove_package, write_text_atomic,
+};
 use crate::presentation::{
     EnvReport, ListReport, ListRow, LockReport, PathReport, Report, StoreGcReport,
     StoreStatusReport, SyncReport, VerifyReport, VerifyRow,
@@ -143,42 +146,52 @@ fn run_sync(ctx: &ProjectContext, args: &SyncArgs) -> Result<SyncReport> {
 
 fn run_add(ctx: &ProjectContext, args: &AddArgs) -> Result<SyncReport> {
     let key = resolve_package_key(args);
-    let manifest = add_package(&ctx.manifest_path, &key, args)?;
-    let offline = OfflineMode::from_env();
+    let staged = stage_add_package(&ctx.manifest_path, &key, args)?;
     let placement = if args.local {
         PlacementChoice::ForceLocal
     } else {
         PlacementChoice::FromManifest
     };
-    let backend = LiveBackend::new(ctx);
-    let outcome = sync_workspace(
-        ctx,
-        &manifest,
-        LockMode::Unlocked,
-        offline,
-        placement,
-        &backend,
-    )?;
-    Ok(sync_report(&outcome))
+    commit_manifest_change(ctx, &staged, placement)
 }
 
 fn run_remove(ctx: &ProjectContext, args: &RemoveArgs) -> Result<SyncReport> {
-    let manifest = remove_package(&ctx.manifest_path, &args.name)?;
-    let offline = OfflineMode::from_env();
+    let staged = stage_remove_package(&ctx.manifest_path, &args.name)?;
     let placement = if args.local {
         PlacementChoice::ForceLocal
     } else {
         PlacementChoice::FromManifest
     };
+    commit_manifest_change(ctx, &staged, placement)
+}
+
+fn commit_manifest_change(
+    ctx: &ProjectContext,
+    staged: &StagedManifest,
+    placement: PlacementChoice,
+) -> Result<SyncReport> {
+    let original_lock = fs::read_to_string(&ctx.lock_path).ok();
+    let offline = OfflineMode::from_env();
     let backend = LiveBackend::new(ctx);
     let outcome = sync_workspace(
         ctx,
-        &manifest,
+        &staged.manifest,
         LockMode::Unlocked,
         offline,
         placement,
         &backend,
     )?;
+    if let Err(err) = write_text_atomic(&ctx.manifest_path, &staged.rendered) {
+        match original_lock {
+            Some(text) => {
+                let _ = write_text_atomic(&ctx.lock_path, &text);
+            }
+            None => {
+                let _ = fs::remove_file(&ctx.lock_path);
+            }
+        }
+        return Err(err);
+    }
     Ok(sync_report(&outcome))
 }
 

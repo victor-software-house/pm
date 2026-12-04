@@ -300,7 +300,8 @@ fn add_remove_preserves_comments_and_store_gc_reclaims_unused_trees() {
             "--json",
         ])
         .expect("run pm add");
-    assert_ok(&add_out, "pm add");
+    let add_json: Value = serde_json::from_str(&assert_ok(&add_out, "pm add")).expect("json");
+    assert_eq!(add_json["fetched_count"], 1);
 
     let after_add = fs::read_to_string(&manifest_path).expect("read pm.toml");
     assert!(after_add.contains("# Top-level manifest comment"));
@@ -342,6 +343,70 @@ fn add_remove_preserves_comments_and_store_gc_reclaims_unused_trees() {
     let after_status: Value =
         serde_json::from_str(&assert_ok(&after_out, "store status after gc")).expect("json");
     assert_eq!(after_status["tree_count"], 0);
+}
+
+#[test]
+fn failed_add_preserves_manifest_and_resync_counts_only_new_trees() {
+    let env = TestEnv::new().expect("test env");
+    let (repo_url, sha) = env
+        .create_git_repo("helper", &[("mod.nu", "export def ok [] { true }\n")])
+        .expect("git fixture");
+    let manifest_path = env.project_dir.join("pm.toml");
+    fs::write(
+        &manifest_path,
+        indoc! {r#"
+            [settings]
+            layout = "state"
+        "#},
+    )
+    .expect("write pm.toml");
+
+    let add_out = env
+        .pm(&[
+            "add",
+            &format!("git:{repo_url}"),
+            "--projection",
+            "nu",
+            "--rev",
+            &sha,
+            "--mount",
+            "helper",
+            "--json",
+        ])
+        .expect("run pm add");
+    let add_json: Value = serde_json::from_str(&assert_ok(&add_out, "pm add")).expect("json");
+    assert_eq!(add_json["fetched_count"], 1);
+    let saved_manifest = fs::read_to_string(&manifest_path).expect("read pm.toml");
+
+    // Unlocked online re-sync reports 0 fetched when all trees already exist.
+    let resync_out = env.pm(&["sync", "--json"]).expect("run online resync");
+    let resync_json: Value =
+        serde_json::from_str(&assert_ok(&resync_out, "pm sync resync")).expect("json");
+    assert_eq!(resync_json["fetched_count"], 0);
+
+    // Failed add leaves pm.toml and pm.lock unchanged.
+    let bad_add = env
+        .pm(&[
+            "add",
+            "git:file:///nonexistent/pm-missing-repo.git",
+            "--projection",
+            "nu",
+            "--rev",
+            &sha,
+            "--mount",
+            "broken",
+        ])
+        .expect("run bad pm add");
+    assert!(!bad_add.status.success());
+    assert_eq!(
+        fs::read_to_string(&manifest_path).expect("read pm.toml after failed add"),
+        saved_manifest
+    );
+    assert_ok(
+        &env.pm(&["sync", "--locked", "--offline"])
+            .expect("locked offline sync after failed add"),
+        "sync --locked --offline after failed add",
+    );
 }
 
 #[test]

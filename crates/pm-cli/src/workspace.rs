@@ -14,7 +14,8 @@ use pm_fetch::{
     SourceFetcher, TrustRootSource, TufMode,
 };
 use pm_store::{
-    MaterializedRoot, ProjectionMount, StorePaths, TreeStore, materialize_root, resolve_root_path,
+    CommitOutcome, MaterializedRoot, ProjectionMount, StorePaths, TreeStore, materialize_root,
+    resolve_root_path,
 };
 
 use crate::context::{
@@ -38,6 +39,7 @@ pub(crate) trait WorkspaceBackend {
 pub(crate) struct LockOutcome {
     pub(crate) lockfile: Lockfile,
     pub(crate) projections: ProjectionRegistry,
+    pub(crate) fetched_count: usize,
 }
 
 /// Result of syncing store trees and writing link roots.
@@ -85,6 +87,7 @@ pub(crate) fn lock_workspace(
     };
 
     let mut locked_entries: BTreeMap<String, LockedPackage> = BTreeMap::new();
+    let mut fetched_count: usize = 0;
     let mut fetch_failure: Option<anyhow::Error> = None;
 
     let graph_result = resolve_graph(manifest, |pkg| {
@@ -93,6 +96,12 @@ pub(crate) fn lock_workspace(
             .and_then(|lock| lock.packages.get(&pkg.key));
         match fetcher.fetch(pkg, prev, &fetch_ctx) {
             Ok(outcome) => {
+                match outcome.stored.outcome {
+                    CommitOutcome::Created => {
+                        fetched_count = fetched_count.saturating_add(1);
+                    }
+                    CommitOutcome::Reused => {}
+                }
                 let nested = read_nested_manifest(&outcome.stored.path, &outcome.locked)?;
                 locked_entries.insert(pkg.key.clone(), outcome.locked);
                 Ok(nested)
@@ -134,6 +143,7 @@ pub(crate) fn lock_workspace(
     Ok(LockOutcome {
         lockfile,
         projections: graph.projections,
+        fetched_count,
     })
 }
 
@@ -152,8 +162,7 @@ pub(crate) fn sync_workspace(
         }
         (LockMode::Unlocked, OfflineMode::Online) => {
             let locked = lock_workspace(ctx, manifest, offline, backend)?;
-            let count = locked.lockfile.packages.len();
-            (locked.lockfile, locked.projections, count)
+            (locked.lockfile, locked.projections, locked.fetched_count)
         }
     };
 
@@ -258,7 +267,12 @@ fn hydrate_missing_locked_trees(
                 locked.tree_blake3, outcome.stored.tree_blake3
             )));
         }
-        count = count.saturating_add(1);
+        match outcome.stored.outcome {
+            CommitOutcome::Created => {
+                count = count.saturating_add(1);
+            }
+            CommitOutcome::Reused => {}
+        }
     }
     Ok(count)
 }
