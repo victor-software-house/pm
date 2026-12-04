@@ -9,7 +9,7 @@ use serde::{Deserialize, Serialize};
 
 use self::drift::{check_locked_source_pin, compare_locked_fields, validate_locked_hashes};
 use crate::error::CoreError;
-use crate::manifest::Manifest;
+use crate::manifest::{Manifest, PackageSpec};
 use crate::projection::normalize_safe_rel_path;
 use crate::source::PackageSource;
 
