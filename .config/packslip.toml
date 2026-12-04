@@ -13,3 +13,9 @@ kind = "cli-spec"
 format = "usage"
 bin = "pm"
 archive = "share/usage/pm.kdl"
+
+# Agent skill shipped at the release commit.
+[[resource]]
+kind = "skill"
+name = "pm"
+repo = "skills/pm"

@@ -7,6 +7,8 @@ use ctl_core::completion::CompletionCommand;
 use ctl_core::prelude::{DryRunArgs, EnvPrefix as _, OutputArgs};
 use serde::Serialize;
 
+use crate::completions::{package_completer, projection_completer};
+
 /// Signed, locked package manager for non-binary assets.
 #[derive(Debug, Parser)]
 #[command(
@@ -79,7 +81,7 @@ pub(crate) struct AddArgs {
     /// Upstream source (`packslip:...`, `oci:...`, or `git:...`).
     pub(crate) source: String,
     /// Target projection name (preset or `[projections.<name>]`).
-    #[arg(long)]
+    #[arg(long, add = projection_completer())]
     pub(crate) projection: String,
     /// Manifest key under `[packages.<name>]` (inferred when omitted).
     #[arg(long)]
@@ -117,6 +119,7 @@ pub(crate) struct AddArgs {
 #[derive(Debug, Args)]
 pub(crate) struct RemoveArgs {
     /// Package key under `[packages.<name>]` to remove.
+    #[arg(add = package_completer())]
     pub(crate) name: String,
     /// Materialize symlinks under `<project-root>/.pm/` after removing.
     #[arg(long)]
@@ -151,10 +154,10 @@ pub(crate) struct EnvArgs {
 #[derive(Debug, Args)]
 pub(crate) struct PathArgs {
     /// Locked package key whose mounted path to print.
-    #[arg(conflicts_with = "projection")]
+    #[arg(conflicts_with = "projection", add = package_completer())]
     pub(crate) name: Option<String>,
     /// Print the directory for a specific projection.
-    #[arg(long)]
+    #[arg(long, add = projection_completer())]
     pub(crate) projection: Option<String>,
     /// Use `<project-root>/.pm/` instead of state dir.
     #[arg(long)]
