@@ -537,4 +537,39 @@ fn describe_skill_and_dynamic_completions() {
 
     let pkg_matches = run_complete(&["--", "pm", "remove", "kiban"]);
     assert!(pkg_matches.contains("kiban-rules\tkiban"));
+
+    // Dynamic completion honors `--global` (`-g`) and `--manifest`.
+    let global_dir = env.config_dir.join("pm");
+    fs::create_dir_all(&global_dir).expect("create global dir");
+    fs::write(
+        global_dir.join("pm.toml"),
+        formatdoc! {r#"
+            [packages.global-pack]
+            source = "git:{repo_url}"
+            rev = "{sha}"
+            projection = "kiban"
+        "#},
+    )
+    .expect("write global pm.toml");
+    let global_matches = run_complete(&["--", "pm", "-g", "remove", "global"]);
+    assert!(global_matches.contains("global-pack\tkiban"));
+    assert!(!global_matches.contains("kiban-rules"));
+
+    let alt_dir = env.temp.path().join("alt-project");
+    fs::create_dir_all(&alt_dir).expect("create alt dir");
+    let alt_manifest = alt_dir.join("pm.toml");
+    fs::write(
+        &alt_manifest,
+        formatdoc! {r#"
+            [packages.alt-pack]
+            source = "git:{repo_url}"
+            rev = "{sha}"
+            projection = "assets"
+        "#},
+    )
+    .expect("write alt pm.toml");
+    let alt_path = alt_manifest.to_string_lossy().into_owned();
+    let manifest_matches = run_complete(&["--", "pm", "--manifest", &alt_path, "remove", "alt"]);
+    assert!(manifest_matches.contains("alt-pack\tassets"));
+    assert!(!manifest_matches.contains("kiban-rules"));
 }

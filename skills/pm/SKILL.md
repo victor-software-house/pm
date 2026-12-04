@@ -1,45 +1,45 @@
 ---
 name: pm
-description: "Install, lock, verify, and project non-binary asset packages from pm.toml and pm.lock."
+description: "Install, lock, check, and link asset packs from pm.toml and pm.lock."
 ---
 
 # pm
 
-`pm` manages non-binary assets such as Nushell libraries, `kiban` rule packs, agent skills, and static files.
-It verifies upstream signatures and digests, unpacks each tree into a content-addressed store, and projects symlinks into a root directory.
+`pm` manages asset packs such as Nushell libs, `kiban` rule packs, agent skills, and static files.
+It checks each signature and hash, unpacks files into a store, and links them into a root dir.
 
-## When to use
+## Scope
 
-Use `pm` when a repository or global profile declares dependencies in `pm.toml` and pins them in `pm.lock`.
-Run `pm describe --format json` or `pm skill` from the installed binary for the full schema of every command and flag.
+Use `pm` when a repo or user profile lists packs in `pm.toml` and pins them in `pm.lock`.
+Run `pm describe --format json` or `pm skill` for the full list of verbs and flags.
 
 ## Rules
 
-- Keep `pm.lock` committed beside `pm.toml`.
-- Run `pm sync --locked` in CI so drift between `pm.toml` and `pm.lock` fails before materialization.
-- Use `--offline` with `--locked` when reading only from the local content-addressed store.
-- Use `pm --global` (`-g`) to operate on the user profile under `$XDG_CONFIG_HOME/pm/`.
+- Commit `pm.lock` next to `pm.toml`.
+- Run `pm sync --locked` in CI so drift fails before links are built.
+- Pass `--offline` with `--locked` to read only from the local store.
+- Pass `pm --global` (`-g`) to work on the user profile in `$XDG_CONFIG_HOME/pm/`.
 
-## Common commands
+## Common verbs
 
-| Command | Purpose |
+| Command | Action |
 | :--- | :--- |
-| `pm add <source> --projection <name>` | Add a package to `pm.toml`, lock it, and materialize roots |
-| `pm remove <name>` | Remove a package from `pm.toml`, update `pm.lock`, and rebuild roots |
+| `pm add <source> --projection <name>` | Add a pack to `pm.toml`, lock it, and build links |
+| `pm remove <name>` | Drop a pack from `pm.toml`, update `pm.lock`, and rebuild links |
 | `pm lock` | Resolve `pm.toml` and write `pm.lock` |
-| `pm sync [--locked] [--offline] [--local]` | Hydrate the store and rebuild symlink roots |
-| `pm list` | Show locked packages, projections, mounts, versions, and store state |
-| `pm verify` | Re-hash materialized store trees against `pm.lock` |
-| `pm env --shell <sh\|nu\|json>` | Print environment variables for active projections |
-| `pm path [<name> \| --projection <name>]` | Print the active root, a projection directory, or a mounted package path |
-| `pm store status` | Show global store disk usage and active root counts |
-| `pm store gc [--dry-run]` | Delete unreferenced store trees and stale root links |
-| `pm describe [command...]` | Print the machine-readable command catalog |
-| `pm skill` | Print the generated command reference skill document |
+| `pm sync [--locked] [--offline] [--local]` | Fill the store and rebuild links |
+| `pm list` | Show locked packs, projections, mounts, tags, and store state |
+| `pm verify` | Re-hash store trees against `pm.lock` |
+| `pm env --shell <sh\|nu\|json>` | Print env vars for active projections |
+| `pm path [<name> \| --projection <name>]` | Print the root, a projection dir, or a mounted pack path |
+| `pm store status` | Show store disk use and active root counts |
+| `pm store gc [--dry-run]` | Delete unused store trees and dead root links |
+| `pm describe [command...]` | Print the catalog of verbs and flags |
+| `pm skill` | Print the generated skill file for agents |
 
-## Built-in projections
+## Presets
 
-| Preset | Directory | Environment variable |
+| Name | Dir | Env var |
 | :--- | :--- | :--- |
 | `nu` | `nu` | `NU_LIB_DIRS` |
 | `kiban` | `kiban` | `KIBAN_PACKS_DIR` |
