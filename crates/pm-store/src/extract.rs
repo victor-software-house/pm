@@ -13,7 +13,9 @@ use unixd_os::lock::KeyLockGuard;
 use zip::ZipArchive;
 
 use crate::error::StoreError;
-use crate::hash::{fsync_dir, hash_tree, remove_readonly_tree, set_tree_readonly};
+use crate::hash::{
+    fsync_dir, hash_tree, remove_readonly_tree, set_root_readonly, set_tree_readonly_contents,
+};
 use crate::paths::StorePaths;
 
 const MAX_EXTRACTED_BYTES: u64 = 1024 * 1024 * 1024;
@@ -224,7 +226,7 @@ fn commit_staged_payload(
     payload: &Path,
     stage: &mut StagingDir,
 ) -> Result<StoredTree, StoreError> {
-    set_tree_readonly(payload)?;
+    set_tree_readonly_contents(payload)?;
     let tree_blake3 = hash_tree(payload)?;
     let lock_path = paths.lock_path(&tree_blake3);
     let _guard = KeyLockGuard::lock_exclusive(&lock_path).map_err(|source| StoreError::Lock {
@@ -245,6 +247,7 @@ fn commit_staged_payload(
     }
 
     fs::rename(payload, &final_path).map_err(|err| StoreError::io(&final_path, err))?;
+    set_root_readonly(&final_path)?;
     fsync_dir(&paths.store)?;
     stage.mark_moved();
 

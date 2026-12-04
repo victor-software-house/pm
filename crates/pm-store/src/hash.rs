@@ -113,6 +113,13 @@ pub fn tree_size_bytes(root: &Path) -> Result<u64, StoreError> {
 ///
 /// Returns [`StoreError::Io`] if reading metadata or chmod fails.
 pub fn set_tree_readonly(root: &Path) -> Result<(), StoreError> {
+    set_tree_readonly_contents(root)?;
+    set_root_readonly(root)
+}
+
+/// Applies read-only modes to files and nested subdirs while leaving a root
+/// dir writable until after cross-directory `rename(2)` completes on Linux.
+pub(crate) fn set_tree_readonly_contents(root: &Path) -> Result<(), StoreError> {
     let meta = fs::symlink_metadata(root).map_err(|err| StoreError::io(root, err))?;
     if meta.file_type().is_symlink() {
         return Ok(());
@@ -129,10 +136,12 @@ pub fn set_tree_readonly(root: &Path) -> Result<(), StoreError> {
         });
     }
 
-    let mut dirs = Vec::new();
+    let mut subdirs = Vec::new();
     let mut stack = vec![root.to_path_buf()];
     while let Some(dir) = stack.pop() {
-        dirs.push(dir.clone());
+        if dir != root {
+            subdirs.push(dir.clone());
+        }
         let iter = fs::read_dir(&dir).map_err(|err| StoreError::io(&dir, err))?;
         for entry in iter {
             let entry = entry.map_err(|err| StoreError::io(&dir, err))?;
@@ -149,9 +158,19 @@ pub fn set_tree_readonly(root: &Path) -> Result<(), StoreError> {
         }
     }
 
-    for dir in dirs.into_iter().rev() {
+    for dir in subdirs.into_iter().rev() {
         fs::set_permissions(&dir, fs::Permissions::from_mode(0o555))
             .map_err(|err| StoreError::io(&dir, err))?;
+    }
+    Ok(())
+}
+
+/// Locks down the root directory itself to `0555` after `rename(2)`.
+pub(crate) fn set_root_readonly(root: &Path) -> Result<(), StoreError> {
+    let meta = fs::symlink_metadata(root).map_err(|err| StoreError::io(root, err))?;
+    if meta.file_type().is_dir() {
+        fs::set_permissions(root, fs::Permissions::from_mode(0o555))
+            .map_err(|err| StoreError::io(root, err))?;
     }
     Ok(())
 }
