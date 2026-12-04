@@ -15,6 +15,28 @@ use ctl_core::shell;
 
 use crate::cli::{Cli, Command};
 
+fn skill_prose() -> SkillProse {
+    SkillProse::new()
+        .trigger(
+            "Use when installing, locking, verifying, or projecting non-binary assets with pm.toml and pm.lock.",
+        )
+        .constraint(
+            "Commit pm.lock beside pm.toml and run `pm sync --locked` in automated checks.",
+        )
+        .constraint(
+            "Verify every packslip, OCI, and git dependency against an immutable digest before materializing roots.",
+        )
+        .workflow(
+            "Run `pm add <source> --projection <preset>` to declare, lock, and materialize a package.",
+        )
+        .workflow(
+            "Run `pm sync --locked --offline` to materialize verified roots from the local store with no network access.",
+        )
+        .workflow(
+            "Run `pm env --shell nu` or `pm path --projection <name>` to wire active projection paths into a tool.",
+        )
+}
+
 fn build_app() -> App<Cli> {
     let usage = ErrorKindDoc::new("usage", 2, "Invalid CLI arguments or pm.toml manifest");
     let runtime = ErrorKindDoc::new("runtime", 1, "Verification, fetch, lock, or store failure");
@@ -70,7 +92,7 @@ fn build_app() -> App<Cli> {
         .command_meta(
             CommandMeta::new(["verify"])
                 .hints(CommandHints::new().read_only().idempotent())
-                .error(usage.clone())
+                .error(usage)
                 .error(runtime.clone())
                 .as_resource(),
         )
@@ -85,27 +107,7 @@ fn build_app() -> App<Cli> {
                 .hints(CommandHints::new().destructive().idempotent())
                 .error(runtime),
         )
-        .with_skill_prose(
-            SkillProse::new()
-                .trigger(
-                    "Use when installing, locking, verifying, or projecting non-binary assets with pm.toml and pm.lock.",
-                )
-                .constraint(
-                    "Commit pm.lock beside pm.toml and run `pm sync --locked` in automated checks.",
-                )
-                .constraint(
-                    "Verify every packslip, OCI, and git dependency against an immutable digest before materializing roots.",
-                )
-                .workflow(
-                    "Run `pm add <source> --projection <preset>` to declare, lock, and materialize a package.",
-                )
-                .workflow(
-                    "Run `pm sync --locked --offline` to materialize verified roots from the local store with no network access.",
-                )
-                .workflow(
-                    "Run `pm env --shell nu` or `pm path --projection <name>` to wire active projection paths into a tool.",
-                ),
-        )
+        .with_skill_prose(skill_prose())
         .view(|cli| match &cli.command {
             Command::Completion(_) | Command::Env(_) | Command::Path(_) => {
                 shell::view(cli.output.format)

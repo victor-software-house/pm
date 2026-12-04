@@ -455,28 +455,9 @@ fn global_profile_usage_exit_codes_completion_and_usage_spec() {
 }
 
 #[test]
-fn describe_skill_and_dynamic_completions() {
+fn describe_and_skill_surface() {
     let env = TestEnv::new().expect("test env");
-    let (repo_url, sha) = env
-        .create_git_repo("kiban-rules", &[("rules/main.luau", "return {}\n")])
-        .expect("git fixture");
 
-    fs::write(
-        env.project_dir.join("pm.toml"),
-        formatdoc! {r#"
-            [projections.custom-schemas]
-            dir = "schemas"
-            env_var = "PM_SCHEMAS_DIR"
-
-            [packages.kiban-rules]
-            source = "git:{repo_url}"
-            rev = "{sha}"
-            projection = "kiban"
-        "#},
-    )
-    .expect("write pm.toml");
-
-    // Built-in `pm describe` returns the single-source command catalog.
     let describe_out = assert_ok(
         &env.pm(&["describe", "--format", "json"])
             .expect("run pm describe"),
@@ -501,8 +482,6 @@ fn describe_skill_and_dynamic_completions() {
     let sync_doc: Value = serde_json::from_str(&sync_out).expect("parse describe sync json");
     assert_eq!(sync_doc["hints"]["idempotent"], true);
 
-    // Built-in `pm skill` emits deterministic Markdown with frontmatter and
-    // prose.
     let skill_first = assert_ok(&env.pm(&["skill"]).expect("run pm skill"), "pm skill");
     let skill_second = assert_ok(
         &env.pm(&["skill"]).expect("run pm skill twice"),
@@ -515,9 +494,30 @@ fn describe_skill_and_dynamic_completions() {
     "}));
     assert!(skill_first.contains("## Triggers"));
     assert!(skill_first.contains("| `pm sync` |"));
+}
 
-    // Dynamic completion resolves built-in presets, custom projections, and
-    // packages.
+#[test]
+fn dynamic_completions_resolve_projections_and_packages() {
+    let env = TestEnv::new().expect("test env");
+    let (repo_url, sha) = env
+        .create_git_repo("kiban-rules", &[("rules/main.luau", "return {}\n")])
+        .expect("git fixture");
+
+    fs::write(
+        env.project_dir.join("pm.toml"),
+        formatdoc! {r#"
+            [projections.custom-schemas]
+            dir = "schemas"
+            env_var = "PM_SCHEMAS_DIR"
+
+            [packages.kiban-rules]
+            source = "git:{repo_url}"
+            rev = "{sha}"
+            projection = "kiban"
+        "#},
+    )
+    .expect("write pm.toml");
+
     let run_complete = |args: &[&str]| -> String {
         let out = Command::new(env!("CARGO_BIN_EXE_pm"))
             .current_dir(&env.project_dir)
@@ -541,7 +541,6 @@ fn describe_skill_and_dynamic_completions() {
     let pkg_matches = run_complete(&["--", "pm", "remove", "kiban"]);
     assert!(pkg_matches.contains("kiban-rules\tkiban"));
 
-    // Dynamic completion honors `--global` (`-g`) and `--manifest`.
     let global_dir = env.config_dir.join("pm");
     fs::create_dir_all(&global_dir).expect("create global dir");
     fs::write(
