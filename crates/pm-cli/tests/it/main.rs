@@ -453,3 +453,125 @@ fn global_profile_usage_exit_codes_completion_and_usage_spec() {
     assert!(usage.contains("sync"));
     assert!(usage.contains("verify"));
 }
+
+#[test]
+fn describe_and_skill_surface() {
+    let env = TestEnv::new().expect("test env");
+
+    let describe_out = assert_ok(
+        &env.pm(&["describe", "--format", "json"])
+            .expect("run pm describe"),
+        "pm describe --format json",
+    );
+    let catalog: Value = serde_json::from_str(&describe_out).expect("parse describe json");
+    assert_eq!(catalog["name"], "pm");
+    let command_names: Vec<&str> = catalog["commands"]
+        .as_array()
+        .expect("commands array")
+        .iter()
+        .filter_map(|entry| entry["mcp_name"].as_str())
+        .collect();
+    assert!(command_names.contains(&"sync"));
+    assert!(command_names.contains(&"store_gc"));
+
+    let sync_out = assert_ok(
+        &env.pm(&["describe", "sync", "--format", "json"])
+            .expect("run pm describe sync"),
+        "pm describe sync --format json",
+    );
+    let sync_doc: Value = serde_json::from_str(&sync_out).expect("parse describe sync json");
+    assert_eq!(sync_doc["hints"]["idempotent"], true);
+
+    let skill_first = assert_ok(&env.pm(&["skill"]).expect("run pm skill"), "pm skill");
+    let skill_second = assert_ok(
+        &env.pm(&["skill"]).expect("run pm skill twice"),
+        "pm skill second",
+    );
+    assert_eq!(skill_first, skill_second);
+    assert!(skill_first.starts_with(indoc! {"
+        ---
+        name: pm
+    "}));
+    assert!(skill_first.contains("## Triggers"));
+    assert!(skill_first.contains("| `pm sync` |"));
+}
+
+#[test]
+fn dynamic_completions_resolve_projections_and_packages() {
+    let env = TestEnv::new().expect("test env");
+    let (repo_url, sha) = env
+        .create_git_repo("kiban-rules", &[("rules/main.luau", "return {}\n")])
+        .expect("git fixture");
+
+    fs::write(
+        env.project_dir.join("pm.toml"),
+        formatdoc! {r#"
+            [projections.custom-schemas]
+            dir = "schemas"
+            env_var = "PM_SCHEMAS_DIR"
+
+            [packages.kiban-rules]
+            source = "git:{repo_url}"
+            rev = "{sha}"
+            projection = "kiban"
+        "#},
+    )
+    .expect("write pm.toml");
+
+    let run_complete = |args: &[&str]| -> String {
+        let out = Command::new(env!("CARGO_BIN_EXE_pm"))
+            .current_dir(&env.project_dir)
+            .args(args)
+            .env("COMPLETE", "fish")
+            .env("PM_STORE_DIR", &env.store_dir)
+            .env("PM_STATE_DIR", &env.state_dir)
+            .env("XDG_CONFIG_HOME", &env.config_dir)
+            .output()
+            .expect("run completion");
+        assert_ok(&out, "dynamic completion")
+    };
+
+    let proj_matches = run_complete(&["--", "pm", "add", "--projection", "custom"]);
+    assert!(proj_matches.contains("custom-schemas\tPM_SCHEMAS_DIR (schemas)"));
+    assert!(!proj_matches.contains("skills\t"));
+
+    let preset_matches = run_complete(&["--", "pm", "path", "--projection", "ki"]);
+    assert!(preset_matches.contains("kiban\tKIBAN_PACKS_DIR (kiban)"));
+
+    let pkg_matches = run_complete(&["--", "pm", "remove", "kiban"]);
+    assert!(pkg_matches.contains("kiban-rules\tkiban"));
+
+    let global_dir = env.config_dir.join("pm");
+    fs::create_dir_all(&global_dir).expect("create global dir");
+    fs::write(
+        global_dir.join("pm.toml"),
+        formatdoc! {r#"
+            [packages.global-pack]
+            source = "git:{repo_url}"
+            rev = "{sha}"
+            projection = "kiban"
+        "#},
+    )
+    .expect("write global pm.toml");
+    let global_matches = run_complete(&["--", "pm", "-g", "remove", "global"]);
+    assert!(global_matches.contains("global-pack\tkiban"));
+    assert!(!global_matches.contains("kiban-rules"));
+
+    let alt_dir = env.temp.path().join("alt-project");
+    fs::create_dir_all(&alt_dir).expect("create alt dir");
+    let alt_manifest = alt_dir.join("pm.toml");
+    fs::write(
+        &alt_manifest,
+        formatdoc! {r#"
+            [packages.alt-pack]
+            source = "git:{repo_url}"
+            rev = "{sha}"
+            projection = "assets"
+        "#},
+    )
+    .expect("write alt pm.toml");
+    let alt_path = alt_manifest.to_string_lossy().into_owned();
+    let manifest_matches = run_complete(&["--", "pm", "--manifest", &alt_path, "remove", "alt"]);
+    assert!(manifest_matches.contains("alt-pack\tassets"));
+    assert!(!manifest_matches.contains("kiban-rules"));
+}

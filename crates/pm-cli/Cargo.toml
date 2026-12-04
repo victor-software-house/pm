@@ -21,7 +21,13 @@ path = "src/main.rs"
 [dependencies]
 anyhow.workspace = true
 clap.workspace = true
-ctl-core = { workspace = true, features = ["app", "completion", "usage"] }
+ctl-core = { workspace = true, features = [
+  "app",
+  "completion",
+  "describe",
+  "skill",
+  "usage",
+] }
 pm-core.workspace = true
 pm-fetch = { workspace = true, features = [
   "git",
