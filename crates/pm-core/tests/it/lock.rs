@@ -1,4 +1,4 @@
-//! Deterministic `pm.lock` serialization and manifest drift verification tests.
+//! Tests for `pm.lock` output and drift checks.
 
 use indoc::indoc;
 use pm_core::{CoreError, LOCKFILE_VERSION, LockedPackage, LockedSigner, Lockfile, Manifest};

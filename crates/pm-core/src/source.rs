@@ -1,4 +1,4 @@
-//! Package source URI parsing and digest / commit-SHA validation.
+//! Package source URIs and hash checks.
 
 use std::fmt;
 
@@ -119,19 +119,19 @@ impl fmt::Display for PackageSource {
     }
 }
 
-/// Returns true when `value` is a 40-character lowercase hexadecimal Git SHA-1.
+/// Returns true if `value` is a 40-char lowercase hex Git SHA-1.
 #[must_use]
 pub fn is_valid_git_commit_sha(value: &str) -> bool {
     value.len() == 40 && value.bytes().all(is_lower_hex)
 }
 
-/// Returns true when `value` is a 64-character lowercase hexadecimal digest.
+/// Returns true if `value` is a 64-char lowercase hex hash.
 #[must_use]
 pub fn is_valid_hex_hash64(value: &str) -> bool {
     value.len() == 64 && value.bytes().all(is_lower_hex)
 }
 
-/// Returns true when `value` matches `sha256:<64 lowercase hex>`.
+/// Returns true if `value` matches `sha256:<64 lowercase hex>`.
 #[must_use]
 pub fn is_valid_sha256_digest(value: &str) -> bool {
     value

@@ -1,4 +1,4 @@
-//! Strict `pm.toml` manifest schema, parsing, validation, and formatting.
+//! `pm.toml` schema, parser, checks, and TOML output.
 
 use std::collections::BTreeMap;
 
@@ -8,14 +8,14 @@ use crate::error::CoreError;
 use crate::projection::{ProjectionRegistry, ProjectionSpec, normalize_safe_rel_path};
 use crate::source::{PackageSource, is_valid_git_commit_sha};
 
-/// Where symlink projection roots are materialized.
+/// Where symlink roots live on disk.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum LayoutMode {
-    /// Out-of-tree under `$XDG_STATE_HOME/pm/env/<manifest-hash>/`.
+    /// Under `$XDG_STATE_HOME/pm/env/<manifest-hash>/`.
     #[default]
     State,
-    /// In-project under `<project-root>/.pm/` (gitignored).
+    /// Under `<project-root>/.pm/`.
     Local,
 }
 
@@ -23,39 +23,38 @@ pub enum LayoutMode {
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Settings {
-    /// Symlink root placement (`state` default or `local`).
+    /// Symlink root mode (`state` default or `local`).
     #[serde(default)]
     pub layout: LayoutMode,
-    /// Optional upstream prefix -> mirror prefix rewrites.
+    /// Upstream prefix to mirror prefix map.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub mirrors: BTreeMap<String, String>,
 }
 
-/// One package declaration under `[packages.<key>]` in `pm.toml`.
+/// One package entry under `[packages.<key>]` in `pm.toml`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct PackageSpec {
     /// Origin URI (`packslip:...`, `oci:...`, or `git:...`).
     pub source: String,
-    /// Release version for `packslip:` sources (optional for `oci:` / `git:`).
+    /// Release version for `packslip:` sources.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub version: Option<String>,
     /// Git commit SHA (or ref when unlocked) for `git:` sources.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub rev: Option<String>,
-    /// Target projection name (built-in preset or `[projections.<name>]`).
+    /// Target projection name.
     pub projection: String,
-    /// Relative mount path inside `<root>/<projection.dir>/` (defaults to key).
+    /// Relative mount path under `<root>/<projection.dir>/`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub mount: Option<String>,
-    /// Explicit `packslip` resource selector (for example `skill/kiban`).
+    /// Resource name (for example `skill/kiban`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub resource: Option<String>,
-    /// Optional relative subpath inside the stored tree to link.
+    /// Subpath inside the store tree to link.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub subpath: Option<String>,
-    /// Whether to strip one shared top-level directory on extract (default
-    /// `true`).
+    /// Strip one shared top folder on extract (default `true`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub strip_prefix: Option<bool>,
 }

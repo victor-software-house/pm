@@ -1,4 +1,4 @@
-//! Deterministic `pm.lock` schema, serialization, and manifest drift checks.
+//! `pm.lock` schema, TOML output, and drift checks.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
@@ -15,77 +15,77 @@ use crate::source::{
 /// Current `pm.lock` schema version.
 pub const LOCKFILE_VERSION: u32 = 1;
 
-/// Pinned signature identity recorded for verified `packslip:` packages.
+/// Pinned signer identity for `packslip:` packages.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct LockedSigner {
-    /// Signing scheme (`sigstore-oidc` or `sigstore-key`).
+    /// Signer scheme (`sigstore-oidc` or `sigstore-key`).
     pub scheme: String,
-    /// OIDC issuer URL (present for keyless Sigstore bundles).
+    /// OIDC issuer URL for keyless bundles.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub issuer: Option<String>,
-    /// Verified certificate identity URI or minisign key ID.
+    /// Cert identity URI or minisign key ID.
     pub key_id: String,
-    /// Whether later releases must remain on the exact workflow identity.
+    /// True if updates must stay on the same workflow.
     #[serde(default)]
     pub pin_workflow: bool,
-    /// Immutable forge repository ID from certificate extensions, when present.
+    /// Forge repo ID from the cert, when set.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub repository_id: Option<String>,
 }
 
-/// One locked package record under `[packages.<key>]` in `pm.lock`.
+/// One locked package under `[packages.<key>]` in `pm.lock`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct LockedPackage {
-    /// Canonical upstream source string.
+    /// Upstream source string.
     pub source: String,
-    /// Locked release version, 40-hex Git commit SHA, or OCI digest.
+    /// Release version, 40-hex Git SHA, or OCI digest.
     pub version: String,
     /// Projection name.
     pub projection: String,
-    /// Normalized relative mount path under `<root>/<projection.dir>/`.
+    /// Relative mount path under `<root>/<projection.dir>/`.
     pub mount: String,
-    /// Optional explicit resource selector.
+    /// Resource name, when set.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub resource: Option<String>,
-    /// Optional relative subpath inside the store tree.
+    /// Subpath inside the store tree, when set.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub subpath: Option<String>,
-    /// Explicit `strip_prefix` override when set in manifest.
+    /// Strip top folder flag from `pm.toml`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub strip_prefix: Option<bool>,
-    /// Verified signer identity pin (required for `packslip:` sources).
+    /// Signer pin (required for `packslip:` sources).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub signer: Option<LockedSigner>,
-    /// Verified archive SHA-256 hex digest (64 lowercase hex chars).
+    /// Archive SHA-256 hash (64 lowercase hex chars).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub archive_sha256: Option<String>,
-    /// Verified OCI manifest digest (`sha256:<64-hex>`).
+    /// OCI manifest digest (`sha256:<64-hex>`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub manifest_digest: Option<String>,
-    /// Content-addressed BLAKE3 hash of the extracted read-only store tree.
+    /// BLAKE3 hash of the read-only store tree.
     pub tree_blake3: String,
-    /// Sorted keys of nested dependencies declared by this package's `pm.toml`.
+    /// Sorted child package keys from this package's `pm.toml`.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub dependencies: Vec<String>,
 }
 
 impl LockedPackage {
-    /// Returns whether archive extraction strips one shared top folder.
+    /// Returns true if extract strips one top folder.
     #[must_use]
     pub fn should_strip_prefix(&self) -> bool {
         self.strip_prefix.unwrap_or(true)
     }
 }
 
-/// Deterministic `pm.lock` file sorted by package key.
+/// Sorted `pm.lock` file keyed by package name.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Lockfile {
-    /// Schema version (must equal [`LOCKFILE_VERSION`]).
+    /// File version (must match [`LOCKFILE_VERSION`]).
     pub version: u32,
-    /// Locked packages sorted deterministically by package key.
+    /// Locked packages sorted by key.
     #[serde(default)]
     pub packages: BTreeMap<String, LockedPackage>,
 }
@@ -96,12 +96,12 @@ impl Default for Lockfile {
     }
 }
 
-/// Specific mismatch discovered when comparing `pm.toml` against `pm.lock`.
+/// One mismatch between `pm.toml` and `pm.lock`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct LockDrift {
     /// Package key that drifted.
     pub package: String,
-    /// Plain explanation of the drift.
+    /// Plain reason for the drift.
     pub reason: String,
 }
 
@@ -121,23 +121,22 @@ impl Lockfile {
         }
     }
 
-    /// Parses and validates a `pm.lock` document.
+    /// Parses and checks a `pm.lock` string.
     ///
     /// # Errors
     ///
-    /// Returns [`CoreError`] on invalid TOML, unsupported version, malformed
-    /// hashes/sources/paths, or mount conflicts.
+    /// Fails on bad TOML, wrong version, bad hashes, or mount clashes.
     pub fn parse(input: &str) -> Result<Self, CoreError> {
         let lockfile: Self = toml::from_str(input).map_err(CoreError::LockfileParse)?;
         lockfile.validate()?;
         Ok(lockfile)
     }
 
-    /// Validates schema version, hashes, sources, paths, and mount uniqueness.
+    /// Checks version, hashes, sources, paths, and mounts.
     ///
     /// # Errors
     ///
-    /// Returns [`CoreError`] on the first invariant violation found.
+    /// Returns [`CoreError`] on the first bad field or mount clash.
     pub fn validate(&self) -> Result<(), CoreError> {
         if self.version != LOCKFILE_VERSION {
             return Err(CoreError::UnsupportedLockVersion {
@@ -186,12 +185,11 @@ impl Lockfile {
         Ok(())
     }
 
-    /// Serializes this lockfile deterministically (sorted package keys and
-    /// sorted dependency lists).
+    /// Writes this lockfile as sorted TOML.
     ///
     /// # Errors
     ///
-    /// Returns [`CoreError::TomlEncode`] if serialization fails.
+    /// Returns [`CoreError::TomlEncode`] on encode failure.
     pub fn to_toml_string(&self) -> Result<String, CoreError> {
         let mut normalized = self.clone();
         for entry in normalized.packages.values_mut() {
@@ -201,13 +199,12 @@ impl Lockfile {
         toml::to_string_pretty(&normalized).map_err(CoreError::TomlEncode)
     }
 
-    /// Checks that `manifest` matches this lockfile with zero drift and that
-    /// every `git:` or `oci:` source in `manifest` is strictly pinned.
+    /// Checks that `manifest` matches this lockfile with no drift.
+    /// Also checks that all `git:` and `oci:` sources are pinned.
     ///
     /// # Errors
     ///
-    /// Returns all detected [`LockDrift`] items when `pm.lock` is stale or
-    /// incomplete for `--locked` execution.
+    /// Returns all [`LockDrift`] items when `pm.lock` is stale or incomplete.
     pub fn verify_matches_manifest(&self, manifest: &Manifest) -> Result<(), Vec<LockDrift>> {
         let mut drifts = Vec::new();
         let mut reachable = BTreeSet::new();

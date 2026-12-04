@@ -1,4 +1,4 @@
-//! Manifest, projection preset, custom projection, and source parsing tests.
+//! Tests for `pm.toml`, presets, custom roots, and sources.
 
 use indoc::{formatdoc, indoc};
 use pm_core::{CoreError, LayoutMode, LayoutRule, Manifest, PackageSource, presets};

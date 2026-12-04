@@ -1,5 +1,4 @@
-//! Nested `pm.toml` graph resolution, diamond deduplication, and conflict
-//! tests.
+//! Tests for nested `pm.toml` graphs.
 
 use std::collections::BTreeMap;
 

@@ -275,11 +275,11 @@ impl ProjectionRegistry {
     }
 
     /// Merges a projection into the registry, failing if an existing entry with
-    /// the same name disagrees on any field.
+    /// the same name conflicts on any field.
     ///
     /// # Errors
     ///
-    /// Returns [`CoreError::InvalidProjection`] if `projection` disagrees with
+    /// Returns [`CoreError::InvalidProjection`] if `projection` conflicts with
     /// an existing entry of the same name, or
     /// [`CoreError::DuplicateProjectionDir`] if its directory collides with
     /// another projection.

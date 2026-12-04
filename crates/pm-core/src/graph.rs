@@ -1,4 +1,4 @@
-//! Sans-IO recursive manifest graph resolution and conflict detection.
+//! Graph resolver for nested `pm.toml` files.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -7,38 +7,37 @@ use crate::manifest::{Manifest, PackageSpec};
 use crate::projection::{Projection, ProjectionRegistry, normalize_safe_rel_path};
 use crate::source::PackageSource;
 
-/// One resolved package node in the flattened dependency graph.
+/// One package node in the graph.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ResolvedPackage {
     /// Package key.
     pub key: String,
-    /// Parsed source origin.
+    /// Parsed source.
     pub source: PackageSource,
-    /// Canonical source string.
+    /// Source string.
     pub raw_source: String,
-    /// Declared version (for `packslip:` / optional `oci:`).
+    /// Package version.
     pub version: Option<String>,
-    /// Declared Git revision (for `git:`).
+    /// Git commit SHA.
     pub rev: Option<String>,
-    /// Resolved target [`Projection`].
+    /// Target [`Projection`].
     pub projection: Projection,
-    /// Normalized relative mount path under `<root>/<projection.dir>/`.
+    /// Relative mount path under `<root>/<projection.dir>/`.
     pub mount: String,
-    /// Optional explicit resource selector.
+    /// Resource name.
     pub resource: Option<String>,
-    /// Optional relative subpath inside the store tree.
+    /// Subpath inside the store tree.
     pub subpath: Option<String>,
-    /// Explicit `strip_prefix` setting from manifest, if provided.
+    /// Strip top folder flag from `pm.toml`.
     pub strip_prefix: Option<bool>,
-    /// Sorted direct nested dependency keys declared by this package's
-    /// `pm.toml`.
+    /// Direct child keys from this package's `pm.toml`.
     pub dependencies: Vec<String>,
-    /// Sorted parent keys (`"<root>"` for top-level manifest entries).
+    /// Parent keys that need this package.
     pub requested_by: Vec<String>,
 }
 
 impl ResolvedPackage {
-    /// Returns whether archive extraction strips one shared top folder.
+    /// Returns true if extract strips one top folder.
     #[must_use]
     pub fn should_strip_prefix(&self) -> bool {
         self.strip_prefix.unwrap_or(true)
@@ -56,30 +55,26 @@ impl ResolvedPackage {
     }
 }
 
-/// Complete resolved dependency graph with merged projections and topological
-/// order.
+/// Full package graph with merged projections and install order.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ResolvedGraph {
-    /// Effective projection registry merged across root and nested manifests.
+    /// Merged projection map from root and child files.
     pub projections: ProjectionRegistry,
-    /// All resolved packages sorted by key.
+    /// All packages in key order.
     pub packages: BTreeMap<String, ResolvedPackage>,
-    /// Topological installation order (dependencies before dependents).
+    /// Install order with child packages first.
     pub order: Vec<String>,
 }
 
-/// Resolves `root` and any nested `pm.toml` manifests returned by
-/// `load_nested`.
+/// Resolves `root` and child `pm.toml` files via `load_nested`.
 ///
-/// `load_nested` is invoked once per newly discovered package in deterministic
-/// key order and returns `Ok(Some(nested_manifest))` when that package carries
-/// its own `pm.toml`, or `Ok(None)` otherwise.
+/// `load_nested` runs once per package in key order.
+/// It returns `Ok(Some(manifest))` when a package has a `pm.toml`.
 ///
 /// # Errors
 ///
-/// Returns [`CoreError`] when any manifest is invalid, two packages claim the
-/// same `(projection, mount)` with incompatible specs, a nested package
-/// conflicts on version/source/pin, or a dependency cycle exists.
+/// Returns [`CoreError`] when a manifest is bad or has a cycle.
+/// Also fails on mount clashes or version conflicts.
 pub fn resolve_graph<F>(root: &Manifest, mut load_nested: F) -> Result<ResolvedGraph, CoreError>
 where
     F: FnMut(&ResolvedPackage) -> Result<Option<Manifest>, CoreError>,
