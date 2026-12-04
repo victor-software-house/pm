@@ -72,11 +72,11 @@ fn lockfile_serialization_is_deterministic_and_roundtrips() {
 
 #[test]
 fn rejects_unsupported_lockfile_version() {
-    let raw = indoc! {r#"
+    let raw = indoc! {r"
         version = 2
 
         [packages]
-    "#};
+    "};
 
     let err = Lockfile::parse(raw).expect_err("version 2 must fail");
     assert!(matches!(
