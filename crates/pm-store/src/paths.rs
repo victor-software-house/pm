@@ -24,7 +24,8 @@ pub struct StorePaths {
 }
 
 impl StorePaths {
-    /// Builds paths from env vars (`XDG_*_HOME`, `HOME`, and `PM_STORE_DIR`).
+    /// Builds paths from env vars (`XDG_*_HOME`, `HOME`, `PM_STORE_DIR`, and
+    /// `PM_STATE_DIR`).
     ///
     /// # Errors
     ///
@@ -32,24 +33,30 @@ impl StorePaths {
     /// override provides the needed root.
     pub fn from_env() -> Result<Self, StoreError> {
         let home = env::var_os("HOME").map(PathBuf::from);
-        let data_base = resolve_xdg("XDG_DATA_HOME", home.as_deref(), ".local/share")?;
-        let state_base = resolve_xdg("XDG_STATE_HOME", home.as_deref(), ".local/state")?;
         let config_base = resolve_xdg("XDG_CONFIG_HOME", home.as_deref(), ".config")?;
 
-        let store = env::var_os("PM_STORE_DIR")
-            .filter(|raw| !raw.is_empty())
-            .map_or_else(|| data_base.join("pm").join("store"), PathBuf::from);
+        let store = match env::var_os("PM_STORE_DIR").filter(|raw| !raw.is_empty()) {
+            Some(custom) => PathBuf::from(custom),
+            None => resolve_xdg("XDG_DATA_HOME", home.as_deref(), ".local/share")?
+                .join("pm")
+                .join("store"),
+        };
 
         let store_parent = store
             .parent()
-            .map_or_else(|| data_base.join("pm"), Path::to_path_buf);
+            .map_or_else(|| store.clone(), Path::to_path_buf);
+
+        let state_root = match env::var_os("PM_STATE_DIR").filter(|raw| !raw.is_empty()) {
+            Some(custom) => PathBuf::from(custom),
+            None => resolve_xdg("XDG_STATE_HOME", home.as_deref(), ".local/state")?.join("pm"),
+        };
 
         Ok(Self {
             staging: store_parent.join("staging"),
             locks: store_parent.join("locks"),
             store,
-            env: state_base.join("pm").join("env"),
-            gcroots: state_base.join("pm").join("gcroots"),
+            env: state_root.join("env"),
+            gcroots: state_root.join("gcroots"),
             config: config_base.join("pm"),
         })
     }
@@ -73,9 +80,10 @@ impl StorePaths {
     ///
     /// Returns [`StoreError::Io`] if creating or setting modes on a dir fails.
     pub fn ensure_dirs(&self) -> Result<(), StoreError> {
-        for dir in [&self.store, &self.staging, &self.env, &self.gcroots] {
+        for dir in [&self.store, &self.env, &self.gcroots] {
             fs::create_dir_all(dir).map_err(|err| StoreError::io(dir, err))?;
         }
+        ensure_private_dir(&self.staging)?;
         ensure_private_dir(&self.locks)?;
         Ok(())
     }

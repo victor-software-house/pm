@@ -1,4 +1,29 @@
 //! Global BLAKE3 store, safe extract, link roots, and cleanup.
+//!
+//! `pm-store` is sync and avoids HTTP, TLS, Sigstore, and async runtimes.
+//! Tools such as linters and editors can link it with a small crate graph.
+//!
+//! # Architecture
+//!
+//! - [`TreeStore`] is the abstract store trait. [`FsStore`] is the disk
+//!   backend.
+//! - [`StorePaths`] reads Cross-Desktop Group (XDG), `PM_STORE_DIR`, and
+//!   `PM_STATE_DIR` roots.
+//! - [`extract`] unpacks `.tar.gz`, `.tar`, `.zip`, and raw files into a
+//!   private (`0700`) stage dir. It hashes trees with BLAKE3, locks per hash
+//!   with `unixd-os`, and swaps them in one rename.
+//! - [`hash`] builds stable BLAKE3 tree hashes and sets `0444` / `0555` modes.
+//! - [`layout`] checks a stored tree against a [`pm_core::LayoutRule`].
+//! - [`project`] writes link roots under state or `.pm/` and swaps them in one
+//!   rename.
+//! - [`gc`] scans live root links and deletes unused store trees.
+//!
+//! # Security rules
+//!
+//! - Archives reject zero bytes, backslashes, root paths, `..` steps,
+//!   hardlinks, device files, duplicate paths, and escaping links.
+//! - Extract caps reject trees over 100,000 entries or 1 GiB.
+//! - Stored trees stay read-only (`0444` files, `0555` dirs and executables).
 
 pub mod error;
 pub mod extract;
@@ -7,6 +32,7 @@ pub mod hash;
 pub mod layout;
 pub mod paths;
 pub mod project;
+pub mod store;
 
 pub use error::StoreError;
 pub use extract::{
@@ -21,3 +47,4 @@ pub use project::{
     MaterializedLink, MaterializedRoot, ProjectionMount, RootPlacement, active_env_vars,
     materialize_root, resolve_root_path,
 };
+pub use store::{FsStore, TreeStore};
