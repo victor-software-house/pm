@@ -336,7 +336,13 @@ fn extract_tar_stream<R: io::Read>(reader: R, dest_root: &Path) -> Result<(), St
             | EntryType::XGlobalHeader
             | EntryType::GNULongName
             | EntryType::GNULongLink => {}
-            EntryType::Char | EntryType::Block | EntryType::Fifo | EntryType::GNUSparse | _ => {
+            EntryType::Char | EntryType::Block | EntryType::Fifo | EntryType::GNUSparse => {
+                return Err(StoreError::UnsafeArchiveEntry {
+                    entry: raw_display,
+                    reason: format!("special tar entry type {entry_type:?} is not permitted"),
+                });
+            }
+            _ => {
                 return Err(StoreError::UnsafeArchiveEntry {
                     entry: raw_display,
                     reason: format!("unsupported tar entry type {entry_type:?}"),
