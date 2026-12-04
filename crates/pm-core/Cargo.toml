@@ -1,6 +1,6 @@
 [package]
 name = "pm-core"
-description = "Manifest, lockfile, asset kinds, and resolution types for pm"
+description = "Manifest, lockfile, projection, and dependency graph types for pm"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -8,10 +8,23 @@ license.workspace = true
 repository.workspace = true
 keywords = ["package-manager", "assets", "packslip", "lockfile"]
 categories = ["development-tools"]
+autotests = false
 
 [package.metadata.docs.rs]
 all-features = true
 rustdoc-args = ["--cfg", "docsrs", "--cap-lints", "warn"]
+
+[dependencies]
+serde.workspace = true
+thiserror.workspace = true
+toml.workspace = true
+
+[dev-dependencies]
+indoc.workspace = true
+
+[[test]]
+name = "it"
+path = "tests/it/main.rs"
 
 [lints]
 workspace = true

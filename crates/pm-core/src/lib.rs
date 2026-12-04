@@ -1,106 +1,54 @@
-//! Core manifest, lockfile, projection, and graph types for `pm`.
+//! Pure domain model for `pm`.
+//!
+//! This crate contains the data types, validation rules, and graph solver that
+//! `pm-store`, `pm-fetch`, and `pm-cli` share. It performs no disk, network,
+//! archive, or async I/O.
+//!
+//! # Architecture
+//!
+//! - [`Manifest`] parses `pm.toml` with strict field checks
+//!   (`deny_unknown_fields`).
+//! - [`Projection`] and [`LayoutRule`] define symlink roots and shape rules as
+//!   data, with built-in [`presets`] (`nu`, `kiban`, `skills`, `assets`) using
+//!   the same path as custom `[projections.<name>]` rows.
+//! - [`PackageSource`] parses and checks `packslip:`, `oci:`, and `git:` source
+//!   strings.
+//! - [`resolve_graph`] flattens nested `pm.toml` trees and rejects clashes on a
+//!   `(projection, mount)` pair.
+//! - [`Lockfile`] reads, checks drift against a [`Manifest`], and writes sorted
+//!   `pm.lock` bytes.
+//!
+//! # Examples
+//!
+//! ```
+//! use pm_core::{Manifest, resolve_graph};
+//!
+//! let raw = r#"
+//! [packages.vsh-nu]
+//! source = "packslip:github.com/example/nu-lib"
+//! version = "0.2.0"
+//! projection = "nu"
+//! mount = "vsh"
+//! "#;
+//!
+//! let manifest = Manifest::parse(raw)?;
+//! let graph = resolve_graph(&manifest, |_| Ok(None))?;
+//! assert_eq!(graph.packages.len(), 1);
+//! # Ok::<(), pm_core::CoreError>(())
+//! ```
 
-/// Layout check run on a store tree before linking.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum LayoutRule {
-    /// Any file or tree.
-    Any,
-    /// One file.
-    File,
-    /// One folder tree.
-    Directory,
-    /// One file with `ext`, or a folder with `entry`.
-    FileOrEntry {
-        /// File suffix without a leading dot (such as `"nu"`).
-        ext: String,
-        /// Required file inside a folder module (such as `"mod.nu"`).
-        entry: String,
-    },
-    /// A folder with each named relative file.
-    DirectoryWith {
-        /// Relative file paths that must exist in the folder.
-        required: Vec<String>,
-    },
-}
+pub mod error;
+pub mod graph;
+pub mod lock;
+pub mod manifest;
+pub mod projection;
+pub mod source;
 
-/// Named symlink root built from the global store.
-///
-/// Built-in presets (`nu`, `kiban`, `skills`, `assets`) use this same struct.
-/// Repos can add more projections under `[projections.<name>]` in `pm.toml`.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Projection {
-    /// Unique projection name (such as `"nu"` or `"schemas"`).
-    pub name: String,
-    /// Relative folder under the link root.
-    pub dir: String,
-    /// Default `packslip` v1 `[[resource]]` prefix, when set.
-    pub resource_prefix: Option<String>,
-    /// Env var exported by `pm env`, when set.
-    pub env_var: Option<String>,
-    /// Layout check run on extract and verify.
-    pub layout: LayoutRule,
-}
-
-/// Built-in [`Projection`] presets shipped with `pm`.
-pub mod presets {
-    use super::{LayoutRule, Projection};
-
-    /// Built-in Nushell module preset (`NU_LIB_DIRS`).
-    #[must_use]
-    pub fn nu() -> Projection {
-        Projection {
-            name: "nu".to_owned(),
-            dir: "nu".to_owned(),
-            resource_prefix: Some("nu-module".to_owned()),
-            env_var: Some("NU_LIB_DIRS".to_owned()),
-            layout: LayoutRule::FileOrEntry {
-                ext: "nu".to_owned(),
-                entry: "mod.nu".to_owned(),
-            },
-        }
-    }
-
-    /// Built-in `kiban` rule pack preset (`KIBAN_PACKS_DIR`).
-    #[must_use]
-    pub fn kiban() -> Projection {
-        Projection {
-            name: "kiban".to_owned(),
-            dir: "kiban".to_owned(),
-            resource_prefix: Some("kiban-pack".to_owned()),
-            env_var: Some("KIBAN_PACKS_DIR".to_owned()),
-            layout: LayoutRule::Directory,
-        }
-    }
-
-    /// Built-in agent skill preset (`PM_SKILLS_DIR`).
-    #[must_use]
-    pub fn skills() -> Projection {
-        Projection {
-            name: "skills".to_owned(),
-            dir: "skills".to_owned(),
-            resource_prefix: Some("skill".to_owned()),
-            env_var: Some("PM_SKILLS_DIR".to_owned()),
-            layout: LayoutRule::DirectoryWith {
-                required: vec!["SKILL.md".to_owned()],
-            },
-        }
-    }
-
-    /// Built-in file or tree asset preset (`PM_ASSETS_DIR`).
-    #[must_use]
-    pub fn assets() -> Projection {
-        Projection {
-            name: "assets".to_owned(),
-            dir: "assets".to_owned(),
-            resource_prefix: Some("asset".to_owned()),
-            env_var: Some("PM_ASSETS_DIR".to_owned()),
-            layout: LayoutRule::Any,
-        }
-    }
-
-    /// Returns all built-in presets in fixed order.
-    #[must_use]
-    pub fn builtins() -> Vec<Projection> {
-        vec![nu(), kiban(), skills(), assets()]
-    }
-}
+pub use error::CoreError;
+pub use graph::{ResolvedGraph, ResolvedPackage, resolve_graph};
+pub use lock::{LOCKFILE_VERSION, LockDrift, LockedPackage, LockedSigner, Lockfile};
+pub use manifest::{LayoutMode, Manifest, PackageSpec, Settings, is_locked_git_rev};
+pub use projection::{LayoutRule, Projection, ProjectionRegistry, ProjectionSpec, presets};
+pub use source::{
+    PackageSource, is_valid_git_commit_sha, is_valid_hex_hash64, is_valid_sha256_digest,
+};

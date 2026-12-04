@@ -15,9 +15,23 @@ license = "MIT"
 repository = "https://github.com/victor-software-house/pm"
 
 [workspace.dependencies]
+indoc = { version = "2.0.8", default-features = false }
 pm-core = { path = "crates/pm-core", version = "=0.0.0", default-features = false }
 pm-fetch = { path = "crates/pm-fetch", version = "=0.0.0", default-features = false }
 pm-store = { path = "crates/pm-store", version = "=0.0.0", default-features = false }
+serde = { version = "1.0.229", default-features = false, features = [
+  "derive",
+  "std",
+] }
+thiserror = { version = "2.0.21", default-features = false, features = [
+  "std",
+] }
+toml = { version = "1.2.3", default-features = false, features = [
+  "display",
+  "parse",
+  "serde",
+  "std",
+] }
 
 [workspace.lints.rust]
 # deny instead of forbid, because forbid refuses the item-level
