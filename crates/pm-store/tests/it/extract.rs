@@ -222,7 +222,7 @@ fn rejects_traversal_absolute_hardlink_and_escaping_symlink() {
     ));
 
     assert!(
-        is_dir_empty(&paths.staging_dir),
+        is_dir_empty(&paths.staging),
         "staging directory must stay clean after failed extracts"
     );
 }

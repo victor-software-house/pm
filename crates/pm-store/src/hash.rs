@@ -231,7 +231,7 @@ fn collect_sorted_entries(
             .ok_or_else(|| StoreError::UnsupportedEntry { path: full.clone() })?
             .to_owned();
         let meta = fs::symlink_metadata(&full).map_err(|err| StoreError::io(&full, err))?;
-        out.push((rel_utf8, full.clone()));
+        out.push((rel_utf8, full));
         if meta.file_type().is_dir() {
             collect_sorted_entries(base, &rel_path, out)?;
         }

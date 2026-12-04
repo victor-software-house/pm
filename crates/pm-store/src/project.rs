@@ -204,10 +204,10 @@ fn resolve_and_validate_mounts<'a>(
         let target = match &mount.subpath {
             Some(sub) => {
                 let candidate = canon_base.join(sub);
-                let canon_candidate = fs::canonicalize(&candidate).map_err(|_| {
+                let canon_candidate = fs::canonicalize(&candidate).map_err(|err| {
                     StoreError::InvalidProjectionPath {
                         path: candidate,
-                        reason: format!("subpath '{sub}' does not exist in store tree"),
+                        reason: format!("subpath '{sub}' does not exist in store tree: {err}"),
                     }
                 })?;
                 if !canon_candidate.starts_with(&canon_base) {
@@ -260,8 +260,8 @@ fn atomic_replace_symlink(
 
 fn register_gc_root(paths: &StorePaths, root_path: &Path, seq: u64) -> Result<(), StoreError> {
     let root_id = path_hash32(root_path);
-    let gc_link = paths.gcroots_dir.join(&root_id);
-    atomic_replace_symlink(&gc_link, root_path, &paths.gcroots_dir, &root_id, seq)
+    let gc_link = paths.gcroots.join(&root_id);
+    atomic_replace_symlink(&gc_link, root_path, &paths.gcroots, &root_id, seq)
 }
 
 struct GenCleanup {

@@ -10,17 +10,17 @@ use crate::error::StoreError;
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct StorePaths {
     /// Content-addressed read-only trees (`store/<tree_blake3>`).
-    pub store_dir: PathBuf,
-    /// Temporary extract staging dir on the same mount as `store_dir`.
-    pub staging_dir: PathBuf,
+    pub store: PathBuf,
+    /// Temporary extract staging dir on the same mount as `store`.
+    pub staging: PathBuf,
     /// Private (`0700`) per-hash and sweep lock dir.
-    pub locks_dir: PathBuf,
+    pub locks: PathBuf,
     /// Out-of-tree symlink roots (`env/<manifest-hash>`).
-    pub env_dir: PathBuf,
+    pub env: PathBuf,
     /// Root symlinks (`gcroots/<root-id>`) kept for cleanup scans.
-    pub gcroots_dir: PathBuf,
+    pub gcroots: PathBuf,
     /// Global config dir (`pm.toml` and `pm.lock` for `--global`).
-    pub config_dir: PathBuf,
+    pub config: PathBuf,
 }
 
 impl StorePaths {
@@ -36,23 +36,21 @@ impl StorePaths {
         let state_base = resolve_xdg("XDG_STATE_HOME", home.as_deref(), ".local/state")?;
         let config_base = resolve_xdg("XDG_CONFIG_HOME", home.as_deref(), ".config")?;
 
-        let store_dir = match env::var_os("PM_STORE_DIR").filter(|raw| !raw.is_empty()) {
-            Some(override_dir) => PathBuf::from(override_dir),
-            None => data_base.join("pm").join("store"),
-        };
+        let store = env::var_os("PM_STORE_DIR")
+            .filter(|raw| !raw.is_empty())
+            .map_or_else(|| data_base.join("pm").join("store"), PathBuf::from);
 
-        let store_parent = store_dir
+        let store_parent = store
             .parent()
-            .map(Path::to_path_buf)
-            .unwrap_or_else(|| data_base.join("pm"));
+            .map_or_else(|| data_base.join("pm"), Path::to_path_buf);
 
         Ok(Self {
-            staging_dir: store_parent.join("staging"),
-            locks_dir: store_parent.join("locks"),
-            store_dir,
-            env_dir: state_base.join("pm").join("env"),
-            gcroots_dir: state_base.join("pm").join("gcroots"),
-            config_dir: config_base.join("pm"),
+            staging: store_parent.join("staging"),
+            locks: store_parent.join("locks"),
+            store,
+            env: state_base.join("pm").join("env"),
+            gcroots: state_base.join("pm").join("gcroots"),
+            config: config_base.join("pm"),
         })
     }
 
@@ -60,12 +58,12 @@ impl StorePaths {
     #[must_use]
     pub fn from_roots(data_dir: &Path, state_dir: &Path, config_dir: &Path) -> Self {
         Self {
-            store_dir: data_dir.join("store"),
-            staging_dir: data_dir.join("staging"),
-            locks_dir: data_dir.join("locks"),
-            env_dir: state_dir.join("env"),
-            gcroots_dir: state_dir.join("gcroots"),
-            config_dir: config_dir.to_path_buf(),
+            store: data_dir.join("store"),
+            staging: data_dir.join("staging"),
+            locks: data_dir.join("locks"),
+            env: state_dir.join("env"),
+            gcroots: state_dir.join("gcroots"),
+            config: config_dir.to_path_buf(),
         }
     }
 
@@ -75,28 +73,23 @@ impl StorePaths {
     ///
     /// Returns [`StoreError::Io`] if creating or setting modes on a dir fails.
     pub fn ensure_dirs(&self) -> Result<(), StoreError> {
-        for dir in [
-            &self.store_dir,
-            &self.staging_dir,
-            &self.env_dir,
-            &self.gcroots_dir,
-        ] {
+        for dir in [&self.store, &self.staging, &self.env, &self.gcroots] {
             fs::create_dir_all(dir).map_err(|err| StoreError::io(dir, err))?;
         }
-        ensure_private_dir(&self.locks_dir)?;
+        ensure_private_dir(&self.locks)?;
         Ok(())
     }
 
     /// Returns the store path for `tree_blake3`.
     #[must_use]
     pub fn tree_path(&self, tree_blake3: &str) -> PathBuf {
-        self.store_dir.join(tree_blake3)
+        self.store.join(tree_blake3)
     }
 
     /// Returns the lock file path for a lock key name.
     #[must_use]
     pub fn lock_path(&self, name: &str) -> PathBuf {
-        self.locks_dir.join(format!("{name}.lock"))
+        self.locks.join(format!("{name}.lock"))
     }
 
     /// Returns the out-of-tree env root path for `manifest_path`.
@@ -106,19 +99,19 @@ impl StorePaths {
     /// Returns [`StoreError::Io`] if resolving `manifest_path` fails.
     pub fn env_root_for_manifest(&self, manifest_path: &Path) -> Result<PathBuf, StoreError> {
         let key = manifest_hash(manifest_path)?;
-        Ok(self.env_dir.join(key))
+        Ok(self.env.join(key))
     }
 
     /// Returns the global profile `pm.toml` path.
     #[must_use]
     pub fn global_manifest_path(&self) -> PathBuf {
-        self.config_dir.join("pm.toml")
+        self.config.join("pm.toml")
     }
 
     /// Returns the global profile `pm.lock` path.
     #[must_use]
     pub fn global_lock_path(&self) -> PathBuf {
-        self.config_dir.join("pm.lock")
+        self.config.join("pm.lock")
     }
 }
 

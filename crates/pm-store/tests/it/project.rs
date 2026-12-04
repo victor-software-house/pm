@@ -68,25 +68,19 @@ fn projects_symlinks_only_and_exports_custom_env_vars() {
         ProjectionMount {
             projection: presets::nu(),
             mount: "vsh".to_owned(),
-            tree_blake3: nu_tree.tree_blake3.clone(),
+            tree_blake3: nu_tree.tree_blake3,
             subpath: None,
         },
         ProjectionMount {
             projection: custom_proj,
             mount: "api".to_owned(),
-            tree_blake3: schema_tree.tree_blake3.clone(),
+            tree_blake3: schema_tree.tree_blake3,
             subpath: None,
         },
     ];
 
-    let materialized = materialize_root(
-        &paths,
-        &RootPlacement::State {
-            manifest_path: manifest_path.clone(),
-        },
-        &mounts,
-    )
-    .expect("materialize root");
+    let materialized = materialize_root(&paths, &RootPlacement::State { manifest_path }, &mounts)
+        .expect("materialize root");
 
     assert_eq!(
         materialized.env_vars.get("NU_LIB_DIRS"),
@@ -103,7 +97,7 @@ fn projects_symlinks_only_and_exports_custom_env_vars() {
         assert!(meta.file_type().is_symlink(), "mount must be a symlink");
         assert!(
             link.target_path
-                .starts_with(fs::canonicalize(&paths.store_dir).expect("store"))
+                .starts_with(fs::canonicalize(&paths.store).expect("store"))
         );
     }
 }
@@ -164,7 +158,7 @@ fn atomic_swap_and_gc_dry_run_and_apply() {
     let project_dir = temp.path().join("workspace");
     fs::create_dir_all(&project_dir).expect("mkdir");
     let placement = RootPlacement::Local {
-        project_root: project_dir.clone(),
+        project_root: project_dir,
     };
 
     materialize_root(

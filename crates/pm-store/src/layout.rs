@@ -60,8 +60,9 @@ pub fn validate_layout(target: &Path, mount: &str, rule: &LayoutRule) -> Result<
             let canon_root = fs::canonicalize(target).map_err(|err| StoreError::io(target, err))?;
             for rel in required {
                 let req_path = target.join(rel);
-                let req_meta = fs::metadata(&req_path)
-                    .map_err(|_| fail(format!("directory is missing required file '{rel}'")))?;
+                let req_meta = fs::metadata(&req_path).map_err(|err| {
+                    fail(format!("directory is missing required file '{rel}': {err}"))
+                })?;
                 if !req_meta.is_file() {
                     return Err(fail(format!("required path '{rel}' is not a regular file")));
                 }

@@ -39,7 +39,6 @@ impl ArchiveFormat {
     /// Detects format from filename suffix and magic bytes.
     #[must_use]
     pub fn detect(name: &str, head: &[u8]) -> Self {
-        let lower = name.to_ascii_lowercase();
         if head.len() >= 2 && head[0] == 0x1f && head[1] == 0x8b {
             return Self::TarGz;
         }
@@ -49,13 +48,24 @@ impl ArchiveFormat {
         if head.len() >= 262 && &head[257..262] == b"ustar" {
             return Self::Tar;
         }
-        if lower.ends_with(".tar.gz") || lower.ends_with(".tgz") {
+        let path = Path::new(name);
+        let ext = path.extension().and_then(|raw| raw.to_str());
+        if ext.is_some_and(|e| e.eq_ignore_ascii_case("tgz")) {
             return Self::TarGz;
         }
-        if lower.ends_with(".tar") {
+        if ext.is_some_and(|e| e.eq_ignore_ascii_case("gz"))
+            && path
+                .file_stem()
+                .and_then(|stem| Path::new(stem).extension())
+                .and_then(|raw| raw.to_str())
+                .is_some_and(|e| e.eq_ignore_ascii_case("tar"))
+        {
+            return Self::TarGz;
+        }
+        if ext.is_some_and(|e| e.eq_ignore_ascii_case("tar")) {
             return Self::Tar;
         }
-        if lower.ends_with(".zip") {
+        if ext.is_some_and(|e| e.eq_ignore_ascii_case("zip")) {
             return Self::Zip;
         }
         Self::RawFile
@@ -85,7 +95,7 @@ pub enum CommitOutcome {
 pub struct StoredTree {
     /// 64-hex BLAKE3 hash of the stored tree.
     pub tree_blake3: String,
-    /// Final read-only path inside `store_dir`.
+    /// Final read-only path inside `store`.
     pub path: PathBuf,
     /// Whether this commit created or reused the store entry.
     pub outcome: CommitOutcome,
@@ -104,7 +114,7 @@ pub fn ingest_archive_bytes(
     strip: StripPrefix,
 ) -> Result<StoredTree, StoreError> {
     paths.ensure_dirs()?;
-    let mut stage = StagingDir::create(&paths.staging_dir)?;
+    let mut stage = StagingDir::create(&paths.staging)?;
 
     let payload = match format {
         ArchiveFormat::RawFile => {
@@ -149,7 +159,7 @@ pub fn ingest_archive_file(
     strip: StripPrefix,
 ) -> Result<StoredTree, StoreError> {
     paths.ensure_dirs()?;
-    let mut stage = StagingDir::create(&paths.staging_dir)?;
+    let mut stage = StagingDir::create(&paths.staging)?;
 
     let payload = match format {
         ArchiveFormat::RawFile => {
@@ -200,7 +210,7 @@ pub fn ingest_archive_file(
 /// lock errors, or filesystem errors.
 pub fn ingest_directory(paths: &StorePaths, source_dir: &Path) -> Result<StoredTree, StoreError> {
     paths.ensure_dirs()?;
-    let mut stage = StagingDir::create(&paths.staging_dir)?;
+    let mut stage = StagingDir::create(&paths.staging)?;
     let extract_root = stage.path().join("tree");
     fs::create_dir(&extract_root).map_err(|err| StoreError::io(&extract_root, err))?;
 
@@ -235,7 +245,7 @@ fn commit_staged_payload(
     }
 
     fs::rename(payload, &final_path).map_err(|err| StoreError::io(&final_path, err))?;
-    fsync_dir(&paths.store_dir)?;
+    fsync_dir(&paths.store)?;
     stage.mark_moved();
 
     Ok(StoredTree {
@@ -284,9 +294,8 @@ fn extract_tar_stream<R: io::Read>(reader: R, dest_root: &Path) -> Result<(), St
             reason: err.to_string(),
         })?;
         let raw_display = entry_path.display().to_string();
-        let rel = match sanitize_archive_path(&entry_path, &raw_display)? {
-            Some(clean) => clean,
-            None => continue,
+        let Some(rel) = sanitize_archive_path(&entry_path, &raw_display)? else {
+            continue;
         };
         let entry_type = entry.header().entry_type();
         let mode = entry.header().mode().unwrap_or(0o644);
@@ -327,10 +336,10 @@ fn extract_tar_stream<R: io::Read>(reader: R, dest_root: &Path) -> Result<(), St
             | EntryType::XGlobalHeader
             | EntryType::GNULongName
             | EntryType::GNULongLink => {}
-            other => {
+            EntryType::Char | EntryType::Block | EntryType::Fifo | EntryType::GNUSparse | _ => {
                 return Err(StoreError::UnsafeArchiveEntry {
                     entry: raw_display,
-                    reason: format!("unsupported tar entry type {other:?}"),
+                    reason: format!("unsupported tar entry type {entry_type:?}"),
                 });
             }
         }
@@ -357,9 +366,8 @@ fn extract_zip_reader<R: io::Read + Seek>(reader: R, dest_root: &Path) -> Result
                 reason: err.to_string(),
             })?
             .into_owned();
-        let rel = match sanitize_archive_path(Path::new(&raw_name), &raw_name)? {
-            Some(clean) => clean,
-            None => continue,
+        let Some(rel) = sanitize_archive_path(Path::new(&raw_name), &raw_name)? else {
+            continue;
         };
 
         let unix_mode = entry.unix_mode().unwrap_or(0o644);
@@ -375,9 +383,9 @@ fn extract_zip_reader<R: io::Read + Seek>(reader: R, dest_root: &Path) -> Result
                     reason: err.to_string(),
                 })?;
             let link_str =
-                String::from_utf8(link_bytes).map_err(|_| StoreError::UnsafeArchiveEntry {
+                String::from_utf8(link_bytes).map_err(|err| StoreError::UnsafeArchiveEntry {
                     entry: raw_name.clone(),
-                    reason: "zip symlink target is not valid UTF-8".to_owned(),
+                    reason: format!("zip symlink target is not valid UTF-8: {err}"),
                 })?;
             let link_path = Path::new(&link_str);
             validate_safe_symlink(&rel, link_path, &raw_name)?;

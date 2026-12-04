@@ -60,7 +60,7 @@ pub struct GcReport {
 pub fn store_status(paths: &StorePaths) -> Result<StoreStatus, StoreError> {
     let scan = scan_store(paths)?;
     Ok(StoreStatus {
-        store_dir: paths.store_dir.clone(),
+        store_dir: paths.store.clone(),
         tree_count: scan.all_trees.len(),
         total_bytes: scan.total_bytes,
         live_root_count: scan.live_roots,
@@ -94,12 +94,6 @@ pub fn store_gc(paths: &StorePaths, mode: GcMode) -> Result<GcReport, StoreError
                 removed_trees.push(hash);
                 reclaimed_bytes = reclaimed_bytes.saturating_add(bytes);
             }
-            Ok(GcReport {
-                removed_trees,
-                reclaimed_bytes,
-                pruned_roots: scan.dead_gc_links.len(),
-                live_trees: scan.live_trees,
-            })
         }
         GcMode::Apply => {
             for dead_link in &scan.dead_gc_links {
@@ -122,14 +116,14 @@ pub fn store_gc(paths: &StorePaths, mode: GcMode) -> Result<GcReport, StoreError
                 removed_trees.push(hash);
                 reclaimed_bytes = reclaimed_bytes.saturating_add(bytes);
             }
-            Ok(GcReport {
-                removed_trees,
-                reclaimed_bytes,
-                pruned_roots: scan.dead_gc_links.len(),
-                live_trees: scan.live_trees,
-            })
         }
     }
+    Ok(GcReport {
+        removed_trees,
+        reclaimed_bytes,
+        pruned_roots: scan.dead_gc_links.len(),
+        live_trees: scan.live_trees,
+    })
 }
 
 struct StoreScan {
@@ -147,14 +141,13 @@ fn scan_store(paths: &StorePaths) -> Result<StoreScan, StoreError> {
     let mut dead_gc_links = Vec::new();
     let mut live_roots: usize = 0;
 
-    let canon_store =
-        fs::canonicalize(&paths.store_dir).unwrap_or_else(|_| paths.store_dir.clone());
+    let canon_store = fs::canonicalize(&paths.store).unwrap_or_else(|_| paths.store.clone());
 
-    if fs::symlink_metadata(&paths.gcroots_dir).is_ok() {
-        let iter = fs::read_dir(&paths.gcroots_dir)
-            .map_err(|err| StoreError::io(&paths.gcroots_dir, err))?;
+    if fs::symlink_metadata(&paths.gcroots).is_ok() {
+        let iter =
+            fs::read_dir(&paths.gcroots).map_err(|err| StoreError::io(&paths.gcroots, err))?;
         for entry in iter {
-            let entry = entry.map_err(|err| StoreError::io(&paths.gcroots_dir, err))?;
+            let entry = entry.map_err(|err| StoreError::io(&paths.gcroots, err))?;
             let gc_path = entry.path();
             if let Ok(resolved_root) = fs::canonicalize(&gc_path)
                 && resolved_root.is_dir()
@@ -168,11 +161,10 @@ fn scan_store(paths: &StorePaths) -> Result<StoreScan, StoreError> {
     }
 
     let mut all_trees = Vec::new();
-    if fs::symlink_metadata(&paths.store_dir).is_ok() {
-        let iter =
-            fs::read_dir(&paths.store_dir).map_err(|err| StoreError::io(&paths.store_dir, err))?;
+    if fs::symlink_metadata(&paths.store).is_ok() {
+        let iter = fs::read_dir(&paths.store).map_err(|err| StoreError::io(&paths.store, err))?;
         for entry in iter {
-            let entry = entry.map_err(|err| StoreError::io(&paths.store_dir, err))?;
+            let entry = entry.map_err(|err| StoreError::io(&paths.store, err))?;
             if let Some(name) = entry.file_name().to_str()
                 && is_valid_hex_hash64(name)
             {
