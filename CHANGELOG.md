@@ -1,5 +1,9 @@
 # Changelog
 
+## pm 0.0.2
+
+- Use `mimalloc` on static `musl` Linux builds instead of the default `musl` heap ([`2b5046d`](https://github.com/victor-software-house/pm/commit/2b5046df4a20feb0864dd31563e408418e0f624d)).
+
 ## pm 0.0.1
 
 - First release of the `pm` CLI for signed, locked asset trees.

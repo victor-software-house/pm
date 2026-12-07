@@ -1247,7 +1247,7 @@ checksum = "f6b464fbc74e149a392436b17d523f769e057cb6877f6a5c4618bc6f11800548"
 
 [[package]]
 name = "pm-cli"
-version = "0.0.1"
+version = "0.0.2"
 dependencies = [
  "anyhow",
  "clap",
@@ -1265,7 +1265,7 @@ dependencies = [
 
 [[package]]
 name = "pm-core"
-version = "0.0.1"
+version = "0.0.2"
 dependencies = [
  "indoc",
  "serde",
@@ -1275,7 +1275,7 @@ dependencies = [
 
 [[package]]
 name = "pm-fetch"
-version = "0.0.1"
+version = "0.0.2"
 dependencies = [
  "hex",
  "jiff",
@@ -1294,7 +1294,7 @@ dependencies = [
 
 [[package]]
 name = "pm-store"
-version = "0.0.1"
+version = "0.0.2"
 dependencies = [
  "blake3",
  "flate2",

@@ -8,7 +8,7 @@ members = [
 resolver = "3"
 
 [workspace.package]
-version = "0.0.1"
+version = "0.0.2"
 edition = "2024"
 rust-version = "1.100.0"
 license = "MIT"
@@ -33,9 +33,9 @@ indoc = { version = "2.0.8", default-features = false }
 jiff = { version = "0.2.46", default-features = false, features = ["std"] }
 mimalloc = { version = "0.1.52", default-features = false }
 packslip = { version = "1.11.6", default-features = false }
-pm-core = { path = "crates/pm-core", version = "=0.0.1", default-features = false }
-pm-fetch = { path = "crates/pm-fetch", version = "=0.0.1", default-features = false }
-pm-store = { path = "crates/pm-store", version = "=0.0.1", default-features = false }
+pm-core = { path = "crates/pm-core", version = "=0.0.2", default-features = false }
+pm-fetch = { path = "crates/pm-fetch", version = "=0.0.2", default-features = false }
+pm-store = { path = "crates/pm-store", version = "=0.0.2", default-features = false }
 reqwest = { version = "0.13.5", default-features = false, features = [
   "blocking",
   "rustls",
