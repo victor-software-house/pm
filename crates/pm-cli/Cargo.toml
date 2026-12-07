@@ -41,6 +41,9 @@ serde.workspace = true
 serde_json.workspace = true
 toml_edit.workspace = true
 
+[target.'cfg(target_env = "musl")'.dependencies]
+mimalloc.workspace = true
+
 [dev-dependencies]
 indoc.workspace = true
 tempfile.workspace = true

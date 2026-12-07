@@ -12,8 +12,14 @@ use ctl_core::catalog::skill::SkillProse;
 use ctl_core::catalog::{CommandHints, CommandMeta, ErrorKindDoc};
 use ctl_core::prelude::*;
 use ctl_core::shell;
+#[cfg(target_env = "musl")]
+use mimalloc::MiMalloc;
 
 use crate::cli::{Cli, Command};
+
+#[cfg(target_env = "musl")]
+#[global_allocator]
+static GLOBAL: MiMalloc = MiMalloc;
 
 fn skill_prose() -> SkillProse {
     SkillProse::new()
