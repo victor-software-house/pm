@@ -297,7 +297,7 @@ fn rewrites_bearer_token_url_without_leaking_origin_basic_auth() {
 
     let suite = ctl_fixture::suite!();
     let root = suite.scenario("mirror-bearer");
-    let (paths, store) = crate::test_store_in(&root);
+    let (paths, store) = test_store_in(&root);
     let http = ReqwestTransport::new().expect("reqwest transport");
     let layer_tar = build_tar(&[("pack/a.txt", b"mirrored ok\n")]).expect("tar");
     let layer_hex = sha256_hex(&layer_tar);
@@ -397,7 +397,7 @@ fn sends_explicit_basic_auth_to_matching_unrewritten_registry_token_host() {
 
     let suite = ctl_fixture::suite!();
     let root = suite.scenario("same-host-bearer");
-    let (paths, store) = crate::test_store_in(&root);
+    let (paths, store) = test_store_in(&root);
     let http = ReqwestTransport::new().expect("reqwest transport");
     let mirror = MirrorConfig::default();
     let layer_tar = build_tar(&[("pack/a.txt", b"direct ok\n")]).expect("tar");

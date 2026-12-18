@@ -354,10 +354,9 @@ fn detects_missing_format_and_rejects_neutral_without_format() {
         ArchiveFormat::TarGz
     );
     assert_eq!(
-        super::default_release_file_url("github.com/org/pkg", "1.0.0", &no_fmt_stmt, "a.tar")
-            .as_deref(),
+        default_release_file_url("github.com/org/pkg", "1.0.0", &no_fmt_stmt, "a.tar").as_deref(),
         Some("https://github.com/org/pkg/releases/download/v1.0.0/a.tar")
     );
-    let _ = super::select_platform_neutral_artifact("github.com/org/pkg", &no_fmt_stmt)
+    let _ = select_platform_neutral_artifact("github.com/org/pkg", &no_fmt_stmt)
         .expect_err("missing format is not neutral");
 }

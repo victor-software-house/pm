@@ -1,12 +1,14 @@
 //! Tests for `packslip:` checks, resources, mirrors, and signers.
 
+use std::collections::BTreeMap;
+
 use ctl_fixture::{TestRepo, suite};
 use packslip::minisign::{SecretKey, key_id_hex};
 use packslip::model::{PREDICATE_TYPE, STATEMENT_TYPE};
 use pm_core::{LockedSigner, presets};
 use pm_fetch::{
-    FetchError, LogPolicy, PackslipOptions, PackslipRequest, ReqwestTransport, TrustRootSource,
-    fetch_packslip_from_bundle, sha256_hex, sha512_hex,
+    FetchError, LogPolicy, MirrorConfig, MirrorMode, PackslipOptions, PackslipRequest,
+    ReqwestTransport, TrustRootSource, fetch_packslip_from_bundle, sha256_hex, sha512_hex,
 };
 use pm_store::verify_tree;
 use serde_json::{Value, json};

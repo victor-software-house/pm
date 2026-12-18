@@ -594,7 +594,7 @@ fn packslip_fetcher_rejects_missing_version_wrong_scheme_and_mismatch() {
     let _ = pm_fetch::SourceFetcher::latest(&pm_fetch::PackslipFetcher, &pkg, None, &ctx)
         .expect_err("wrong scheme latest fails");
 
-    let ps_opts = pm_fetch::PackslipOptions {
+    let ps_opts = PackslipOptions {
         mirror: &mirror,
         log_policy: LogPolicy::AllowUnloggedForTests,
         trust_root: TrustRootSource::Embedded,
@@ -643,7 +643,7 @@ fn verify_release_list_and_bundle_reject_wrong_project_missing_version_and_rollb
     });
     let list_bundle = sign_bundle(&list_stmt, &secret).expect("sign list");
     let mirror = MirrorConfig::default();
-    let opts = pm_fetch::PackslipOptions {
+    let opts = PackslipOptions {
         mirror: &mirror,
         log_policy: LogPolicy::AllowUnloggedForTests,
         trust_root: TrustRootSource::Embedded,
