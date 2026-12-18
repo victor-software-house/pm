@@ -3,6 +3,7 @@
 mod git;
 mod http_auth;
 mod oci;
+mod packslip_latest;
 mod packslip_source;
 
 use std::collections::BTreeMap;
