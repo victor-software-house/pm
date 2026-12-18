@@ -1,17 +1,32 @@
-//! Hardened full-SHA Git fetcher using bare `git fetch` and `git archive`.
+//! Pure-Rust full-SHA Git fetcher backed by `gix`.
 //!
-//! Fetches into a temporary bare repository with hooks, filters, and
-//! submodules disabled. Never checks out a working tree: it verifies the
-//! 40-hex commit object and streams `git archive --format=tar` directly
-//! through [`TreeStore::ingest_archive_bytes`].
+//! Fetches into a temp bare repo with no external `git` spawn.
+//! Checks the 40-hex commit ID and writes its tree to a staging dir.
+//! Rejects traversal and `.git` entries, caps depth and bytes, and stores via
+//! [`TreeStore::ingest_directory`].
 
-use std::fs::{self, File};
-use std::io::{self, Read as _};
-use std::path::Path;
-use std::process::{Command, Output, Stdio};
+use std::collections::BTreeSet;
+use std::ffi::OsStr;
+use std::fmt;
+use std::fs::{self, OpenOptions};
+use std::io::Write as _;
+use std::num::NonZeroU32;
+use std::os::unix::ffi::OsStrExt as _;
+use std::os::unix::fs::{PermissionsExt as _, symlink};
+use std::path::{Path, PathBuf};
+use std::sync::atomic::AtomicBool;
 
+use gix::bstr::ByteSlice as _;
+use gix::hash::oid as GixOid;
+use gix::objs::tree::EntryKind;
+use gix::progress::Discard;
+use gix::protocol::handshake::Ref as HandshakeRef;
+use gix::remote::Direction;
+use gix::remote::fetch::{Shallow, Tags};
+use gix::remote::ref_map::Options as RefMapOptions;
+use gix::{ObjectId, Repository, Tree};
 use pm_core::{LockedPackage, PackageSource, ResolvedPackage, is_valid_git_commit_sha};
-use pm_store::{ArchiveFormat, StoredTree, StripPrefix, TreeStore};
+use pm_store::{StoredTree, TreeStore};
 use tempfile::TempDir;
 
 use crate::error::FetchError;
@@ -19,26 +34,7 @@ use crate::fetcher::{FetchContext, FetchedPackage, PinPolicy, SourceFetcher};
 use crate::mirror::MirrorConfig;
 use crate::transport::MAX_ARTIFACT_BYTES;
 
-const HARDENED_GIT_ARGS: [&str; 18] = [
-    "-c",
-    "core.hooksPath=/dev/null",
-    "-c",
-    "core.fsmonitor=false",
-    "-c",
-    "core.symlinks=false",
-    "-c",
-    "filter.lfs.smudge=",
-    "-c",
-    "filter.lfs.process=",
-    "-c",
-    "filter.lfs.required=false",
-    "-c",
-    "submodule.recurse=false",
-    "-c",
-    "fetch.fsckObjects=true",
-    "-c",
-    "transfer.fsckObjects=true",
-];
+const MAX_TREE_DEPTH: usize = 64;
 
 /// Concrete [`SourceFetcher`] for `git:` sources.
 #[derive(Debug, Default, Clone, Copy)]
@@ -101,20 +97,19 @@ pub struct FetchedGit {
     pub commit_sha: String,
 }
 
-/// Fetches `rev` from `url` into a bare temp repo, checks the commit SHA, and
-/// streams `git archive --format=tar` into `store`.
+/// Fetches `rev` from `url` via `gix`, checks the commit SHA, materializes its
+/// tree into a temp directory, and commits it to `store`.
 ///
 /// Under [`PinPolicy::Locked`], non-SHA refs (branches, tags, short hashes)
-/// are rejected before running `git`.
+/// are rejected before touching the network or disk.
 ///
 /// # Errors
 ///
 /// Fails with [`FetchError::GitUnpinned`] when `policy` is
 /// [`PinPolicy::Locked`] and `rev` is not a 40-hex commit SHA,
-/// [`FetchError::GitCommand`] when `git` fails,
-/// [`FetchError::ResponseTooLarge`] when the archive exceeds
-/// [`MAX_ARTIFACT_BYTES`], or [`FetchError::Store`] on safe tar extraction
-/// errors.
+/// [`FetchError::GitCommand`] when `gix` fetch/verification fails,
+/// [`FetchError::ResponseTooLarge`] when extracted bytes exceed
+/// [`MAX_ARTIFACT_BYTES`], or [`FetchError::Store`] on ingestion errors.
 pub fn fetch_git(
     store: &dyn TreeStore,
     url: &str,
@@ -141,185 +136,321 @@ pub fn fetch_git(
 
     let temp = TempDir::new().map_err(|err| FetchError::io(Path::new("<temp>"), err))?;
     let bare_dir = temp.path().join("repo.git");
-    fs::create_dir(&bare_dir).map_err(|err| FetchError::io(&bare_dir, err))?;
+    let repo = gix::init_bare(&bare_dir).map_err(|err| git_err(url, "init", err))?;
 
-    run_git(&bare_dir, &effective_url, &["init", "--bare", "--quiet"])?;
-    run_git(
-        &bare_dir,
-        &effective_url,
-        &["remote", "add", "origin", &effective_url],
-    )?;
+    fetch_commit_into_bare(&repo, &effective_url, &commit_sha)?;
 
-    let shallow = run_git_raw(
-        &bare_dir,
-        &[
-            "fetch",
-            "--quiet",
-            "--no-tags",
-            "--depth=1",
-            "origin",
-            &commit_sha,
-        ],
-    )?;
-    if !shallow.status.success() {
-        run_git(
-            &bare_dir,
-            &effective_url,
-            &["fetch", "--quiet", "--no-tags", "origin"],
-        )?;
-    }
-
-    let commit_spec = format!("{commit_sha}^{{commit}}");
-    let resolved = run_git(
-        &bare_dir,
-        &effective_url,
-        &["rev-parse", "--verify", &commit_spec],
-    )?;
-    let actual_sha = resolved.trim();
+    let target_oid =
+        ObjectId::from_hex(commit_sha.as_bytes()).map_err(|err| FetchError::GitCommand {
+            url: url.to_owned(),
+            command: "verify".to_owned(),
+            reason: err.to_string(),
+        })?;
+    let commit = repo
+        .find_object(target_oid)
+        .map_err(|err| git_err(url, "find_object", err))?
+        .peel_to_commit()
+        .map_err(|err| git_err(url, "peel_to_commit", err))?;
+    let actual_sha = commit.id().to_string();
     if actual_sha != commit_sha {
         return Err(FetchError::GitCommand {
             url: url.to_owned(),
-            command: "rev-parse".to_owned(),
+            command: "verify".to_owned(),
             reason: format!("expected commit '{commit_sha}', resolved '{actual_sha}'"),
         });
     }
 
-    let tar_bytes = git_archive_tar(&bare_dir, temp.path(), url, &commit_sha)?;
-    let stored = store.ingest_archive_bytes(&tar_bytes, ArchiveFormat::Tar, StripPrefix::Keep)?;
+    let tree = commit.tree().map_err(|err| git_err(url, "tree", err))?;
+    let stage_tree = temp.path().join("tree");
+    fs::create_dir(&stage_tree).map_err(|err| FetchError::io(&stage_tree, err))?;
+    let mut written_bytes = 0_u64;
+    let mut pending_symlinks = Vec::new();
+    materialize_tree(
+        &repo,
+        &tree,
+        &stage_tree,
+        url,
+        0,
+        &mut written_bytes,
+        &mut pending_symlinks,
+    )?;
+    write_pending_symlinks(url, &pending_symlinks)?;
+
+    let stored = store.ingest_directory(&stage_tree)?;
     Ok(FetchedGit { stored, commit_sha })
 }
 
-fn git_archive_tar(
-    bare_dir: &Path,
-    temp_root: &Path,
-    url: &str,
-    commit_sha: &str,
-) -> Result<Vec<u8>, FetchError> {
-    let stderr_path = temp_root.join("archive.stderr");
-    let stderr_file =
-        File::create(&stderr_path).map_err(|err| FetchError::io(&stderr_path, err))?;
+fn resolve_remote_ref(url: &str, rev: &str) -> Result<String, FetchError> {
+    let temp = TempDir::new().map_err(|err| FetchError::io(Path::new("<temp>"), err))?;
+    let repo =
+        gix::init_bare(temp.path().join("ls.git")).map_err(|err| git_err(url, "init", err))?;
+    let remote = repo
+        .remote_at(url)
+        .map_err(|err| git_err(url, "remote_at", err))?
+        .with_fetch_tags(Tags::None);
+    let connection = remote
+        .connect(Direction::Fetch)
+        .map_err(|err| git_err(url, "connect", err))?;
+    let (ref_map, _) = connection
+        .ref_map(Discard, RefMapOptions::default())
+        .map_err(|err| git_err(url, "ref_map", err))?;
 
-    let mut child = Command::new("git")
-        .current_dir(bare_dir)
-        .env("GIT_TERMINAL_PROMPT", "0")
-        .args(HARDENED_GIT_ARGS)
-        .args(["archive", "--format=tar", commit_sha])
-        .stdout(Stdio::piped())
-        .stderr(Stdio::from(stderr_file))
-        .spawn()
-        .map_err(|err| map_git_spawn_err(url, "archive", &err))?;
-
-    let mut tar_bytes = Vec::new();
-    if let Some(stdout) = child.stdout.take() {
-        let mut limited = stdout.take(MAX_ARTIFACT_BYTES.saturating_add(1));
-        limited
-            .read_to_end(&mut tar_bytes)
-            .map_err(|err| FetchError::GitCommand {
-                url: url.to_owned(),
-                command: "archive".to_owned(),
-                reason: err.to_string(),
-            })?;
+    let candidates = [
+        rev.to_owned(),
+        format!("refs/heads/{rev}"),
+        format!("refs/tags/{rev}"),
+    ];
+    let mut matches: BTreeSet<ObjectId> = BTreeSet::new();
+    for remote_ref in &ref_map.remote_refs {
+        let (name, target, peeled) = match remote_ref {
+            HandshakeRef::Direct {
+                full_ref_name,
+                object,
+            }
+            | HandshakeRef::Symbolic {
+                full_ref_name,
+                target: _,
+                tag: _,
+                object,
+            } => (full_ref_name.as_bstr(), Some(*object), None),
+            HandshakeRef::Peeled {
+                full_ref_name,
+                tag,
+                object,
+            } => (full_ref_name.as_bstr(), Some(*tag), Some(*object)),
+            HandshakeRef::Unborn {
+                full_ref_name: _,
+                target: _,
+            } => continue,
+        };
+        if candidates.iter().any(|cand| name == cand.as_bytes())
+            && let Some(oid) = peeled.or(target)
+        {
+            matches.insert(oid);
+        }
     }
 
-    let actual_len = u64::try_from(tar_bytes.len()).unwrap_or(u64::MAX);
-    if actual_len > MAX_ARTIFACT_BYTES {
-        let _ = child.kill();
-        let _ = child.wait();
+    match matches.len() {
+        0 => Err(FetchError::GitCommand {
+            url: url.to_owned(),
+            command: "ls-remote".to_owned(),
+            reason: format!("remote ref '{rev}' not found"),
+        }),
+        1 => Ok(matches
+            .into_iter()
+            .next()
+            .map_or_else(String::new, |oid| oid.to_string())),
+        count => Err(FetchError::GitCommand {
+            url: url.to_owned(),
+            command: "ls-remote".to_owned(),
+            reason: format!(
+                "remote ref '{rev}' is ambiguous on remote (matched {count} commits); pass a full ref or commit SHA"
+            ),
+        }),
+    }
+}
+
+fn fetch_commit_into_bare(
+    repo: &Repository,
+    url: &str,
+    commit_sha: &str,
+) -> Result<(), FetchError> {
+    let target_spec = format!("+{commit_sha}:refs/pm/target");
+    let shallow_ok = try_fetch(
+        repo,
+        url,
+        &[target_spec.as_str()],
+        Shallow::DepthAtRemote(NonZeroU32::MIN),
+    );
+    if shallow_ok.is_ok() {
+        return Ok(());
+    }
+    try_fetch(
+        repo,
+        url,
+        &[
+            "+refs/heads/*:refs/remotes/origin/*",
+            "+refs/tags/*:refs/tags/*",
+        ],
+        Shallow::NoChange,
+    )
+}
+
+fn try_fetch(
+    repo: &Repository,
+    url: &str,
+    refspecs: &[&str],
+    shallow: Shallow,
+) -> Result<(), FetchError> {
+    let cancel = AtomicBool::new(false);
+    let remote = repo
+        .remote_at(url)
+        .map_err(|err| git_err(url, "remote_at", err))?
+        .with_fetch_tags(Tags::None)
+        .with_refspecs(refspecs.iter().copied(), Direction::Fetch)
+        .map_err(|err| git_err(url, "refspecs", err))?;
+    let connection = remote
+        .connect(Direction::Fetch)
+        .map_err(|err| git_err(url, "connect", err))?;
+    connection
+        .prepare_fetch(Discard, RefMapOptions::default())
+        .map_err(|err| git_err(url, "prepare_fetch", err))?
+        .with_shallow(shallow)
+        .receive(Discard, &cancel)
+        .map_err(|err| git_err(url, "fetch", err))?;
+    Ok(())
+}
+
+fn materialize_tree(
+    repo: &Repository,
+    tree: &Tree<'_>,
+    dest: &Path,
+    url: &str,
+    depth: usize,
+    written_bytes: &mut u64,
+    pending_symlinks: &mut Vec<(PathBuf, Vec<u8>)>,
+) -> Result<(), FetchError> {
+    if depth > MAX_TREE_DEPTH {
+        return Err(FetchError::GitCommand {
+            url: url.to_owned(),
+            command: "materialize".to_owned(),
+            reason: format!("git tree exceeded max depth {MAX_TREE_DEPTH}"),
+        });
+    }
+
+    let mut seen_exact: BTreeSet<Vec<u8>> = BTreeSet::new();
+    let mut seen_folded: BTreeSet<String> = BTreeSet::new();
+
+    for entry_res in tree.iter() {
+        let entry = entry_res.map_err(|err| git_err(url, "tree_entry", err))?;
+        let raw_name = entry.filename().as_bytes();
+        if raw_name.is_empty()
+            || raw_name == b"."
+            || raw_name == b".."
+            || raw_name == b".git"
+            || raw_name.contains(&b'/')
+            || raw_name.contains(&b'\\')
+            || raw_name.contains(&0)
+        {
+            return Err(FetchError::GitCommand {
+                url: url.to_owned(),
+                command: "materialize".to_owned(),
+                reason: format!(
+                    "unsafe git tree entry name '{}'",
+                    entry.filename().to_str_lossy()
+                ),
+            });
+        }
+        let folded = entry.filename().to_str_lossy().to_ascii_lowercase();
+        if !seen_exact.insert(raw_name.to_vec()) || !seen_folded.insert(folded) {
+            return Err(FetchError::GitCommand {
+                url: url.to_owned(),
+                command: "materialize".to_owned(),
+                reason: format!(
+                    "duplicate or colliding git tree entry '{}'",
+                    entry.filename().to_str_lossy()
+                ),
+            });
+        }
+        let target = dest.join(OsStr::from_bytes(raw_name));
+        match entry.mode().kind() {
+            EntryKind::Tree => {
+                fs::create_dir(&target).map_err(|err| FetchError::io(&target, err))?;
+                let child = repo
+                    .find_tree(entry.oid())
+                    .map_err(|err| git_err(url, "find_tree", err))?;
+                materialize_tree(
+                    repo,
+                    &child,
+                    &target,
+                    url,
+                    depth + 1,
+                    written_bytes,
+                    pending_symlinks,
+                )?;
+            }
+            EntryKind::Blob | EntryKind::BlobExecutable => {
+                let mode =
+                    if entry.mode().kind() == EntryKind::BlobExecutable { 0o755 } else { 0o644 };
+                write_blob_file(repo, entry.oid(), &target, url, mode, written_bytes)?;
+            }
+            EntryKind::Link => {
+                let blob = repo
+                    .find_blob(entry.oid())
+                    .map_err(|err| git_err(url, "find_blob", err))?;
+                if blob.data.contains(&0) {
+                    return Err(FetchError::GitCommand {
+                        url: url.to_owned(),
+                        command: "materialize".to_owned(),
+                        reason: format!(
+                            "git symlink '{}' contains NUL byte",
+                            entry.filename().to_str_lossy()
+                        ),
+                    });
+                }
+                pending_symlinks.push((target, blob.data.clone()));
+            }
+            EntryKind::Commit => {
+                // Skip submodule gitlink entries rather than fetching nested
+                // repos.
+            }
+        }
+    }
+    Ok(())
+}
+
+fn write_blob_file(
+    repo: &Repository,
+    oid: &GixOid,
+    target: &Path,
+    url: &str,
+    mode: u32,
+    written_bytes: &mut u64,
+) -> Result<(), FetchError> {
+    let blob = repo
+        .find_blob(oid)
+        .map_err(|err| git_err(url, "find_blob", err))?;
+    let next_total =
+        written_bytes.saturating_add(u64::try_from(blob.data.len()).unwrap_or(u64::MAX));
+    if next_total > MAX_ARTIFACT_BYTES {
         return Err(FetchError::ResponseTooLarge {
             url: url.to_owned(),
             limit: MAX_ARTIFACT_BYTES,
         });
     }
-
-    let status = child.wait().map_err(|err| FetchError::GitCommand {
-        url: url.to_owned(),
-        command: "archive".to_owned(),
-        reason: err.to_string(),
-    })?;
-    if !status.success() {
-        let stderr = fs::read_to_string(&stderr_path).unwrap_or_default();
-        let trimmed = stderr.trim();
-        return Err(FetchError::GitCommand {
-            url: url.to_owned(),
-            command: "archive".to_owned(),
-            reason: if trimmed.is_empty() {
-                format!("exited with status {status}")
-            } else {
-                trimmed.to_owned()
-            },
-        });
-    }
-
-    Ok(tar_bytes)
+    *written_bytes = next_total;
+    let mut file = OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(target)
+        .map_err(|err| FetchError::io(target, err))?;
+    file.write_all(&blob.data)
+        .map_err(|err| FetchError::io(target, err))?;
+    file.set_permissions(fs::Permissions::from_mode(mode))
+        .map_err(|err| FetchError::io(target, err))
 }
 
-fn resolve_remote_ref(url: &str, reference: &str) -> Result<String, FetchError> {
-    let temp = TempDir::new().map_err(|err| FetchError::io(Path::new("<temp>"), err))?;
-    let stdout = run_git(temp.path(), url, &["ls-remote", url, reference])?;
-    let mut matches = Vec::new();
-    for line in stdout.lines() {
-        let mut parts = line.split_whitespace();
-        if let Some(sha) = parts.next()
-            && is_valid_git_commit_sha(sha)
-        {
-            matches.push(sha.to_owned());
+fn write_pending_symlinks(url: &str, links: &[(PathBuf, Vec<u8>)]) -> Result<(), FetchError> {
+    for (target, raw_link) in links {
+        if fs::symlink_metadata(target).is_ok() {
+            return Err(FetchError::GitCommand {
+                url: url.to_owned(),
+                command: "materialize".to_owned(),
+                reason: format!("symlink path '{}' already exists", target.display()),
+            });
         }
+        symlink(OsStr::from_bytes(raw_link), target).map_err(|err| FetchError::io(target, err))?;
     }
-    matches.sort();
-    matches.dedup();
-    match matches.as_slice() {
-        [only] => Ok(only.clone()),
-        [] => Err(FetchError::GitCommand {
-            url: url.to_owned(),
-            command: "ls-remote".to_owned(),
-            reason: format!("reference '{reference}' not found on remote"),
-        }),
-        _ => Err(FetchError::GitCommand {
-            url: url.to_owned(),
-            command: "ls-remote".to_owned(),
-            reason: format!("reference '{reference}' is ambiguous on remote"),
-        }),
-    }
+    Ok(())
 }
 
-fn run_git(cwd: &Path, url: &str, args: &[&str]) -> Result<String, FetchError> {
-    let output = run_git_raw(cwd, args)?;
-    if !output.status.success() {
-        let stderr = String::from_utf8_lossy(&output.stderr).trim().to_owned();
-        let command = args.first().copied().unwrap_or("git").to_owned();
-        return Err(FetchError::GitCommand {
-            url: url.to_owned(),
-            command,
-            reason: if stderr.is_empty() {
-                format!("exited with status {}", output.status)
-            } else {
-                stderr
-            },
-        });
-    }
-    Ok(String::from_utf8_lossy(&output.stdout).into_owned())
-}
-
-fn run_git_raw(cwd: &Path, args: &[&str]) -> Result<Output, FetchError> {
-    let command = args.first().copied().unwrap_or("git");
-    Command::new("git")
-        .current_dir(cwd)
-        .env("GIT_TERMINAL_PROMPT", "0")
-        .args(HARDENED_GIT_ARGS)
-        .args(args)
-        .output()
-        .map_err(|err| map_git_spawn_err(&cwd.display().to_string(), command, &err))
-}
-
-fn map_git_spawn_err(url: &str, command: &str, err: &io::Error) -> FetchError {
-    let reason = if err.kind() == io::ErrorKind::NotFound {
-        "git binary not found on PATH".to_owned()
-    } else {
-        err.to_string()
-    };
+fn git_err(url: &str, command: &str, err: impl fmt::Display) -> FetchError {
     FetchError::GitCommand {
         url: url.to_owned(),
         command: command.to_owned(),
-        reason,
+        reason: err.to_string(),
     }
 }
+
+#[cfg(test)]
+mod tests;

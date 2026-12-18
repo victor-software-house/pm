@@ -255,3 +255,81 @@ fn concurrent_ingest_of_same_archive_is_safe() {
 fn is_dir_empty(dir: &Path) -> bool {
     fs::read_dir(dir).map_or(true, |mut iter| iter.next().is_none())
 }
+
+fn wrap_zstd_raw_frame(payload: &[u8]) -> Vec<u8> {
+    assert!(
+        payload.len() < (1 << 20),
+        "raw zstd block fits in 1 MiB window"
+    );
+    let len = u32::try_from(payload.len()).unwrap_or(0);
+    let block_header = (len << 3) | 1;
+    let mut out = Vec::with_capacity(9 + payload.len());
+    out.extend_from_slice(&[0x28, 0xb5, 0x2f, 0xfd, 0x00, 0x50]);
+    out.extend_from_slice(&block_header.to_le_bytes()[..3]);
+    out.extend_from_slice(payload);
+    out
+}
+
+#[rstest::rstest]
+#[case::tar_zst_ext("pkg.tar.zst", &[], ArchiveFormat::TarZst)]
+#[case::tzst_ext("pkg.tzst", &[], ArchiveFormat::TarZst)]
+#[case::zstd_magic("blob", &[0x28, 0xb5, 0x2f, 0xfd], ArchiveFormat::TarZst)]
+#[case::tar_xz_ext("pkg.tar.xz", &[], ArchiveFormat::TarXz)]
+#[case::txz_ext("pkg.txz", &[], ArchiveFormat::TarXz)]
+#[case::xz_magic("blob", &[0xfd, 0x37, 0x7a, 0x58, 0x5a, 0x00], ArchiveFormat::TarXz)]
+#[case::tar_gz_ext("pkg.tar.gz", &[], ArchiveFormat::TarGz)]
+#[case::tgz_ext("pkg.tgz", &[], ArchiveFormat::TarGz)]
+#[case::gzip_magic("blob", &[0x1f, 0x8b], ArchiveFormat::TarGz)]
+#[case::tar_ext("pkg.tar", &[], ArchiveFormat::Tar)]
+#[case::zip_ext("pkg.zip", &[], ArchiveFormat::Zip)]
+#[case::raw_fallback("notes.txt", b"plain", ArchiveFormat::RawFile)]
+fn detects_archive_formats(
+    #[case] name: &str,
+    #[case] head: &[u8],
+    #[case] expected: ArchiveFormat,
+) {
+    assert_eq!(ArchiveFormat::detect(name, head), expected);
+}
+
+#[test]
+fn extracts_tar_zst_and_tar_xz_archives() {
+    let suite = ctl_fixture::suite!();
+    let scenario = suite.scenario("archives");
+    let paths = StorePaths::from_roots(
+        &scenario.join("data"),
+        &scenario.join("state"),
+        &scenario.join("config"),
+    );
+
+    let mut tar_buf = Builder::new(Vec::new());
+    let content = b"zstd ok\n";
+    let mut header = Header::new_gnu();
+    header.set_size(u64::try_from(content.len()).expect("len"));
+    header.set_mode(0o644);
+    header.set_cksum();
+    tar_buf
+        .append_data(&mut header, "pkg/hello.txt", &content[..])
+        .expect("append zstd entry");
+    let raw_tar = tar_buf.into_inner().expect("finish tar");
+    let zstd_archive = wrap_zstd_raw_frame(&raw_tar);
+
+    let zstd_tree = ingest_archive_bytes(
+        &paths,
+        &zstd_archive,
+        ArchiveFormat::TarZst,
+        StripPrefix::Auto,
+    )
+    .expect("extract tar.zst");
+    insta::assert_snapshot!(
+        fs::read_to_string(zstd_tree.path.join("hello.txt")).expect("read zstd file"),
+        @"zstd ok"
+    );
+
+    let xz_bytes = ctl_fixture::fixture!("sample.tar.xz").bytes();
+    let xz_tree = ingest_archive_bytes(&paths, &xz_bytes, ArchiveFormat::TarXz, StripPrefix::Auto)
+        .expect("extract tar.xz");
+    insta::assert_snapshot!(
+        fs::read_to_string(xz_tree.path.join("hello.txt")).expect("read xz file"),
+        @"xz ok"
+    );
+}

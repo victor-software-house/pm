@@ -10,8 +10,8 @@ use pm_core::{
     ResolvedPackage, resolve_graph,
 };
 use pm_fetch::{
-    FetchContext, FetchOptions, HttpTransport, LogPolicy, MirrorConfig, OciTransport, PinPolicy,
-    SourceFetcher, TrustRootSource, TufMode,
+    FetchContext, FetchOptions, HttpTransport, LogPolicy, MirrorConfig, OciCredentials,
+    OciTransport, PinPolicy, SourceFetcher, TrustRootSource, TufMode,
 };
 use pm_store::{
     CommitOutcome, MaterializedRoot, ProjectionMount, StorePaths, TreeStore, materialize_root,
@@ -68,7 +68,10 @@ pub(crate) fn lock_workspace(
     let store = backend.store();
     let fetcher = backend.fetcher();
 
-    let mirror = MirrorConfig::from_env(manifest.settings.mirrors.clone());
+    let mirror = MirrorConfig::from_settings_and_env(
+        &manifest.settings.mirrors,
+        &manifest.settings.url_replacements,
+    );
     let tuf_cache = ctx.tuf_cache_path();
     let options = FetchOptions {
         mirror: &mirror,
@@ -79,6 +82,7 @@ pub(crate) fn lock_workspace(
             mode: TufMode::Online,
         },
         oci_transport: OciTransport::HttpsOnly,
+        oci_credentials: OciCredentials::DockerConfig,
     };
     let fetch_ctx = FetchContext {
         transport,
@@ -230,7 +234,10 @@ fn hydrate_missing_locked_trees(
     let transport = backend.transport()?;
     let store = backend.store();
     let fetcher = backend.fetcher();
-    let mirror = MirrorConfig::from_env(manifest.settings.mirrors.clone());
+    let mirror = MirrorConfig::from_settings_and_env(
+        &manifest.settings.mirrors,
+        &manifest.settings.url_replacements,
+    );
     let tuf_cache = ctx.tuf_cache_path();
     let options = FetchOptions {
         mirror: &mirror,
@@ -241,6 +248,7 @@ fn hydrate_missing_locked_trees(
             mode: TufMode::Online,
         },
         oci_transport: OciTransport::HttpsOnly,
+        oci_credentials: OciCredentials::DockerConfig,
     };
     let fetch_ctx = FetchContext {
         transport,

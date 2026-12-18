@@ -17,14 +17,19 @@ rustdoc-args = ["--cfg", "docsrs", "--cap-lints", "warn"]
 [dependencies]
 blake3.workspace = true
 flate2.workspace = true
+lzma-rust2.workspace = true
 pm-core.workspace = true
+ruzstd.workspace = true
 tar.workspace = true
 thiserror.workspace = true
 unixd-os.workspace = true
 zip.workspace = true
 
 [dev-dependencies]
+ctl-fixture.workspace = true
 indoc.workspace = true
+insta.workspace = true
+rstest.workspace = true
 tempfile.workspace = true
 
 [[test]]

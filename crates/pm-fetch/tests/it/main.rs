@@ -1,6 +1,7 @@
 //! Tests for `pm-fetch` packslip, OCI, and Git fetchers.
 
 mod git;
+mod http_auth;
 mod oci;
 mod packslip_source;
 
@@ -10,6 +11,7 @@ use std::net::TcpListener;
 use std::sync::Arc;
 use std::thread::{self, JoinHandle};
 
+use ctl_fixture::Root;
 use packslip::dsse::{Envelope, IN_TOTO_PAYLOAD_TYPE};
 use packslip::minisign::SecretKey;
 use packslip::sigstore::key_hint;
@@ -23,6 +25,16 @@ pub(crate) fn test_store(temp: &TempDir) -> (StorePaths, FsStore) {
         &temp.path().join("data"),
         &temp.path().join("state"),
         &temp.path().join("config"),
+    );
+    let store = FsStore::new(paths.clone());
+    (paths, store)
+}
+
+pub(crate) fn test_store_in(root: &Root<'_>) -> (StorePaths, FsStore) {
+    let paths = StorePaths::from_roots(
+        &root.join("data"),
+        &root.join("state"),
+        &root.join("config"),
     );
     let store = FsStore::new(paths.clone());
     (paths, store)

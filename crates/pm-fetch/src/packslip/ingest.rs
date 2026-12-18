@@ -442,12 +442,17 @@ fn default_release_file_url(
 }
 
 fn is_supported_packslip_format(format: Option<&str>) -> bool {
-    matches!(format, Some("tar.gz" | "tgz" | "tar" | "zip" | "raw"))
+    matches!(
+        format,
+        Some("tar.gz" | "tgz" | "tar.zst" | "tzst" | "tar.xz" | "txz" | "tar" | "zip" | "raw")
+    )
 }
 
 fn artifact_archive_format(artifact: &Artifact, bytes: &[u8]) -> Result<ArchiveFormat, FetchError> {
     match artifact.format.as_deref() {
         Some("tar.gz" | "tgz") => Ok(ArchiveFormat::TarGz),
+        Some("tar.zst" | "tzst") => Ok(ArchiveFormat::TarZst),
+        Some("tar.xz" | "txz") => Ok(ArchiveFormat::TarXz),
         Some("tar") => Ok(ArchiveFormat::Tar),
         Some("zip") => Ok(ArchiveFormat::Zip),
         Some("raw") => Ok(ArchiveFormat::RawFile),

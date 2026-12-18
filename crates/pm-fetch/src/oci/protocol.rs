@@ -1,52 +1,29 @@
-//! OCI JSON types, ref parsing, Bearer auth, and layer format checks.
+//! OCI manifest parsing via `oci-spec`.
+//!
+//! Handles ref parsing, Bearer and Basic auth via `docker_credential`, and
+//! layer format checks.
 
 use std::collections::BTreeMap;
 use std::path::Path;
 
+use base64::Engine as _;
+use base64::engine::general_purpose::STANDARD as BASE64_STANDARD;
+use docker_credential::DockerCredential;
+use oci_spec::image::{Descriptor, ImageIndex, ImageManifest};
 use pm_store::ArchiveFormat;
 use serde::Deserialize;
+use serde_json::Value;
 
-use super::OciTransport;
+use super::{OciCredentials, OciTransport, RegistryCredential};
 use crate::error::FetchError;
 use crate::mirror::MirrorConfig;
 use crate::transport::{HttpResponse, HttpTransport, MAX_METADATA_BYTES, sha256_hex};
 
 pub(super) const OCI_MANIFEST_ACCEPT: &str = "application/vnd.oci.image.manifest.v1+json, application/vnd.oci.image.index.v1+json, application/vnd.docker.distribution.manifest.v2+json, application/vnd.docker.distribution.manifest.list.v2+json";
 
-#[derive(Debug, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub(super) struct OciManifestOrIndex {
-    #[serde(default)]
-    pub(super) layers: Vec<OciDescriptor>,
-    #[serde(default)]
-    pub(super) manifests: Vec<OciIndexEntry>,
-}
-
-#[derive(Debug, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub(super) struct OciIndexEntry {
-    pub(super) digest: String,
-    #[serde(default)]
-    pub(super) platform: Option<OciPlatform>,
-}
-
-#[derive(Debug, Deserialize)]
-pub(super) struct OciPlatform {
-    #[serde(default)]
-    pub(super) os: Option<String>,
-    #[serde(default)]
-    pub(super) architecture: Option<String>,
-}
-
-#[derive(Debug, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub(super) struct OciDescriptor {
-    #[serde(rename = "mediaType", default)]
-    pub(super) media: String,
-    pub(super) digest: String,
-    pub(super) size: u64,
-    #[serde(default)]
-    pub(super) annotations: BTreeMap<String, String>,
+pub(super) enum ParsedManifest {
+    Manifest(Box<ImageManifest>),
+    Index(Box<ImageIndex>),
 }
 
 #[derive(Debug, Deserialize)]
@@ -61,6 +38,30 @@ pub(super) struct ParsedOciRef<'a> {
     pub(super) registry: &'a str,
     pub(super) repo: &'a str,
     pub(super) tag: Option<&'a str>,
+}
+
+pub(super) fn parse_oci_manifest_or_index(
+    bytes: &[u8],
+    reference: &str,
+) -> Result<ParsedManifest, FetchError> {
+    let value: Value = serde_json::from_slice(bytes).map_err(|err| FetchError::OciProtocol {
+        reference: reference.to_owned(),
+        reason: format!("manifest JSON parse failed: {err}"),
+    })?;
+    if value.get("manifests").is_some_and(Value::is_array) {
+        let index: ImageIndex =
+            serde_json::from_value(value).map_err(|err| FetchError::OciProtocol {
+                reference: reference.to_owned(),
+                reason: format!("OCI index parse failed: {err}"),
+            })?;
+        return Ok(ParsedManifest::Index(Box::new(index)));
+    }
+    let manifest: ImageManifest =
+        serde_json::from_value(value).map_err(|err| FetchError::OciProtocol {
+            reference: reference.to_owned(),
+            reason: format!("OCI manifest parse failed: {err}"),
+        })?;
+    Ok(ParsedManifest::Manifest(Box::new(manifest)))
 }
 
 pub(super) fn parse_oci_reference(reference: &str) -> Result<ParsedOciRef<'_>, FetchError> {
@@ -103,27 +104,43 @@ fn is_loopback_host(host_port: &str) -> bool {
     host == "127.0.0.1" || host == "localhost" || host == "::1"
 }
 
+fn is_safe_url(url: &str, oci_transport: OciTransport) -> bool {
+    url.starts_with("https://")
+        || url.strip_prefix("http://").is_some_and(|host_and_path| {
+            oci_transport == OciTransport::AllowHttpForLoopback
+                && host_and_path
+                    .split('/')
+                    .next()
+                    .is_some_and(is_loopback_host)
+        })
+}
+
 #[expect(
     clippy::too_many_arguments,
-    reason = "manifest fetch needs transport, mirror, and shared bearer token cache"
+    reason = "manifest fetch needs transport, registry, mirror, credentials, and shared bearer token cache"
 )]
 pub(super) fn fetch_verified_manifest(
     transport: &dyn HttpTransport,
     base_url: &str,
+    registry: &str,
     repo: &str,
     manifest_ref: &str,
     expected_digest: Option<&str>,
     mirror: &MirrorConfig,
     oci_transport: OciTransport,
+    credentials: OciCredentials<'_>,
     bearer_token: &mut Option<String>,
 ) -> Result<(Vec<u8>, String), FetchError> {
     let url = mirror.rewrite(&format!("{base_url}/v2/{repo}/manifests/{manifest_ref}"));
     let resp = get_with_oci_auth(
         transport,
         &url,
+        registry,
         &[("Accept", OCI_MANIFEST_ACCEPT)],
         MAX_METADATA_BYTES,
+        mirror,
         oci_transport,
+        credentials,
         bearer_token,
     )?;
     if !(200..300).contains(&resp.status) {
@@ -149,16 +166,23 @@ pub(super) fn fetch_verified_manifest(
     Ok((resp.body, computed_digest))
 }
 
+#[expect(
+    clippy::too_many_arguments,
+    reason = "OCI auth retry needs transport, registry, mirror, credentials, and shared bearer token cache"
+)]
 pub(super) fn get_with_oci_auth(
     transport: &dyn HttpTransport,
     url: &str,
+    registry: &str,
     headers: &[(&str, &str)],
     max_bytes: u64,
+    mirror: &MirrorConfig,
     oci_transport: OciTransport,
+    credentials: OciCredentials<'_>,
     bearer_token: &mut Option<String>,
 ) -> Result<HttpResponse, FetchError> {
     let first =
-        send_with_optional_bearer(transport, url, headers, bearer_token.as_deref(), max_bytes)?;
+        send_with_optional_auth(transport, url, headers, bearer_token.as_deref(), max_bytes)?;
     if first.status != 401 {
         return Ok(first);
     }
@@ -166,11 +190,47 @@ pub(super) fn get_with_oci_auth(
     let Some(challenge) = first.headers.get("www-authenticate") else {
         return Ok(first);
     };
-    let Some(token_url) = parse_bearer_challenge_url(challenge, oci_transport) else {
+    if is_basic_challenge(challenge) {
+        if is_safe_url(url, oci_transport)
+            && let Some(target_host) = url_authority(url)
+            && let Some(reg_cred) = lookup_scoped_credential(registry, &target_host, credentials)
+        {
+            let basic = encode_basic_header(&reg_cred);
+            return send_with_auth_header(transport, url, headers, &basic, max_bytes);
+        }
+        return Ok(first);
+    }
+
+    let Some(raw_token_url) = parse_bearer_challenge_url(challenge, oci_transport) else {
         return Ok(first);
     };
+    let token_url = mirror.rewrite(&raw_token_url);
+    let token_cred = if is_safe_url(&token_url, oci_transport)
+        && let Some(token_host) = url_authority(&token_url)
+    {
+        let registry_same = url_authority(url).is_some_and(|h| h.eq_ignore_ascii_case(registry));
+        let token_same = url_authority(&raw_token_url).as_deref() == Some(token_host.as_str());
+        if registry_same && token_same {
+            lookup_scoped_credential(registry, registry, credentials)
+        } else if matches!(credentials, OciCredentials::DockerConfig) {
+            lookup_docker_credential(&token_host)
+        } else {
+            None
+        }
+    } else {
+        None
+    };
 
-    let token_bytes = transport.get_ok(&token_url, &[], MAX_METADATA_BYTES)?;
+    let token_bytes = if let Some(ref reg_cred) = token_cred {
+        let basic = encode_basic_header(reg_cred);
+        transport.get_ok(
+            &token_url,
+            &[("Authorization", basic.as_str())],
+            MAX_METADATA_BYTES,
+        )?
+    } else {
+        transport.get_ok(&token_url, &[], MAX_METADATA_BYTES)?
+    };
     let parsed: BearerTokenResponse =
         serde_json::from_slice(&token_bytes).map_err(|err| FetchError::OciProtocol {
             reference: url.to_owned(),
@@ -184,10 +244,60 @@ pub(super) fn get_with_oci_auth(
     };
 
     *bearer_token = Some(token);
-    send_with_optional_bearer(transport, url, headers, bearer_token.as_deref(), max_bytes)
+    send_with_optional_auth(transport, url, headers, bearer_token.as_deref(), max_bytes)
 }
 
-fn send_with_optional_bearer(
+fn url_authority(raw: &str) -> Option<String> {
+    let (_, rest) = raw.split_once("://")?;
+    let authority = rest.split(['/', '?', '#']).next()?;
+    let host_port = authority
+        .rsplit_once('@')
+        .map_or(authority, |(_, tail)| tail);
+    (!host_port.is_empty()).then(|| host_port.to_ascii_lowercase())
+}
+
+fn lookup_scoped_credential(
+    registry: &str,
+    target_host: &str,
+    source: OciCredentials<'_>,
+) -> Option<RegistryCredential> {
+    match source {
+        OciCredentials::None => None,
+        OciCredentials::Explicit(cred) => target_host
+            .eq_ignore_ascii_case(registry)
+            .then(|| cred.clone()),
+        OciCredentials::DockerConfig => lookup_docker_credential(target_host),
+    }
+}
+
+fn lookup_docker_credential(host: &str) -> Option<RegistryCredential> {
+    match docker_credential::get_credential(host) {
+        Ok(DockerCredential::UsernamePassword(username, password)) => {
+            Some(RegistryCredential::UsernamePassword { username, password })
+        }
+        Ok(DockerCredential::IdentityToken(token)) => {
+            Some(RegistryCredential::IdentityToken(token))
+        }
+        Err(_) => None,
+    }
+}
+
+fn encode_basic_header(cred: &RegistryCredential) -> String {
+    let raw = match cred {
+        RegistryCredential::UsernamePassword { username, password } => {
+            format!("{username}:{password}")
+        }
+        RegistryCredential::IdentityToken(token) => format!(":{token}"),
+    };
+    format!("Basic {}", BASE64_STANDARD.encode(raw.as_bytes()))
+}
+
+fn is_basic_challenge(header: &str) -> bool {
+    let trimmed = header.trim();
+    trimmed.starts_with("Basic ") || trimmed.starts_with("basic ")
+}
+
+fn send_with_optional_auth(
     transport: &dyn HttpTransport,
     url: &str,
     headers: &[(&str, &str)],
@@ -198,12 +308,22 @@ fn send_with_optional_bearer(
         || transport.get(url, headers, max_bytes),
         |bearer| {
             let auth_header = format!("Bearer {bearer}");
-            let mut combined = Vec::with_capacity(headers.len() + 1);
-            combined.extend_from_slice(headers);
-            combined.push(("Authorization", auth_header.as_str()));
-            transport.get(url, &combined, max_bytes)
+            send_with_auth_header(transport, url, headers, &auth_header, max_bytes)
         },
     )
+}
+
+fn send_with_auth_header(
+    transport: &dyn HttpTransport,
+    url: &str,
+    headers: &[(&str, &str)],
+    auth_header: &str,
+    max_bytes: u64,
+) -> Result<HttpResponse, FetchError> {
+    let mut combined = Vec::with_capacity(headers.len() + 1);
+    combined.extend_from_slice(headers);
+    combined.push(("Authorization", auth_header));
+    transport.get(url, &combined, max_bytes)
 }
 
 fn parse_bearer_challenge_url(header: &str, oci_transport: OciTransport) -> Option<String> {
@@ -222,15 +342,7 @@ fn parse_bearer_challenge_url(header: &str, oci_transport: OciTransport) -> Opti
     }
 
     let realm = params.get("realm")?;
-    let scheme_ok = realm.starts_with("https://")
-        || realm.strip_prefix("http://").is_some_and(|host_and_path| {
-            oci_transport == OciTransport::AllowHttpForLoopback
-                && host_and_path
-                    .split('/')
-                    .next()
-                    .is_some_and(is_loopback_host)
-        });
-    if !scheme_ok {
+    if !is_safe_url(realm, oci_transport) {
         return None;
     }
 
@@ -249,25 +361,27 @@ fn parse_bearer_challenge_url(header: &str, oci_transport: OciTransport) -> Opti
     }
 }
 
-pub(super) fn select_index_entry(entries: &[OciIndexEntry]) -> Option<&OciIndexEntry> {
+pub(super) fn select_index_entry(entries: &[Descriptor]) -> Option<&Descriptor> {
     entries
         .iter()
         .find(|entry| {
-            entry.platform.as_ref().is_none_or(|plat| {
-                plat.os.as_deref().is_none_or(|os| os == "unknown")
-                    && plat
-                        .architecture
-                        .as_deref()
-                        .is_none_or(|arch| arch == "unknown")
+            entry.platform().as_ref().is_none_or(|plat| {
+                plat.os().to_string() == "unknown" && plat.architecture().to_string() == "unknown"
             })
         })
         .or_else(|| (entries.len() == 1).then(|| &entries[0]))
 }
 
-pub(super) fn detect_oci_layer_format(layer: &OciDescriptor, bytes: &[u8]) -> ArchiveFormat {
-    let media = layer.media.to_ascii_lowercase();
+pub(super) fn detect_oci_layer_format(layer: &Descriptor, bytes: &[u8]) -> ArchiveFormat {
+    let media = layer.media_type().to_string().to_ascii_lowercase();
     if media.contains("tar+gzip") || media.ends_with("+gzip") {
         return ArchiveFormat::TarGz;
+    }
+    if media.contains("tar+zstd") || media.ends_with("+zstd") {
+        return ArchiveFormat::TarZst;
+    }
+    if media.contains("tar+xz") || media.ends_with("+xz") {
+        return ArchiveFormat::TarXz;
     }
     if Path::new(&media)
         .extension()
@@ -281,8 +395,9 @@ pub(super) fn detect_oci_layer_format(layer: &OciDescriptor, bytes: &[u8]) -> Ar
         return ArchiveFormat::Zip;
     }
     let title = layer
-        .annotations
-        .get("org.opencontainers.image.title")
+        .annotations()
+        .as_ref()
+        .and_then(|map| map.get("org.opencontainers.image.title"))
         .map_or("", String::as_str);
     ArchiveFormat::detect(title, bytes)
 }

@@ -1,4 +1,5 @@
-//! Concrete archive and directory readers (`tar`, `tar.gz`, `zip`, local dir).
+//! Concrete archive and directory readers (`tar`, `tar.gz`, `tar.zst`,
+//! `tar.xz`, `zip`, local dir).
 
 use std::fs::{self, File};
 use std::io::{self, Read as _, Seek};
@@ -19,6 +20,10 @@ use crate::error::StoreError;
 pub enum ArchiveFormat {
     /// Gzip-compressed POSIX tar archive (`.tar.gz`, `.tgz`).
     TarGz,
+    /// Zstandard-compressed POSIX tar archive (`.tar.zst`, `.tzst`).
+    TarZst,
+    /// Compressed `.tar.xz` or `.txz` POSIX tar archive.
+    TarXz,
     /// Uncompressed POSIX tar archive (`.tar`).
     Tar,
     /// Zip archive (`.zip`).
@@ -34,6 +39,12 @@ impl ArchiveFormat {
         if head.len() >= 2 && head[0] == 0x1f && head[1] == 0x8b {
             return Self::TarGz;
         }
+        if head.len() >= 4 && head[0..4] == [0x28, 0xb5, 0x2f, 0xfd] {
+            return Self::TarZst;
+        }
+        if head.len() >= 6 && head[0..6] == [0xfd, 0x37, 0x7a, 0x58, 0x5a, 0x00] {
+            return Self::TarXz;
+        }
         if head.len() >= 4 && head[0..4] == [b'P', b'K', 0x03, 0x04] {
             return Self::Zip;
         }
@@ -42,17 +53,14 @@ impl ArchiveFormat {
         }
         let path = Path::new(name);
         let ext = path.extension().and_then(|raw| raw.to_str());
-        if ext.is_some_and(|e| e.eq_ignore_ascii_case("tgz")) {
+        if ext.is_some_and(|e| e.eq_ignore_ascii_case("tgz")) || has_tar_ext(path, ext, "gz") {
             return Self::TarGz;
         }
-        if ext.is_some_and(|e| e.eq_ignore_ascii_case("gz"))
-            && path
-                .file_stem()
-                .and_then(|stem| Path::new(stem).extension())
-                .and_then(|raw| raw.to_str())
-                .is_some_and(|e| e.eq_ignore_ascii_case("tar"))
-        {
-            return Self::TarGz;
+        if ext.is_some_and(|e| e.eq_ignore_ascii_case("tzst")) || has_tar_ext(path, ext, "zst") {
+            return Self::TarZst;
+        }
+        if ext.is_some_and(|e| e.eq_ignore_ascii_case("txz")) || has_tar_ext(path, ext, "xz") {
+            return Self::TarXz;
         }
         if ext.is_some_and(|e| e.eq_ignore_ascii_case("tar")) {
             return Self::Tar;
@@ -62,6 +70,15 @@ impl ArchiveFormat {
         }
         Self::RawFile
     }
+}
+
+fn has_tar_ext(path: &Path, ext: Option<&str>, suffix: &str) -> bool {
+    ext.is_some_and(|e| e.eq_ignore_ascii_case(suffix))
+        && path
+            .file_stem()
+            .and_then(|stem| Path::new(stem).extension())
+            .and_then(|raw| raw.to_str())
+            .is_some_and(|e| e.eq_ignore_ascii_case("tar"))
 }
 
 pub(super) fn extract_tar_stream<R: io::Read>(

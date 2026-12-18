@@ -14,6 +14,8 @@ use std::process;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use flate2::read::GzDecoder;
+use lzma_rust2::XzReader;
+use ruzstd::decoding::StreamingDecoder;
 use unixd_os::lock::KeyLockGuard;
 
 pub use self::archive::ArchiveFormat;
@@ -84,6 +86,24 @@ pub fn ingest_archive_bytes(
             extract_tar_stream(decoder, &extract_root)?;
             resolve_stripped_root(&extract_root, strip)?
         }
+        ArchiveFormat::TarZst => {
+            let extract_root = stage.path().join("tree");
+            fs::create_dir(&extract_root).map_err(|err| StoreError::io(&extract_root, err))?;
+            let decoder = StreamingDecoder::new(Cursor::new(bytes)).map_err(|err| {
+                StoreError::InvalidArchive {
+                    reason: err.to_string(),
+                }
+            })?;
+            extract_tar_stream(decoder, &extract_root)?;
+            resolve_stripped_root(&extract_root, strip)?
+        }
+        ArchiveFormat::TarXz => {
+            let extract_root = stage.path().join("tree");
+            fs::create_dir(&extract_root).map_err(|err| StoreError::io(&extract_root, err))?;
+            let decoder = XzReader::new(Cursor::new(bytes), true);
+            extract_tar_stream(decoder, &extract_root)?;
+            resolve_stripped_root(&extract_root, strip)?
+        }
         ArchiveFormat::Tar => {
             let extract_root = stage.path().join("tree");
             fs::create_dir(&extract_root).map_err(|err| StoreError::io(&extract_root, err))?;
@@ -134,6 +154,24 @@ pub fn ingest_archive_file(
             fs::create_dir(&extract_root).map_err(|err| StoreError::io(&extract_root, err))?;
             let file = File::open(archive_path).map_err(|err| StoreError::io(archive_path, err))?;
             extract_tar_stream(GzDecoder::new(file), &extract_root)?;
+            resolve_stripped_root(&extract_root, strip)?
+        }
+        ArchiveFormat::TarZst => {
+            let extract_root = stage.path().join("tree");
+            fs::create_dir(&extract_root).map_err(|err| StoreError::io(&extract_root, err))?;
+            let file = File::open(archive_path).map_err(|err| StoreError::io(archive_path, err))?;
+            let decoder =
+                StreamingDecoder::new(file).map_err(|err| StoreError::InvalidArchive {
+                    reason: err.to_string(),
+                })?;
+            extract_tar_stream(decoder, &extract_root)?;
+            resolve_stripped_root(&extract_root, strip)?
+        }
+        ArchiveFormat::TarXz => {
+            let extract_root = stage.path().join("tree");
+            fs::create_dir(&extract_root).map_err(|err| StoreError::io(&extract_root, err))?;
+            let file = File::open(archive_path).map_err(|err| StoreError::io(archive_path, err))?;
+            extract_tar_stream(XzReader::new(file, true), &extract_root)?;
             resolve_stripped_root(&extract_root, strip)?
         }
         ArchiveFormat::Tar => {

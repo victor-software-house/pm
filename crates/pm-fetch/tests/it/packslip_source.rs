@@ -662,6 +662,46 @@ fn mirror_config_applies_longest_prefix_env_and_disable_flag() {
     );
 }
 
+#[rstest::rstest]
+#[case::ghcr_v2_regex(
+    MirrorMode::Enabled,
+    "https://ghcr.io/v2/org/pkg/manifests/latest",
+    "https://relay.example/v2/org/pkg/manifests/latest"
+)]
+#[case::ghcr_token_regex(
+    MirrorMode::Enabled,
+    "https://ghcr.io/token?service=ghcr.io&scope=repository%3Aorg%2Fpkg%3Apull",
+    "https://relay.example/token?service=ghcr.io&scope=repository%3Aorg%2Fpkg%3Apull"
+)]
+#[case::prefix_fallback(
+    MirrorMode::Enabled,
+    "https://ghcr.io/v2/other/pkg/manifests/latest",
+    "https://prefix.example/v2/other/pkg/manifests/latest"
+)]
+#[case::disabled_mode(
+    MirrorMode::Disabled,
+    "https://ghcr.io/v2/org/pkg/manifests/latest",
+    "https://ghcr.io/v2/org/pkg/manifests/latest"
+)]
+fn mirror_config_applies_regex_url_replacements_before_prefixes(
+    #[case] mode: MirrorMode,
+    #[case] input: &str,
+    #[case] expected: &str,
+) {
+    let mut prefixes = BTreeMap::new();
+    prefixes.insert(
+        "https://ghcr.io/".to_owned(),
+        "https://prefix.example/".to_owned(),
+    );
+    let mut replacements = BTreeMap::new();
+    replacements.insert(
+        r"regex:^https://ghcr\.io/(token\?.*scope=repository%3Aorg%2F.*|v2/org/.*)$".to_owned(),
+        "https://relay.example/$1".to_owned(),
+    );
+    let cfg = MirrorConfig::with_replacements(prefixes, &replacements, None, mode);
+    assert_eq!(cfg.rewrite(input), expected);
+}
+
 fn create_local_git_fixture(
     root: &Path,
     rel_file: &str,
