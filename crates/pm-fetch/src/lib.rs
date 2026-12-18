@@ -56,8 +56,8 @@ mod transport;
 
 pub use crate::error::FetchError;
 pub use crate::fetcher::{
-    FetchContext, FetchEngine, FetchOptions, FetchedPackage, PinPolicy, SourceFetcher,
-    fetch_package,
+    FetchContext, FetchEngine, FetchOptions, FetchedPackage, LatestVersion, PinPolicy,
+    SourceFetcher, fetch_package,
 };
 #[cfg(feature = "git")]
 pub use crate::git::{FetchedGit, GitFetcher, fetch_git};
@@ -74,7 +74,7 @@ pub use crate::packslip::TufMode;
 pub use crate::packslip::{
     FetchedPackslip, LogPolicy, PackslipFetcher, PackslipOptions, PackslipRequest,
     ResolvedReleaseBundle, TrustRootSource, fetch_packslip, fetch_packslip_from_bundle,
-    verify_and_resolve_release_list,
+    is_newer_semver, verify_and_resolve_release_list,
 };
 pub use crate::transport::{
     HttpResponse, HttpTransport, MAX_ARTIFACT_BYTES, MAX_METADATA_BYTES, sha256_hex, sha512_hex,

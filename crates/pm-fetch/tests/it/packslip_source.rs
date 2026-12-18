@@ -738,3 +738,226 @@ fn create_local_git_fixture(
     let sha = run(&["rev-parse", "HEAD"])?;
     Ok((repo_dir.display().to_string(), sha))
 }
+
+#[rstest::rstest]
+#[case::github_release(
+    "github.com/example/nu-lib",
+    "https://api.github.com/repos/example/nu-lib/releases/latest",
+    r#"{"tag_name":"v1.4.2"}"#,
+    "1.4.2"
+)]
+#[case::github_subpath_release(
+    "github.com/example/mono/nu-lib",
+    "https://api.github.com/repos/example/mono/releases/latest",
+    r#"{"tag_name":"nu-lib-v2.0.1"}"#,
+    "2.0.1"
+)]
+#[case::gitlab_release(
+    "gitlab.com/group/sub/nu-lib",
+    "https://gitlab.com/api/v4/projects/group%2Fsub%2Fnu-lib/releases/permalink/latest",
+    r#"{"tag_name":"v0.9.3"}"#,
+    "0.9.3"
+)]
+fn packslip_latest_parses_forge_release_json(
+    #[case] project: &str,
+    #[case] expected_url: &str,
+    #[case] body: &str,
+    #[case] expected_version: &str,
+) {
+    let suite = ctl_fixture::suite!();
+    let (_paths, store) = crate::test_store_in(&suite.scenario("store"));
+    let mirror = MirrorConfig::default();
+    let transport = crate::InMemoryTransport::new([(
+        expected_url.to_owned(),
+        MockResponse::ok(body.as_bytes().to_vec()),
+    )]);
+    let opts = pm_fetch::FetchOptions {
+        mirror: &mirror,
+        pin_policy: pm_fetch::PinPolicy::AllowResolve,
+        log_policy: LogPolicy::AllowUnloggedForTests,
+        trust_root: TrustRootSource::Embedded,
+        oci_transport: pm_fetch::OciTransport::HttpsOnly,
+        oci_credentials: pm_fetch::OciCredentials::None,
+    };
+    let ctx = pm_fetch::FetchContext {
+        transport: &transport,
+        store: &store,
+        options: &opts,
+    };
+    let pkg = pm_core::ResolvedPackage {
+        key: "pkg".to_owned(),
+        source: pm_core::PackageSource::Packslip {
+            project: project.to_owned(),
+        },
+        raw_source: format!("packslip:{project}"),
+        version: Some("0.1.0".to_owned()),
+        rev: None,
+        projection: presets::nu(),
+        mount: "pkg".to_owned(),
+        resource: None,
+        subpath: None,
+        strip_prefix: None,
+        fingerprint: None,
+        pubkey: None,
+        dependencies: Vec::new(),
+        requested_by: Vec::new(),
+    };
+    let latest = pm_fetch::SourceFetcher::latest(&pm_fetch::PackslipFetcher, &pkg, None, &ctx)
+        .expect("latest resolves");
+    assert_eq!(
+        latest,
+        pm_fetch::LatestVersion::Resolved(expected_version.to_owned())
+    );
+}
+
+#[test]
+fn packslip_latest_picks_highest_non_yanked_domain_version() {
+    let suite = ctl_fixture::suite!();
+    let (_paths, store) = crate::test_store_in(&suite.scenario("store"));
+    let secret = sample_key(31);
+    let pubkey_text = secret.public_key().to_file();
+    let list_stmt = json!({
+        "_type": STATEMENT_TYPE,
+        "subject": [
+            {
+                "name": "https://mise.jdx.dev/1.2.0/packslip.sigstore.json",
+                "digest": { "sha256": "a".repeat(64) }
+            },
+            {
+                "name": "https://mise.jdx.dev/1.10.0/packslip.sigstore.json",
+                "digest": { "sha256": "b".repeat(64) }
+            },
+            {
+                "name": "https://mise.jdx.dev/2.0.0/packslip.sigstore.json",
+                "digest": { "sha256": "c".repeat(64) }
+            },
+            {
+                "name": "https://mise.jdx.dev/1.10.0-rc.1/packslip.sigstore.json",
+                "digest": { "sha256": "d".repeat(64) }
+            }
+        ],
+        "predicateType": RELEASES_PREDICATE_TYPE,
+        "predicate": {
+            "project": "mise.jdx.dev",
+            "sequence": 7,
+            "latest": "1.10.0",
+            "generated_at": "2026-12-01T00:00:00Z",
+            "expires_at": "2036-12-31T00:00:00Z",
+            "releases": [
+                { "version": "1.2.0", "published_at": "2026-12-01T00:00:00Z", "packslip": "https://mise.jdx.dev/1.2.0/packslip.sigstore.json" },
+                { "version": "1.10.0", "published_at": "2026-12-02T00:00:00Z", "packslip": "https://mise.jdx.dev/1.10.0/packslip.sigstore.json" },
+                { "version": "2.0.0", "published_at": "2026-12-03T00:00:00Z", "packslip": "https://mise.jdx.dev/2.0.0/packslip.sigstore.json", "status": "yanked", "status_reason": "retracted" },
+                { "version": "1.10.0-rc.1", "published_at": "2026-12-01T12:00:00Z", "packslip": "https://mise.jdx.dev/1.10.0-rc.1/packslip.sigstore.json" }
+            ],
+            "identity": key_identity_json(&secret),
+        }
+    });
+    let list_bundle = sign_bundle(&list_stmt, &secret).expect("sign release list");
+    let transport = crate::InMemoryTransport::new([(
+        "https://mise.jdx.dev/.well-known/packslip.json".to_owned(),
+        MockResponse::ok(list_bundle.into_bytes()),
+    )]);
+    let mirror = MirrorConfig::default();
+    let opts = pm_fetch::FetchOptions {
+        mirror: &mirror,
+        pin_policy: pm_fetch::PinPolicy::AllowResolve,
+        log_policy: LogPolicy::AllowUnloggedForTests,
+        trust_root: TrustRootSource::Embedded,
+        oci_transport: pm_fetch::OciTransport::HttpsOnly,
+        oci_credentials: pm_fetch::OciCredentials::None,
+    };
+    let ctx = pm_fetch::FetchContext {
+        transport: &transport,
+        store: &store,
+        options: &opts,
+    };
+    let pkg = pm_core::ResolvedPackage {
+        key: "mise".to_owned(),
+        source: pm_core::PackageSource::Packslip {
+            project: "mise.jdx.dev".to_owned(),
+        },
+        raw_source: "packslip:mise.jdx.dev".to_owned(),
+        version: Some("1.2.0".to_owned()),
+        rev: None,
+        projection: presets::nu(),
+        mount: "mise".to_owned(),
+        resource: None,
+        subpath: None,
+        strip_prefix: None,
+        fingerprint: None,
+        pubkey: Some(pubkey_text),
+        dependencies: Vec::new(),
+        requested_by: Vec::new(),
+    };
+    let latest = pm_fetch::SourceFetcher::latest(&pm_fetch::PackslipFetcher, &pkg, None, &ctx)
+        .expect("domain release list latest");
+    assert_eq!(
+        latest,
+        pm_fetch::LatestVersion::Resolved("1.10.0".to_owned())
+    );
+}
+
+#[rstest::rstest]
+#[case::upgrade("1.10.0", "1.2.0", true)]
+#[case::equal("1.2.0", "1.2.0", false)]
+#[case::downgrade("1.1.0", "1.2.0", false)]
+#[case::stable_beats_prerelease("2.0.0", "2.0.0-rc.1", true)]
+#[case::prerelease_loses_to_stable("2.0.0-rc.1", "2.0.0", false)]
+fn is_newer_semver_rejects_downgrades(
+    #[case] candidate: &str,
+    #[case] current: &str,
+    #[case] expected: bool,
+) {
+    assert_eq!(pm_fetch::is_newer_semver(candidate, current), expected);
+}
+
+#[test]
+fn packslip_latest_rejects_mismatched_monorepo_subpath_tag() {
+    let suite = ctl_fixture::suite!();
+    let (_paths, store) = crate::test_store_in(&suite.scenario("store"));
+    let mirror = MirrorConfig::default();
+    let transport = crate::InMemoryTransport::new([(
+        "https://api.github.com/repos/example/mono/releases/latest".to_owned(),
+        MockResponse::ok(br#"{"tag_name":"other-lib-v3.0.0"}"#.to_vec()),
+    )]);
+    let opts = pm_fetch::FetchOptions {
+        mirror: &mirror,
+        pin_policy: pm_fetch::PinPolicy::AllowResolve,
+        log_policy: LogPolicy::AllowUnloggedForTests,
+        trust_root: TrustRootSource::Embedded,
+        oci_transport: pm_fetch::OciTransport::HttpsOnly,
+        oci_credentials: pm_fetch::OciCredentials::None,
+    };
+    let ctx = pm_fetch::FetchContext {
+        transport: &transport,
+        store: &store,
+        options: &opts,
+    };
+    let pkg = pm_core::ResolvedPackage {
+        key: "nu-lib".to_owned(),
+        source: pm_core::PackageSource::Packslip {
+            project: "github.com/example/mono/nu-lib".to_owned(),
+        },
+        raw_source: "packslip:github.com/example/mono/nu-lib".to_owned(),
+        version: Some("1.0.0".to_owned()),
+        rev: None,
+        projection: presets::nu(),
+        mount: "nu-lib".to_owned(),
+        resource: None,
+        subpath: None,
+        strip_prefix: None,
+        fingerprint: None,
+        pubkey: None,
+        dependencies: Vec::new(),
+        requested_by: Vec::new(),
+    };
+    let err = pm_fetch::SourceFetcher::latest(&pm_fetch::PackslipFetcher, &pkg, None, &ctx)
+        .expect_err("other subpackage tag must be rejected");
+    assert!(matches!(
+        err,
+        FetchError::ReleaseList {
+            project: _,
+            reason: _,
+        }
+    ));
+}

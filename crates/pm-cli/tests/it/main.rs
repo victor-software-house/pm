@@ -1,5 +1,7 @@
 //! End-to-end integration tests for the `pm` CLI binary.
 
+mod verbs;
+
 use std::collections::BTreeMap;
 use std::os::unix::fs::PermissionsExt as _;
 use std::path::{Path, PathBuf};
@@ -231,7 +233,7 @@ fn custom_projection_env_shells_path_and_optional_nushell_import() {
             .expect("env sh"),
         "env sh",
     );
-    assert!(env_sh.contains("export NU_LIB_DIRS='"));
+    assert!(env_sh.contains(r#"export NU_LIB_DIRS="${NU_LIB_DIRS:+${NU_LIB_DIRS}:}"'"#));
     assert!(env_sh.contains("export SCHEMA_DIRS='"));
 
     let env_nu = assert_ok(

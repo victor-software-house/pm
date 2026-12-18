@@ -4,7 +4,7 @@
 //! [`crate::ProjectionRegistry`]. Custom `[projections.<name>]` rows use the
 //! exact same code paths.
 
-use super::{LayoutRule, Projection};
+use super::{EnvMode, LayoutRule, Projection};
 
 /// Built-in Nushell module preset (`NU_LIB_DIRS`).
 ///
@@ -16,6 +16,7 @@ pub fn nu() -> Projection {
         dir: "nu".to_owned(),
         resource_prefix: Some("nu-module".to_owned()),
         env_var: Some("NU_LIB_DIRS".to_owned()),
+        env_mode: EnvMode::Append,
         layout: LayoutRule::FileOrEntry {
             ext: "nu".to_owned(),
             entry: "mod.nu".to_owned(),
@@ -33,6 +34,7 @@ pub fn kiban() -> Projection {
         dir: "kiban".to_owned(),
         resource_prefix: Some("kiban-pack".to_owned()),
         env_var: Some("KIBAN_PACKS_DIR".to_owned()),
+        env_mode: EnvMode::Set,
         layout: LayoutRule::Directory,
     }
 }
@@ -47,6 +49,7 @@ pub fn skills() -> Projection {
         dir: "skills".to_owned(),
         resource_prefix: Some("skill".to_owned()),
         env_var: Some("PM_SKILLS_DIR".to_owned()),
+        env_mode: EnvMode::Set,
         layout: LayoutRule::DirectoryWith {
             required: vec!["SKILL.md".to_owned()],
         },
@@ -63,6 +66,7 @@ pub fn assets() -> Projection {
         dir: "assets".to_owned(),
         resource_prefix: Some("asset".to_owned()),
         env_var: Some("PM_ASSETS_DIR".to_owned()),
+        env_mode: EnvMode::Set,
         layout: LayoutRule::Any,
     }
 }

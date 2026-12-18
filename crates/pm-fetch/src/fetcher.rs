@@ -79,6 +79,15 @@ pub struct FetchedPackage {
     pub locked: LockedPackage,
 }
 
+/// Upstream version lookup result returned by [`SourceFetcher::latest`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum LatestVersion {
+    /// Upstream resolved to a newer or current version/commit string.
+    Resolved(String),
+    /// Source is immutably pinned and does not track a moving channel.
+    Pinned,
+}
+
 /// Abstract backend contract for fetching one [`PackageSource`] scheme.
 pub trait SourceFetcher {
     /// Fetches, verifies, and stores `pkg`, returning its [`FetchedPackage`].
@@ -92,6 +101,18 @@ pub trait SourceFetcher {
         previous_lock: Option<&LockedPackage>,
         ctx: &FetchContext<'_>,
     ) -> Result<FetchedPackage, FetchError>;
+
+    /// Checks the latest upstream version or commit for `pkg`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`FetchError`] on network, verification, or ref-lookup failures.
+    fn latest(
+        &self,
+        pkg: &ResolvedPackage,
+        previous_lock: Option<&LockedPackage>,
+        ctx: &FetchContext<'_>,
+    ) -> Result<LatestVersion, FetchError>;
 }
 
 /// Default dispatcher routing each [`PackageSource`] to its enabled backend.
@@ -135,6 +156,52 @@ impl SourceFetcher for FetchEngine {
                 #[cfg(feature = "git")]
                 {
                     GitFetcher.fetch(pkg, previous_lock, ctx)
+                }
+                #[cfg(not(feature = "git"))]
+                {
+                    let _ = (previous_lock, ctx);
+                    Err(FetchError::BackendDisabled { scheme: "git" })
+                }
+            }
+        }
+    }
+
+    fn latest(
+        &self,
+        pkg: &ResolvedPackage,
+        previous_lock: Option<&LockedPackage>,
+        ctx: &FetchContext<'_>,
+    ) -> Result<LatestVersion, FetchError> {
+        match &pkg.source {
+            PackageSource::Packslip { project: _ } => {
+                #[cfg(feature = "packslip")]
+                {
+                    PackslipFetcher.latest(pkg, previous_lock, ctx)
+                }
+                #[cfg(not(feature = "packslip"))]
+                {
+                    let _ = (previous_lock, ctx);
+                    Err(FetchError::BackendDisabled { scheme: "packslip" })
+                }
+            }
+            PackageSource::Oci {
+                reference: _,
+                digest: _,
+            } => {
+                #[cfg(feature = "oci")]
+                {
+                    OciFetcher.latest(pkg, previous_lock, ctx)
+                }
+                #[cfg(not(feature = "oci"))]
+                {
+                    let _ = (previous_lock, ctx);
+                    Err(FetchError::BackendDisabled { scheme: "oci" })
+                }
+            }
+            PackageSource::Git { url: _ } => {
+                #[cfg(feature = "git")]
+                {
+                    GitFetcher.latest(pkg, previous_lock, ctx)
                 }
                 #[cfg(not(feature = "git"))]
                 {

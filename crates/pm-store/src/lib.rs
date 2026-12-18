@@ -44,7 +44,7 @@ pub use hash::{hash_tree, remove_readonly_tree, set_tree_readonly, tree_size_byt
 pub use layout::validate_layout;
 pub use paths::{StorePaths, manifest_hash, path_hash32, write_atomic_file};
 pub use project::{
-    MaterializedLink, MaterializedRoot, ProjectionMount, RootPlacement, active_env_vars,
-    materialize_root, resolve_root_path,
+    EnvBinding, MaterializedLink, MaterializedRoot, ProjectionMount, RootPlacement,
+    active_env_bindings, active_env_vars, materialize_root, resolve_root_path,
 };
 pub use store::{FsStore, TreeStore};

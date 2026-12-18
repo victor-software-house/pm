@@ -12,8 +12,12 @@ use crate::cli::EnvShell;
 #[derive(Debug, Serialize)]
 #[serde(untagged)]
 pub(crate) enum Report {
+    Init(InitReport),
     Lock(LockReport),
     Sync(SyncReport),
+    SyncCheck(SyncCheckReport),
+    Outdated(OutdatedReport),
+    Update(UpdateReport),
     Env(EnvReport),
     Path(PathReport),
     List(ListReport),
@@ -26,8 +30,12 @@ pub(crate) enum Report {
 impl Present for Report {
     fn present(&self) -> Document {
         match self {
+            Self::Init(report) => report.present(),
             Self::Lock(report) => report.present(),
             Self::Sync(report) => report.present(),
+            Self::SyncCheck(report) => report.present(),
+            Self::Outdated(report) => report.present(),
+            Self::Update(report) => report.present(),
             Self::Env(report) => report.present(),
             Self::Path(report) => report.present(),
             Self::List(report) => report.present(),
@@ -40,9 +48,13 @@ impl Present for Report {
 
     fn outcome(&self) -> Outcome {
         match self {
+            Self::SyncCheck(report) => report.outcome(),
+            Self::Outdated(report) => report.outcome(),
             Self::Verify(report) => report.outcome(),
-            Self::Lock(_)
+            Self::Init(_)
+            | Self::Lock(_)
             | Self::Sync(_)
+            | Self::Update(_)
             | Self::Env(_)
             | Self::Path(_)
             | Self::List(_)
@@ -50,6 +62,137 @@ impl Present for Report {
             | Self::StoreGc(_)
             | Self::Script(_) => Outcome::Success,
         }
+    }
+}
+
+/// Output of `pm init`.
+#[derive(Debug, Serialize)]
+pub(crate) struct InitReport {
+    pub(crate) manifest_path: String,
+    pub(crate) layout: String,
+    pub(crate) created: bool,
+}
+
+impl Present for InitReport {
+    fn present(&self) -> Document {
+        Document::new().fields(
+            Fields::new()
+                .row("manifest", self.manifest_path.clone())
+                .row("layout", self.layout.clone())
+                .row("created", self.created.to_string()),
+        )
+    }
+}
+
+/// Output of `pm sync --check`.
+#[derive(Debug, Serialize)]
+pub(crate) struct SyncCheckReport {
+    pub(crate) ok: bool,
+    pub(crate) root_dir: String,
+    pub(crate) issues: Vec<String>,
+}
+
+impl Present for SyncCheckReport {
+    fn present(&self) -> Document {
+        let mut doc = Document::new().fields(
+            Fields::new()
+                .row("status", if self.ok { "ok" } else { "drift" })
+                .row("root", self.root_dir.clone())
+                .row("issues", self.issues.len().to_string()),
+        );
+        for issue in &self.issues {
+            doc = doc.notice(Notice::new(NoticeLevel::Error, issue.clone()));
+        }
+        doc
+    }
+
+    fn outcome(&self) -> Outcome {
+        if self.ok { Outcome::Success } else { Outcome::Error }
+    }
+}
+
+/// One row of `pm outdated`.
+#[derive(Debug, Serialize)]
+pub(crate) struct OutdatedRow {
+    pub(crate) package: String,
+    pub(crate) current: String,
+    pub(crate) latest: String,
+    pub(crate) status: String,
+}
+
+/// Output of `pm outdated`.
+#[derive(Debug, Serialize)]
+pub(crate) struct OutdatedReport {
+    pub(crate) outdated_count: usize,
+    pub(crate) check: bool,
+    pub(crate) packages: Vec<OutdatedRow>,
+}
+
+impl Present for OutdatedReport {
+    fn present(&self) -> Document {
+        if self.packages.is_empty() {
+            return Document::new().paragraph("No packages declared.");
+        }
+        let mut table = Table::new(["package", "current", "latest", "status"]).id_column(0);
+        for row in &self.packages {
+            table = table.row([
+                row.package.clone(),
+                row.current.clone(),
+                row.latest.clone(),
+                row.status.clone(),
+            ]);
+        }
+        Document::new()
+            .fields(Fields::new().row("outdated", self.outdated_count.to_string()))
+            .table(table)
+    }
+
+    fn outcome(&self) -> Outcome {
+        if self.check && self.outdated_count > 0 {
+            Outcome::Error
+        } else {
+            Outcome::Success
+        }
+    }
+}
+
+/// One row of `pm update`.
+#[derive(Debug, Serialize)]
+pub(crate) struct UpdateRow {
+    pub(crate) package: String,
+    pub(crate) from: String,
+    pub(crate) to: String,
+    pub(crate) status: String,
+}
+
+/// Output of `pm update`.
+#[derive(Debug, Serialize)]
+pub(crate) struct UpdateReport {
+    pub(crate) dry_run: bool,
+    pub(crate) updated_count: usize,
+    pub(crate) packages: Vec<UpdateRow>,
+}
+
+impl Present for UpdateReport {
+    fn present(&self) -> Document {
+        let mut doc = Document::new().fields(
+            Fields::new()
+                .row("mode", if self.dry_run { "dry-run" } else { "apply" })
+                .row("updated", self.updated_count.to_string()),
+        );
+        if !self.packages.is_empty() {
+            let mut table = Table::new(["package", "from", "to", "status"]).id_column(0);
+            for row in &self.packages {
+                table = table.row([
+                    row.package.clone(),
+                    row.from.clone(),
+                    row.to.clone(),
+                    row.status.clone(),
+                ]);
+            }
+            doc = doc.table(table);
+        }
+        doc
     }
 }
 

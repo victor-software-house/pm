@@ -1,5 +1,8 @@
 //! Command handlers and concrete backend wiring for `pm`.
 
+mod env;
+mod lifecycle;
+
 use std::cell::OnceCell;
 use std::collections::BTreeMap;
 use std::fs;
@@ -8,14 +11,9 @@ use std::path::{Path, PathBuf};
 
 use anyhow::Result;
 use pm_fetch::{FetchEngine, HttpTransport, ReqwestTransport, SourceFetcher};
-use pm_store::{
-    FsStore, GcMode, StorePaths, TreeStore, active_env_vars, store_gc, store_status, verify_tree,
-};
+use pm_store::{FsStore, GcMode, StorePaths, TreeStore, store_gc, store_status, verify_tree};
 
-use crate::cli::{
-    AddArgs, Cli, Command, EnvArgs, EnvShell, PathArgs, RemoveArgs, StoreArgs, StoreCommand,
-    SyncArgs,
-};
+use crate::cli::{AddArgs, Cli, Command, PathArgs, RemoveArgs, StoreArgs, StoreCommand, SyncArgs};
 use crate::context::{
     LockMode, ManifestLookup, OfflineMode, PlacementChoice, ProfileTarget, ProjectContext,
     discover_store_paths, load_lockfile, load_manifest, load_optional_lockfile, runtime_error,
@@ -25,21 +23,21 @@ use crate::manifest_edit::{
     StagedManifest, resolve_package_key, stage_add_package, stage_remove_package, write_text_atomic,
 };
 use crate::presentation::{
-    EnvReport, ListReport, ListRow, LockReport, PathReport, Report, StoreGcReport,
-    StoreStatusReport, SyncReport, VerifyReport, VerifyRow,
+    ListReport, ListRow, LockReport, PathReport, Report, StoreGcReport, StoreStatusReport,
+    SyncReport, VerifyReport, VerifyRow,
 };
 use crate::workspace::{
     SyncOutcome, WorkspaceBackend, inspect_active_mounts, lock_workspace, sync_workspace,
 };
 
-struct LiveBackend {
+pub(super) struct LiveBackend {
     store: FsStore,
     fetcher: FetchEngine,
     transport: OnceCell<ReqwestTransport>,
 }
 
 impl LiveBackend {
-    fn new(ctx: &ProjectContext) -> Self {
+    pub(super) fn new(ctx: &ProjectContext) -> Self {
         Self {
             store: FsStore::new(ctx.paths.clone()),
             fetcher: FetchEngine,
@@ -84,13 +82,18 @@ pub(crate) fn execute(cli: Cli) -> Result<Report> {
 
     match cli.command {
         Command::Completion(command) => Ok(Report::Script(command.script("pm")?)),
+        Command::Init(args) => lifecycle::run_init(target, &args).map(Report::Init),
         Command::Lock => {
             let ctx = ProjectContext::discover(target, ManifestLookup::RequireExisting)?;
             run_lock(&ctx).map(Report::Lock)
         }
         Command::Sync(args) => {
             let ctx = ProjectContext::discover(target, ManifestLookup::RequireExisting)?;
-            run_sync(&ctx, &args).map(Report::Sync)
+            if args.check {
+                lifecycle::run_sync_check(&ctx, &args).map(Report::SyncCheck)
+            } else {
+                run_sync(&ctx, &args).map(Report::Sync)
+            }
         }
         Command::Add(args) => {
             let ctx = ProjectContext::discover(target, ManifestLookup::DefaultInCwd)?;
@@ -100,9 +103,17 @@ pub(crate) fn execute(cli: Cli) -> Result<Report> {
             let ctx = ProjectContext::discover(target, ManifestLookup::RequireExisting)?;
             run_remove(&ctx, &args).map(Report::Sync)
         }
-        Command::Env(args) => {
+        Command::Outdated(args) => {
             let ctx = ProjectContext::discover(target, ManifestLookup::RequireExisting)?;
-            run_env(&ctx, &args).map(Report::Env)
+            lifecycle::run_outdated(&ctx, &args).map(Report::Outdated)
+        }
+        Command::Update(args) => {
+            let ctx = ProjectContext::discover(target, ManifestLookup::RequireExisting)?;
+            lifecycle::run_update(&ctx, &args).map(Report::Update)
+        }
+        Command::Env(args) => {
+            let ctx = ProjectContext::discover(target.clone(), ManifestLookup::RequireExisting)?;
+            env::run_env(&ctx, &target, &args).map(Report::Env)
         }
         Command::Path(args) => {
             let ctx = ProjectContext::discover(target, ManifestLookup::RequireExisting)?;
@@ -183,7 +194,7 @@ fn read_prior_lock(lock_path: &Path) -> PriorLock {
     }
 }
 
-fn commit_manifest_change(
+pub(super) fn commit_manifest_change(
     ctx: &ProjectContext,
     staged: &StagedManifest,
     placement: PlacementChoice,
@@ -224,7 +235,7 @@ fn restore_lockfile(lock_path: &Path, prior: &PriorLock) {
     }
 }
 
-fn sync_report(outcome: &SyncOutcome) -> SyncReport {
+pub(super) fn sync_report(outcome: &SyncOutcome) -> SyncReport {
     SyncReport {
         root_dir: outcome.root.root_dir.display().to_string(),
         package_count: outcome.lockfile.packages.len(),
@@ -232,24 +243,6 @@ fn sync_report(outcome: &SyncOutcome) -> SyncReport {
         fetched_count: outcome.fetched_count,
         env_vars: stringify_path_map(&outcome.root.env_vars),
     }
-}
-
-fn run_env(ctx: &ProjectContext, args: &EnvArgs) -> Result<EnvReport> {
-    let manifest = load_manifest(&ctx.manifest_path)?;
-    let placement = if args.local {
-        PlacementChoice::ForceLocal
-    } else {
-        PlacementChoice::FromManifest
-    };
-    let (root_dir, mounts, _) = inspect_active_mounts(ctx, &manifest, placement)?;
-    let vars = stringify_path_map(&active_env_vars(&root_dir, &mounts));
-    let text = format_env_script(&vars, args.shell)?;
-    Ok(EnvReport {
-        shell: args.shell,
-        root_dir: root_dir.display().to_string(),
-        vars,
-        text,
-    })
 }
 
 fn run_path(ctx: &ProjectContext, args: &PathArgs) -> Result<PathReport> {
@@ -431,47 +424,4 @@ fn stringify_path_map(vars: &BTreeMap<String, PathBuf>) -> BTreeMap<String, Stri
     vars.iter()
         .map(|(key, path)| (key.clone(), path.display().to_string()))
         .collect()
-}
-
-fn format_env_script(vars: &BTreeMap<String, String>, shell: EnvShell) -> Result<String> {
-    match shell {
-        EnvShell::Json => serde_json::to_string_pretty(vars)
-            .map_err(|err| runtime_error(format!("failed to encode env JSON: {err}"))),
-        EnvShell::Sh => {
-            let lines: Vec<String> = vars
-                .iter()
-                .map(|(key, val)| format!("export {key}={}", quote_posix(val)))
-                .collect();
-            Ok(lines.join("\n"))
-        }
-        EnvShell::Nu => {
-            let lines: Vec<String> = vars
-                .iter()
-                .map(|(key, val)| {
-                    let quoted = quote_nushell(val);
-                    if key == "NU_LIB_DIRS" {
-                        format!(
-                            "$env.NU_LIB_DIRS = ($env.NU_LIB_DIRS? | default [] | append {quoted} | uniq)"
-                        )
-                    } else {
-                        format!("$env.{key} = {quoted}")
-                    }
-                })
-                .collect();
-            Ok(lines.join("\n"))
-        }
-    }
-}
-
-fn quote_posix(raw: &str) -> String {
-    let escaped = raw.replace('\'', r"'\''");
-    format!("'{escaped}'")
-}
-
-fn quote_nushell(raw: &str) -> String {
-    if !raw.contains('\'') {
-        return format!("'{raw}'");
-    }
-    let escaped = raw.replace('\\', r"\\").replace('"', r#"\""#);
-    format!(r#""{escaped}""#)
 }

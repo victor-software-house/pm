@@ -176,6 +176,31 @@ impl Serialize for LayoutRule {
     }
 }
 
+/// How `pm env` writes a projection's `env_var`.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum EnvMode {
+    /// Replace the variable value.
+    #[default]
+    Set,
+    /// Append to a list or colon-delimited path variable.
+    Append,
+    /// Prepend to a list or colon-delimited path variable.
+    Prepend,
+}
+
+impl EnvMode {
+    /// Returns `true` when `self` is [`Self::Set`].
+    #[must_use]
+    #[expect(
+        clippy::trivially_copy_pass_by_ref,
+        reason = "serde skip_serializing_if requires &T"
+    )]
+    pub const fn is_default(&self) -> bool {
+        matches!(self, Self::Set)
+    }
+}
+
 /// Named symlink root built from the global store.
 ///
 /// Built-in presets (`nu`, `kiban`, `skills`, `assets`) use this same struct.
@@ -190,6 +215,9 @@ pub struct Projection {
     pub resource_prefix: Option<String>,
     /// Env var exported by `pm env`, when set.
     pub env_var: Option<String>,
+    /// How `pm env` exports `env_var`.
+    #[serde(default)]
+    pub env_mode: EnvMode,
     /// Layout check run on extract and verify.
     pub layout: LayoutRule,
 }
@@ -206,6 +234,9 @@ pub struct ProjectionSpec {
     /// Env var exported by `pm env`, when set.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub env_var: Option<String>,
+    /// How `pm env` exports `env_var` (defaults to `set`).
+    #[serde(default, skip_serializing_if = "EnvMode::is_default")]
+    pub env_mode: EnvMode,
     /// Layout check run on extract and verify (defaults to `any`).
     #[serde(default)]
     pub layout: LayoutRule,
@@ -268,6 +299,7 @@ impl ProjectionRegistry {
             dir: normalized_dir,
             resource_prefix: spec.resource_prefix.clone(),
             env_var: spec.env_var.clone(),
+            env_mode: spec.env_mode,
             layout: spec.layout.clone(),
         };
         self.projections.insert(name.to_owned(), projection);
@@ -297,6 +329,7 @@ impl ProjectionRegistry {
             dir: projection.dir.clone(),
             resource_prefix: projection.resource_prefix.clone(),
             env_var: projection.env_var.clone(),
+            env_mode: projection.env_mode,
             layout: projection.layout.clone(),
         };
         self.register(&projection.name, &spec)

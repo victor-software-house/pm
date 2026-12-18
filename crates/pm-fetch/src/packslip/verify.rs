@@ -23,6 +23,22 @@ pub(super) struct VerifiedBundleOutcome {
     pub(super) forge_check: Option<ForgeCheck>,
 }
 
+pub(super) fn verified_release_list_versions(
+    req: &PackslipRequest<'_>,
+    list_bundle_json: &str,
+    now: Timestamp,
+    opts: &PackslipOptions<'_>,
+) -> Result<Vec<String>, FetchError> {
+    let list_stmt = verify_release_list_statement(req, list_bundle_json, now, opts)?;
+    Ok(list_stmt
+        .predicate
+        .releases
+        .into_iter()
+        .filter(|entry| !entry.is_yanked())
+        .map(|entry| entry.version)
+        .collect())
+}
+
 /// Checks a release list for expiry and yanks, then finds `req.version`.
 ///
 /// # Errors
@@ -35,6 +51,48 @@ pub fn verify_and_resolve_release_list(
     now: Timestamp,
     opts: &PackslipOptions<'_>,
 ) -> Result<ResolvedReleaseBundle, FetchError> {
+    let list_stmt = verify_release_list_statement(req, list_bundle_json, now, opts)?;
+
+    let release = list_stmt
+        .predicate
+        .releases
+        .iter()
+        .find(|entry| entry.version == req.version)
+        .ok_or_else(|| FetchError::ReleaseList {
+            project: req.project.to_owned(),
+            reason: format!("version '{}' not listed in release list", req.version),
+        })?;
+
+    if release.is_yanked() {
+        let reason = release
+            .status_reason
+            .as_deref()
+            .unwrap_or("release was yanked by publisher");
+        return Err(FetchError::ReleaseList {
+            project: req.project.to_owned(),
+            reason: format!("version '{}' is yanked: {reason}", req.version),
+        });
+    }
+
+    let subject = list_stmt
+        .subject
+        .iter()
+        .find(|item| item.name == release.packslip);
+
+    Ok(ResolvedReleaseBundle {
+        packslip_url: release.packslip.clone(),
+        expected_sha256: subject.map(|item| item.digest.sha256.clone()),
+        expected_sha512: subject.and_then(|item| item.digest.sha512.clone()),
+        sequence: list_stmt.predicate.sequence,
+    })
+}
+
+fn verify_release_list_statement(
+    req: &PackslipRequest<'_>,
+    list_bundle_json: &str,
+    now: Timestamp,
+    opts: &PackslipOptions<'_>,
+) -> Result<ReleaseListStatement, FetchError> {
     let trusted_root = load_trusted_root(opts.trust_root)?;
     let verify_opts = VerifyOptions {
         require_log: matches!(opts.log_policy, LogPolicy::RequireLog),
@@ -104,38 +162,7 @@ pub fn verify_and_resolve_release_list(
         });
     }
 
-    let release = list_stmt
-        .predicate
-        .releases
-        .iter()
-        .find(|entry| entry.version == req.version)
-        .ok_or_else(|| FetchError::ReleaseList {
-            project: req.project.to_owned(),
-            reason: format!("version '{}' not listed in release list", req.version),
-        })?;
-
-    if release.is_yanked() {
-        let reason = release
-            .status_reason
-            .as_deref()
-            .unwrap_or("release was yanked by publisher");
-        return Err(FetchError::ReleaseList {
-            project: req.project.to_owned(),
-            reason: format!("version '{}' is yanked: {reason}", req.version),
-        });
-    }
-
-    let subject = list_stmt
-        .subject
-        .iter()
-        .find(|item| item.name == release.packslip);
-
-    Ok(ResolvedReleaseBundle {
-        packslip_url: release.packslip.clone(),
-        expected_sha256: subject.map(|item| item.digest.sha256.clone()),
-        expected_sha512: subject.and_then(|item| item.digest.sha512.clone()),
-        sequence: list_stmt.predicate.sequence,
-    })
+    Ok(list_stmt)
 }
 
 pub(super) fn verify_release_bundle(

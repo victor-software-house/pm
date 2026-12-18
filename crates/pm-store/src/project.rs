@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::{fs, io, process};
 
-use pm_core::Projection;
+use pm_core::{EnvMode, Projection};
 use unixd_os::lock::KeyLockGuard;
 
 use crate::error::StoreError;
@@ -86,6 +86,17 @@ pub fn resolve_root_path(
     }
 }
 
+/// One active environment variable binding derived from projected mounts.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct EnvBinding {
+    /// Environment variable name (for example `NU_LIB_DIRS`).
+    pub var: String,
+    /// Export mode declared by the projection.
+    pub mode: EnvMode,
+    /// Deduplicated directory paths in declaration order.
+    pub paths: Vec<PathBuf>,
+}
+
 /// Returns active `env_var -> <root>/<projection.dir>` bindings for `mounts`.
 #[must_use]
 pub fn active_env_vars(root_dir: &Path, mounts: &[ProjectionMount]) -> BTreeMap<String, PathBuf> {
@@ -96,6 +107,34 @@ pub fn active_env_vars(root_dir: &Path, mounts: &[ProjectionMount]) -> BTreeMap<
         }
     }
     vars
+}
+
+/// Returns structured environment variable bindings with [`EnvMode`] for
+/// `mounts`.
+#[must_use]
+pub fn active_env_bindings(
+    root_dir: &Path,
+    mounts: &[ProjectionMount],
+) -> BTreeMap<String, EnvBinding> {
+    let mut bindings: BTreeMap<String, EnvBinding> = BTreeMap::new();
+    for mount in mounts {
+        if let Some(env_var) = &mount.projection.env_var {
+            let path = root_dir.join(&mount.projection.dir);
+            bindings
+                .entry(env_var.clone())
+                .and_modify(|existing| {
+                    if !existing.paths.contains(&path) {
+                        existing.paths.push(path.clone());
+                    }
+                })
+                .or_insert_with(|| EnvBinding {
+                    var: env_var.clone(),
+                    mode: mount.projection.env_mode,
+                    paths: vec![path],
+                });
+        }
+    }
+    bindings
 }
 
 /// Validates all mounts, builds a fresh generation dir of symlinks, atomically

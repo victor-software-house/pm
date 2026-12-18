@@ -57,6 +57,7 @@ fn projects_symlinks_only_and_exports_custom_env_vars() {
         dir: "schemas".to_owned(),
         resource_prefix: Some("schema".to_owned()),
         env_var: Some("SCHEMA_DIRS".to_owned()),
+        env_mode: pm_core::EnvMode::Set,
         layout: LayoutRule::Directory,
     };
 

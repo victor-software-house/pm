@@ -35,6 +35,8 @@ pub(crate) struct Cli {
 /// Top-level `pm` subcommands.
 #[derive(Debug, Subcommand)]
 pub(crate) enum Command {
+    /// Create a starter `pm.toml` manifest.
+    Init(InitArgs),
     /// Resolve `pm.toml` and nested manifests, verify signatures and hashes,
     /// and write `pm.lock`.
     Lock,
@@ -44,6 +46,10 @@ pub(crate) enum Command {
     Add(AddArgs),
     /// Remove a package from `pm.toml`, re-lock, and rebuild roots.
     Remove(RemoveArgs),
+    /// Check upstream for newer package versions or commits.
+    Outdated(OutdatedArgs),
+    /// Update packages to newer upstream versions or commits.
+    Update(UpdateArgs),
     /// Print `env_var` exports for active projections.
     Env(EnvArgs),
     /// Print the active root, a projection directory, or a mounted package
@@ -60,8 +66,26 @@ pub(crate) enum Command {
     Completion(CompletionCommand),
 }
 
+/// Arguments for `pm init`.
+#[derive(Debug, Args)]
+pub(crate) struct InitArgs {
+    /// Write the manifest at `.config/pm.toml` instead of `pm.toml`.
+    #[arg(long)]
+    pub(crate) config_dir: bool,
+    /// Set `layout = "local"` in the generated manifest.
+    #[arg(long)]
+    pub(crate) local: bool,
+    /// Overwrite an existing manifest file.
+    #[arg(long)]
+    pub(crate) force: bool,
+}
+
 /// Arguments for `pm sync`.
 #[derive(Debug, Args)]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "clap CLI flags map directly to boolean options"
+)]
 pub(crate) struct SyncArgs {
     /// Require `pm.lock` to match `pm.toml` with zero drift and fail if
     /// unpinned.
@@ -71,6 +95,34 @@ pub(crate) struct SyncArgs {
     #[arg(long)]
     pub(crate) offline: bool,
     /// Materialize symlinks under `<project-root>/.pm/` instead of state dir.
+    #[arg(long)]
+    pub(crate) local: bool,
+    /// Check lockfile, store trees, and symlinks without writing or network.
+    #[arg(long)]
+    pub(crate) check: bool,
+}
+
+/// Arguments for `pm outdated`.
+#[derive(Debug, Args)]
+pub(crate) struct OutdatedArgs {
+    /// Package keys to check (checks all declared packages when omitted).
+    #[arg(add = package_completer())]
+    pub(crate) packages: Vec<String>,
+    /// Exit non-zero if any checked package is outdated.
+    #[arg(long)]
+    pub(crate) check: bool,
+}
+
+/// Arguments for `pm update`.
+#[derive(Debug, Args)]
+pub(crate) struct UpdateArgs {
+    /// Package keys to update (updates all declared packages when omitted).
+    #[arg(add = package_completer())]
+    pub(crate) packages: Vec<String>,
+    /// Preview updates without modifying `pm.toml`, `pm.lock`, or roots.
+    #[command(flatten)]
+    pub(crate) dry_run: DryRunArgs,
+    /// Materialize symlinks under `<project-root>/.pm/` after updating.
     #[arg(long)]
     pub(crate) local: bool,
 }
@@ -132,6 +184,8 @@ pub(crate) struct RemoveArgs {
 pub(crate) enum EnvShell {
     /// Nushell `$env.*` assignments.
     Nu,
+    /// Fish `set -gx*` assignments.
+    Fish,
     /// POSIX shell `export` statements.
     #[default]
     Sh,
@@ -142,12 +196,15 @@ pub(crate) enum EnvShell {
 /// Arguments for `pm env`.
 #[derive(Debug, Args)]
 pub(crate) struct EnvArgs {
-    /// Target shell or JSON format (`nu`, `sh`, or `json`).
-    #[arg(long, value_enum, default_value_t = EnvShell::Sh)]
-    pub(crate) shell: EnvShell,
+    /// Target shell or JSON format (`nu`, `fish`, `sh`, or `json`).
+    #[arg(long, value_enum)]
+    pub(crate) shell: Option<EnvShell>,
     /// Use `<project-root>/.pm/` instead of state dir.
     #[arg(long)]
     pub(crate) local: bool,
+    /// Do not merge bindings from the global profile.
+    #[arg(long)]
+    pub(crate) no_global: bool,
 }
 
 /// Arguments for `pm path`.
