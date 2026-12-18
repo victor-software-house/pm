@@ -44,88 +44,114 @@ fn skill_prose() -> SkillProse {
 }
 
 fn build_app() -> App<Cli> {
-    let usage = ErrorKindDoc::new("usage", 2, "Invalid CLI arguments or pm.toml manifest");
-    let runtime = ErrorKindDoc::new("runtime", 1, "Verification, fetch, lock, or store failure");
-
-    App::<Cli>::new("pm")
+    let app = App::<Cli>::new("pm")
         .mounted_as("pm")
         .completion()
-        .command_meta(
-            CommandMeta::new(["lock"])
-                .hints(CommandHints::new().open_world())
-                .error(usage.clone())
-                .error(runtime.clone()),
-        )
-        .command_meta(
-            CommandMeta::new(["sync"])
-                .hints(CommandHints::new().idempotent().open_world())
-                .error(usage.clone())
-                .error(runtime.clone()),
-        )
-        .command_meta(
-            CommandMeta::new(["add"])
-                .hints(CommandHints::new().open_world())
-                .error(usage.clone())
-                .error(runtime.clone()),
-        )
-        .command_meta(
-            CommandMeta::new(["remove"])
-                .hints(CommandHints::new().destructive())
-                .error(usage.clone())
-                .error(runtime.clone()),
-        )
-        .command_meta(
-            CommandMeta::new(["env"])
-                .hints(CommandHints::new().read_only().idempotent())
-                .error(usage.clone())
-                .error(runtime.clone())
-                .as_resource(),
-        )
-        .command_meta(
-            CommandMeta::new(["path"])
-                .hints(CommandHints::new().read_only().idempotent())
-                .error(usage.clone())
-                .error(runtime.clone())
-                .as_resource(),
-        )
-        .command_meta(
-            CommandMeta::new(["list"])
-                .hints(CommandHints::new().read_only().idempotent())
-                .error(usage.clone())
-                .error(runtime.clone())
-                .as_resource(),
-        )
-        .command_meta(
-            CommandMeta::new(["verify"])
-                .hints(CommandHints::new().read_only().idempotent())
-                .error(usage)
-                .error(runtime.clone())
-                .as_resource(),
-        )
-        .command_meta(
-            CommandMeta::new(["store", "status"])
-                .hints(CommandHints::new().read_only().idempotent())
-                .error(runtime.clone())
-                .as_resource(),
-        )
-        .command_meta(
-            CommandMeta::new(["store", "gc"])
-                .hints(CommandHints::new().destructive().idempotent())
-                .error(runtime),
-        )
         .with_skill_prose(skill_prose())
         .view(|cli| match &cli.command {
             Command::Completion(_) | Command::Env(_) | Command::Path(_) => {
                 shell::view(cli.output.format)
             }
-            Command::Lock
+            Command::Init(_)
+            | Command::Lock
             | Command::Sync(_)
             | Command::Add(_)
             | Command::Remove(_)
+            | Command::Outdated(_)
+            | Command::Update(_)
             | Command::List
             | Command::Verify
             | Command::Store(_) => cli.output.view(),
-        })
+        });
+    register_command_meta(app)
+}
+
+fn register_command_meta(app: App<Cli>) -> App<Cli> {
+    let usage = ErrorKindDoc::new("usage", 2, "Invalid CLI arguments or pm.toml manifest");
+    let runtime = ErrorKindDoc::new("runtime", 1, "Verification, fetch, lock, or store failure");
+
+    app.command_meta(
+        CommandMeta::new(["init"])
+            .hints(CommandHints::new().idempotent())
+            .error(usage.clone())
+            .error(runtime.clone()),
+    )
+    .command_meta(
+        CommandMeta::new(["lock"])
+            .hints(CommandHints::new().open_world())
+            .error(usage.clone())
+            .error(runtime.clone()),
+    )
+    .command_meta(
+        CommandMeta::new(["sync"])
+            .hints(CommandHints::new().idempotent().open_world())
+            .error(usage.clone())
+            .error(runtime.clone()),
+    )
+    .command_meta(
+        CommandMeta::new(["add"])
+            .hints(CommandHints::new().open_world())
+            .error(usage.clone())
+            .error(runtime.clone()),
+    )
+    .command_meta(
+        CommandMeta::new(["remove"])
+            .hints(CommandHints::new().destructive())
+            .error(usage.clone())
+            .error(runtime.clone()),
+    )
+    .command_meta(
+        CommandMeta::new(["outdated"])
+            .hints(CommandHints::new().read_only().idempotent().open_world())
+            .error(usage.clone())
+            .error(runtime.clone())
+            .as_resource(),
+    )
+    .command_meta(
+        CommandMeta::new(["update"])
+            .hints(CommandHints::new().open_world())
+            .error(usage.clone())
+            .error(runtime.clone()),
+    )
+    .command_meta(
+        CommandMeta::new(["env"])
+            .hints(CommandHints::new().read_only().idempotent())
+            .error(usage.clone())
+            .error(runtime.clone())
+            .as_resource(),
+    )
+    .command_meta(
+        CommandMeta::new(["path"])
+            .hints(CommandHints::new().read_only().idempotent())
+            .error(usage.clone())
+            .error(runtime.clone())
+            .as_resource(),
+    )
+    .command_meta(
+        CommandMeta::new(["list"])
+            .hints(CommandHints::new().read_only().idempotent())
+            .error(usage.clone())
+            .error(runtime.clone())
+            .as_resource(),
+    )
+    .command_meta(
+        CommandMeta::new(["verify"])
+            .hints(CommandHints::new().read_only().idempotent())
+            .error(usage)
+            .error(runtime.clone())
+            .as_resource(),
+    )
+    .command_meta(
+        CommandMeta::new(["store", "status"])
+            .hints(CommandHints::new().read_only().idempotent())
+            .error(runtime.clone())
+            .as_resource(),
+    )
+    .command_meta(
+        CommandMeta::new(["store", "gc"])
+            .hints(CommandHints::new().destructive().idempotent())
+            .error(runtime),
+    )
 }
 
 fn main() -> ExitCode {

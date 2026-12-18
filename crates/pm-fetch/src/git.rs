@@ -30,7 +30,7 @@ use pm_store::{StoredTree, TreeStore};
 use tempfile::TempDir;
 
 use crate::error::FetchError;
-use crate::fetcher::{FetchContext, FetchedPackage, PinPolicy, SourceFetcher};
+use crate::fetcher::{FetchContext, FetchedPackage, LatestVersion, PinPolicy, SourceFetcher};
 use crate::mirror::MirrorConfig;
 use crate::transport::MAX_ARTIFACT_BYTES;
 
@@ -85,6 +85,28 @@ impl SourceFetcher for GitFetcher {
             stored: fetched.stored,
             locked,
         })
+    }
+
+    fn latest(
+        &self,
+        pkg: &ResolvedPackage,
+        _previous_lock: Option<&LockedPackage>,
+        ctx: &FetchContext<'_>,
+    ) -> Result<LatestVersion, FetchError> {
+        let PackageSource::Git { url } = &pkg.source else {
+            return Err(FetchError::GitCommand {
+                url: pkg.raw_source.clone(),
+                command: "latest".to_owned(),
+                reason: "expected a git: package source".to_owned(),
+            });
+        };
+        let rev = pkg.rev.as_deref().map_or_default(str::trim);
+        if rev.is_empty() || is_valid_git_commit_sha(rev) {
+            return Ok(LatestVersion::Pinned);
+        }
+        let effective_url = ctx.options.mirror.rewrite(url);
+        let sha = resolve_remote_ref(&effective_url, rev)?;
+        Ok(LatestVersion::Resolved(sha))
     }
 }
 
@@ -319,7 +341,6 @@ fn materialize_tree(
     }
 
     let mut seen_exact: BTreeSet<Vec<u8>> = BTreeSet::new();
-    let mut seen_folded: BTreeSet<String> = BTreeSet::new();
 
     for entry_res in tree.iter() {
         let entry = entry_res.map_err(|err| git_err(url, "tree_entry", err))?;
@@ -341,13 +362,12 @@ fn materialize_tree(
                 ),
             });
         }
-        let folded = entry.filename().to_str_lossy().to_ascii_lowercase();
-        if !seen_exact.insert(raw_name.to_vec()) || !seen_folded.insert(folded) {
+        if !seen_exact.insert(raw_name.to_vec()) {
             return Err(FetchError::GitCommand {
                 url: url.to_owned(),
                 command: "materialize".to_owned(),
                 reason: format!(
-                    "duplicate or colliding git tree entry '{}'",
+                    "duplicate git tree entry '{}'",
                     entry.filename().to_str_lossy()
                 ),
             });

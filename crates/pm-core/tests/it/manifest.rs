@@ -1,7 +1,7 @@
 //! Tests for `pm.toml`, presets, custom roots, and sources.
 
 use indoc::{formatdoc, indoc};
-use pm_core::{CoreError, LayoutMode, LayoutRule, Manifest, PackageSource, presets};
+use pm_core::{CoreError, EnvMode, LayoutMode, LayoutRule, Manifest, PackageSource, presets};
 
 #[test]
 fn parses_builtin_and_custom_projections() {
@@ -303,4 +303,43 @@ fn snapshots_empty_url_replacement_error() {
         err.to_string(),
         @"invalid mirror mapping '' -> 'https://mirror.example/': url_replacements key must not be empty"
     );
+}
+
+#[rstest::rstest]
+#[case::nu(presets::nu(), EnvMode::Append)]
+#[case::kiban(presets::kiban(), EnvMode::Set)]
+#[case::skills(presets::skills(), EnvMode::Set)]
+#[case::assets(presets::assets(), EnvMode::Set)]
+fn builtin_presets_declare_expected_env_mode(
+    #[case] projection: pm_core::Projection,
+    #[case] expected: EnvMode,
+) {
+    assert_eq!(projection.env_mode, expected);
+}
+
+#[rstest::rstest]
+#[case::default_set("", EnvMode::Set)]
+#[case::explicit_set(r#"env_mode = "set""#, EnvMode::Set)]
+#[case::append(r#"env_mode = "append""#, EnvMode::Append)]
+#[case::prepend(r#"env_mode = "prepend""#, EnvMode::Prepend)]
+fn parses_and_roundtrips_custom_projection_env_mode(
+    #[case] env_mode_line: &str,
+    #[case] expected: EnvMode,
+) {
+    let raw = formatdoc! {r#"
+        [projections.schemas]
+        dir = "schemas"
+        env_var = "SCHEMA_DIRS"
+        {env_mode_line}
+    "#};
+    let manifest = Manifest::parse(&raw).expect("custom env_mode parses");
+    let registry = manifest
+        .projection_registry()
+        .expect("projection registry builds");
+    let proj = registry.get("schemas").expect("schemas projection exists");
+    assert_eq!(proj.env_mode, expected);
+
+    let encoded = manifest.to_toml_string().expect("manifest re-encodes");
+    let reparsed = Manifest::parse(&encoded).expect("re-encoded manifest parses");
+    assert_eq!(reparsed.projections["schemas"].env_mode, expected);
 }

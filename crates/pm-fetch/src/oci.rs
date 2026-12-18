@@ -16,7 +16,7 @@ use self::protocol::{
     parse_oci_manifest_or_index, parse_oci_reference, registry_base_url, select_index_entry,
 };
 use crate::error::FetchError;
-use crate::fetcher::{FetchContext, FetchedPackage, PinPolicy, SourceFetcher};
+use crate::fetcher::{FetchContext, FetchedPackage, LatestVersion, PinPolicy, SourceFetcher};
 use crate::mirror::MirrorConfig;
 use crate::transport::{HttpTransport, MAX_ARTIFACT_BYTES, verify_sha256};
 
@@ -116,6 +116,15 @@ impl SourceFetcher for OciFetcher {
             stored: fetched.stored,
             locked,
         })
+    }
+
+    fn latest(
+        &self,
+        _pkg: &ResolvedPackage,
+        _previous_lock: Option<&LockedPackage>,
+        _ctx: &FetchContext<'_>,
+    ) -> Result<LatestVersion, FetchError> {
+        Ok(LatestVersion::Pinned)
     }
 }
 

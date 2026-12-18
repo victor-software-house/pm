@@ -1,5 +1,6 @@
 //! Comment-preserving `pm.toml` edits using `toml_edit`.
 
+use std::collections::BTreeMap;
 use std::fs;
 use std::path::Path;
 
@@ -159,6 +160,47 @@ pub(crate) fn stage_remove_package(manifest_path: &Path, key: &str) -> Result<St
             "package '{key}' not found in {}",
             manifest_path.display()
         )));
+    }
+
+    let rendered = doc.to_string();
+    let validated = Manifest::parse(&rendered)
+        .map_err(|err| usage_error(format!("updated manifest is invalid: {err}")))?;
+
+    Ok(StagedManifest {
+        manifest: validated,
+        rendered,
+    })
+}
+
+/// Stages updating `[packages.<key>].version` entries while preserving
+/// comments.
+///
+/// Validates the edited TOML with [`Manifest::parse`] without writing disk.
+pub(crate) fn stage_update_versions(
+    manifest_path: &Path,
+    versions: &BTreeMap<String, String>,
+) -> Result<StagedManifest> {
+    let original = fs::read_to_string(manifest_path)
+        .map_err(|err| usage_error(format!("failed to read {}: {err}", manifest_path.display())))?;
+
+    let mut doc: DocumentMut = original.parse().map_err(|err| {
+        usage_error(format!(
+            "failed to parse {}: {err}",
+            manifest_path.display()
+        ))
+    })?;
+
+    let packages = doc
+        .get_mut("packages")
+        .and_then(Item::as_table_mut)
+        .ok_or_else(|| usage_error("pm.toml key 'packages' is not a table"))?;
+
+    for (key, new_version) in versions {
+        let pkg = packages
+            .get_mut(key)
+            .and_then(Item::as_table_mut)
+            .ok_or_else(|| usage_error(format!("package '{key}' not found in pm.toml")))?;
+        pkg.insert("version", value(new_version.as_str()));
     }
 
     let rendered = doc.to_string();

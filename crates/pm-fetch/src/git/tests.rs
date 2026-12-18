@@ -9,7 +9,7 @@ use gix::objs::{Blob, Tree};
 use super::{materialize_tree, write_pending_symlinks};
 
 #[test]
-fn rejects_case_colliding_and_symlink_blob_entries_without_overwrite() {
+fn rejects_duplicate_and_symlink_blob_entries_without_overwrite() {
     let suite = suite!();
     let root = suite.scenario("git-tree-safety");
     let repo = gix::init_bare(root.join("repo.git")).expect("init bare");
@@ -27,42 +27,6 @@ fn rejects_case_colliding_and_symlink_blob_entries_without_overwrite() {
             data: sentinel.display().to_string().into_bytes(),
         })
         .expect("write link blob");
-
-    // Case-colliding entry names (`Foo` and `foo`).
-    let colliding_tree_oid = repo
-        .write_object(Tree {
-            entries: vec![
-                Entry {
-                    mode: EntryKind::Blob.into(),
-                    filename: "Foo".into(),
-                    oid: blob_oid.detach(),
-                },
-                Entry {
-                    mode: EntryKind::Blob.into(),
-                    filename: "foo".into(),
-                    oid: blob_oid.detach(),
-                },
-            ],
-        })
-        .expect("write colliding tree");
-    let colliding_tree = repo
-        .find_tree(colliding_tree_oid)
-        .expect("find colliding tree");
-    let stage_colliding = root.join("stage-colliding");
-    fs::create_dir(&stage_colliding).expect("mkdir stage");
-    let mut written = 0_u64;
-    let mut pending = Vec::new();
-    let err = materialize_tree(
-        &repo,
-        &colliding_tree,
-        &stage_colliding,
-        "local",
-        0,
-        &mut written,
-        &mut pending,
-    )
-    .expect_err("case-colliding entries must be rejected");
-    assert!(err.to_string().contains("duplicate or colliding"));
 
     // Symlink followed by regular blob of same name cannot overwrite sentinel.
     let symlink_blob_oid = repo
@@ -98,11 +62,50 @@ fn rejects_case_colliding_and_symlink_blob_entries_without_overwrite() {
         &mut pending_sym,
     )
     .expect_err("duplicate symlink and blob entry must fail");
-    assert!(sym_err.to_string().contains("duplicate or colliding"));
+    assert!(sym_err.to_string().contains("duplicate git tree entry"));
     assert_eq!(
         fs::read_to_string(&sentinel).expect("read sentinel"),
         "untouched\n"
     );
+
+    // Distinct case names (`Foo` and `foo`) are fine on case-sensitive disks.
+    // `create_new` stops overwrites on case-insensitive ones.
+    let case_tree_oid = repo
+        .write_object(Tree {
+            entries: vec![
+                Entry {
+                    mode: EntryKind::Blob.into(),
+                    filename: "Foo".into(),
+                    oid: blob_oid.detach(),
+                },
+                Entry {
+                    mode: EntryKind::Blob.into(),
+                    filename: "foo".into(),
+                    oid: blob_oid.detach(),
+                },
+            ],
+        })
+        .expect("write case tree");
+    let case_tree = repo.find_tree(case_tree_oid).expect("find case tree");
+    let stage_case = root.join("stage-case");
+    fs::create_dir(&stage_case).expect("mkdir stage case");
+    let mut written_case = 0_u64;
+    let mut pending_case = Vec::new();
+    let case_res = materialize_tree(
+        &repo,
+        &case_tree,
+        &stage_case,
+        "local",
+        0,
+        &mut written_case,
+        &mut pending_case,
+    );
+    if let Err(err) = case_res {
+        assert!(
+            !err.to_string().contains("duplicate git tree entry"),
+            "case-variant names must not trigger duplicate-entry check: {err}"
+        );
+    }
 
     // Deferred symlink creation refuses to replace an existing file.
     let existing = stage_sym.join("existing");

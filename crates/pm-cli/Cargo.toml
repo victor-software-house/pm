@@ -29,6 +29,7 @@ ctl-core = { workspace = true, features = [
   "skill",
   "usage",
 ] }
+indoc.workspace = true
 pm-core.workspace = true
 pm-fetch = { workspace = true, features = [
   "git",
@@ -46,7 +47,8 @@ toml_edit.workspace = true
 mimalloc.workspace = true
 
 [dev-dependencies]
-indoc.workspace = true
+ctl-fixture = { workspace = true, features = ["git"] }
+rstest.workspace = true
 tempfile.workspace = true
 
 [[test]]

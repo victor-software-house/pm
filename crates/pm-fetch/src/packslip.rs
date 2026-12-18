@@ -7,18 +7,22 @@ mod ingest;
 mod trust;
 mod verify;
 
+use std::cmp::Ordering;
+use std::fmt::Write as _;
+
 use jiff::Timestamp;
 use packslip::model::{Statement, list_url, repository, repository_subpath};
 use packslip::sigstore;
 use pm_core::{LockedPackage, LockedSigner, PackageSource, Projection, ResolvedPackage};
 use pm_store::{StoredTree, TreeStore};
+use serde::Deserialize;
 
 pub use self::trust::TrustRootSource;
 #[cfg(feature = "tuf-root")]
 pub use self::trust::TufMode;
 pub use self::verify::verify_and_resolve_release_list;
 use crate::error::FetchError;
-use crate::fetcher::{FetchContext, FetchedPackage, SourceFetcher};
+use crate::fetcher::{FetchContext, FetchedPackage, LatestVersion, SourceFetcher};
 use crate::mirror::MirrorConfig;
 use crate::transport::{HttpTransport, MAX_METADATA_BYTES, verify_sha256, verify_sha512};
 
@@ -84,6 +88,39 @@ impl SourceFetcher for PackslipFetcher {
             stored: fetched.stored,
             locked,
         })
+    }
+
+    fn latest(
+        &self,
+        pkg: &ResolvedPackage,
+        previous_lock: Option<&LockedPackage>,
+        ctx: &FetchContext<'_>,
+    ) -> Result<LatestVersion, FetchError> {
+        let PackageSource::Packslip { project } = &pkg.source else {
+            return Err(FetchError::PackslipVerify {
+                project: pkg.raw_source.clone(),
+                reason: "expected a packslip: package source".to_owned(),
+            });
+        };
+        let req = PackslipRequest {
+            project,
+            version: pkg.version.as_deref().unwrap_or("0.0.0"),
+            mount: &pkg.mount,
+            projection: &pkg.projection,
+            resource: pkg.resource.as_deref(),
+            subpath: pkg.subpath.as_deref(),
+            strip_prefix: pkg.strip_prefix,
+            fingerprint: pkg.fingerprint.as_deref(),
+            pubkey: pkg.pubkey.as_deref(),
+            previous_signer: previous_lock.and_then(|item| item.signer.as_ref()),
+        };
+        let ps_opts = PackslipOptions {
+            mirror: ctx.options.mirror,
+            log_policy: ctx.options.log_policy,
+            trust_root: ctx.options.trust_root,
+        };
+        let version = discover_latest_version(ctx.transport, &req, &ps_opts)?;
+        Ok(LatestVersion::Resolved(version))
     }
 }
 
@@ -332,4 +369,156 @@ fn forge_bundle_candidates(project: &str, version: &str) -> Vec<String> {
     }
 
     Vec::new()
+}
+
+#[derive(Debug, Deserialize)]
+struct ForgeLatestRelease {
+    tag_name: String,
+}
+
+fn discover_latest_version(
+    transport: &dyn HttpTransport,
+    req: &PackslipRequest<'_>,
+    opts: &PackslipOptions<'_>,
+) -> Result<String, FetchError> {
+    if let Some((_, owner, repo)) = repository(req.project) {
+        let raw_url = format!("https://api.github.com/repos/{owner}/{repo}/releases/latest");
+        let url = opts.mirror.rewrite(&raw_url);
+        let bytes = transport.get_ok(
+            &url,
+            &[("Accept", "application/vnd.github+json")],
+            MAX_METADATA_BYTES,
+        )?;
+        let release: ForgeLatestRelease =
+            serde_json::from_slice(&bytes).map_err(|err| FetchError::ReleaseList {
+                project: req.project.to_owned(),
+                reason: format!("invalid GitHub release JSON: {err}"),
+            })?;
+        return normalize_release_tag(req.project, &release.tag_name);
+    }
+
+    if let Some(path) = req.project.strip_prefix("gitlab.com/") {
+        let encoded = encode_url_path_component(path);
+        let raw_url =
+            format!("https://gitlab.com/api/v4/projects/{encoded}/releases/permalink/latest");
+        let url = opts.mirror.rewrite(&raw_url);
+        let bytes = transport.get_ok(&url, &[], MAX_METADATA_BYTES)?;
+        let release: ForgeLatestRelease =
+            serde_json::from_slice(&bytes).map_err(|err| FetchError::ReleaseList {
+                project: req.project.to_owned(),
+                reason: format!("invalid GitLab release JSON: {err}"),
+            })?;
+        return normalize_release_tag(req.project, &release.tag_name);
+    }
+
+    let host = req.project.split('/').next().unwrap_or(req.project);
+    let raw_list_url = list_url(host, req.project);
+    let rewritten_list_url = opts.mirror.rewrite(&raw_list_url);
+    let list_bytes = transport.get_ok(&rewritten_list_url, &[], MAX_METADATA_BYTES)?;
+    let list_json = String::from_utf8(list_bytes).map_err(|err| FetchError::ReleaseList {
+        project: req.project.to_owned(),
+        reason: format!("release list is not valid UTF-8: {err}"),
+    })?;
+    let versions = verify::verified_release_list_versions(req, &list_json, Timestamp::now(), opts)?;
+    pick_highest_semver(&versions).ok_or_else(|| FetchError::ReleaseList {
+        project: req.project.to_owned(),
+        reason: "no active non-yanked versions found in release list".to_owned(),
+    })
+}
+
+fn normalize_release_tag(project: &str, tag: &str) -> Result<String, FetchError> {
+    let trimmed = tag.trim();
+    let without_subpath = repository_subpath(project).map_or(trimmed, |subpath| {
+        trimmed
+            .strip_prefix(&format!("{subpath}-"))
+            .unwrap_or(trimmed)
+    });
+    let version = without_subpath.strip_prefix('v').unwrap_or(without_subpath);
+    if version.is_empty() {
+        return Err(FetchError::ReleaseList {
+            project: project.to_owned(),
+            reason: format!("latest release tag '{tag}' has no version"),
+        });
+    }
+    Ok(version.to_owned())
+}
+
+fn encode_url_path_component(raw: &str) -> String {
+    let mut out = String::with_capacity(raw.len().saturating_mul(2));
+    for byte in raw.bytes() {
+        if byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_' | b'.' | b'~') {
+            out.push(char::from(byte));
+        } else {
+            let _ = write!(out, "%{byte:02X}");
+        }
+    }
+    out
+}
+
+fn pick_highest_semver(versions: &[String]) -> Option<String> {
+    versions
+        .iter()
+        .max_by(|left, right| compare_semver(left, right))
+        .cloned()
+}
+
+struct Semver<'a> {
+    major: u64,
+    minor: u64,
+    patch: u64,
+    pre: Option<Vec<&'a str>>,
+}
+
+fn compare_semver(left: &str, right: &str) -> Ordering {
+    match (parse_semver(left), parse_semver(right)) {
+        (Some(lhs), Some(rhs)) => (lhs.major, lhs.minor, lhs.patch)
+            .cmp(&(rhs.major, rhs.minor, rhs.patch))
+            .then_with(|| compare_pre(lhs.pre.as_deref(), rhs.pre.as_deref())),
+        (Some(_), None) => Ordering::Greater,
+        (None, Some(_)) => Ordering::Less,
+        (None, None) => left.cmp(right),
+    }
+}
+
+fn parse_semver(raw: &str) -> Option<Semver<'_>> {
+    let without_build = raw.split_once('+').map_or(raw, |(head, _)| head);
+    let (core, pre) = without_build
+        .split_once('-')
+        .map_or((without_build, None), |(head, tail)| (head, Some(tail)));
+    let mut parts = core.split('.');
+    let major: u64 = parts.next()?.parse().ok()?;
+    let minor: u64 = parts.next()?.parse().ok()?;
+    let patch: u64 = parts.next()?.parse().ok()?;
+    if parts.next().is_some() {
+        return None;
+    }
+    let pre = pre.map(|text| text.split('.').collect());
+    Some(Semver {
+        major,
+        minor,
+        patch,
+        pre,
+    })
+}
+
+fn compare_pre(left: Option<&[&str]>, right: Option<&[&str]>) -> Ordering {
+    match (left, right) {
+        (None, None) => Ordering::Equal,
+        (None, Some(_)) => Ordering::Greater,
+        (Some(_), None) => Ordering::Less,
+        (Some(lhs), Some(rhs)) => {
+            for (a, b) in lhs.iter().zip(rhs.iter()) {
+                let ord = match (a.parse::<u64>(), b.parse::<u64>()) {
+                    (Ok(na), Ok(nb)) => na.cmp(&nb),
+                    (Ok(_), Err(_)) => Ordering::Less,
+                    (Err(_), Ok(_)) => Ordering::Greater,
+                    (Err(_), Err(_)) => a.cmp(b),
+                };
+                if ord != Ordering::Equal {
+                    return ord;
+                }
+            }
+            lhs.len().cmp(&rhs.len())
+        }
+    }
 }

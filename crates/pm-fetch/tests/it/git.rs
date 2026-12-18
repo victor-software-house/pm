@@ -4,8 +4,9 @@
 use ctl_fixture::{TestRepo, suite};
 use pm_core::{PackageSource, ResolvedPackage, presets};
 use pm_fetch::{
-    FetchContext, FetchError, FetchOptions, LogPolicy, MirrorConfig, OciCredentials, OciTransport,
-    PinPolicy, TrustRootSource, fetch_git, fetch_package,
+    FetchContext, FetchEngine, FetchError, FetchOptions, LatestVersion, LogPolicy, MirrorConfig,
+    OciCredentials, OciTransport, PinPolicy, SourceFetcher as _, TrustRootSource, fetch_git,
+    fetch_package,
 };
 use pm_store::verify_tree;
 
@@ -132,4 +133,77 @@ fn rejects_ambiguous_branch_and_tag_name_until_qualified() {
     )
     .expect("qualified tag resolves");
     assert_eq!(by_tag.commit_sha, tag_sha);
+}
+
+#[test]
+fn latest_returns_pinned_for_sha_and_resolves_moving_branch() {
+    let suite = suite!();
+    let (_paths, store) = test_store_in(&suite.scenario("store"));
+    let mirror = MirrorConfig::default();
+    let transport = InMemoryTransport::new([]);
+    let options = FetchOptions {
+        mirror: &mirror,
+        pin_policy: PinPolicy::AllowResolve,
+        log_policy: LogPolicy::AllowUnloggedForTests,
+        trust_root: TrustRootSource::Embedded,
+        oci_transport: OciTransport::HttpsOnly,
+        oci_credentials: OciCredentials::None,
+    };
+    let ctx = FetchContext {
+        transport: &transport,
+        store: &store,
+        options: &options,
+    };
+
+    let repo = TestRepo::init_branch(suite.scenario("moving-git"), "main");
+    let first_sha = repo
+        .file("mod.nu", "export def v [] { 1 }\n")
+        .commit("first");
+    let repo_url = repo.path().display().to_string();
+
+    let pinned_pkg = ResolvedPackage {
+        key: "pinned".to_owned(),
+        source: PackageSource::Git {
+            url: repo_url.clone(),
+        },
+        raw_source: format!("git:{repo_url}"),
+        version: None,
+        rev: Some(first_sha.clone()),
+        projection: presets::nu(),
+        mount: "pinned".to_owned(),
+        resource: None,
+        subpath: None,
+        strip_prefix: None,
+        fingerprint: None,
+        pubkey: None,
+        dependencies: Vec::new(),
+        requested_by: Vec::new(),
+    };
+    assert_eq!(
+        FetchEngine
+            .latest(&pinned_pkg, None, &ctx)
+            .expect("pinned latest"),
+        LatestVersion::Pinned
+    );
+
+    let tracking_pkg = ResolvedPackage {
+        rev: Some("main".to_owned()),
+        ..pinned_pkg
+    };
+    assert_eq!(
+        FetchEngine
+            .latest(&tracking_pkg, None, &ctx)
+            .expect("first branch latest"),
+        LatestVersion::Resolved(first_sha)
+    );
+
+    let second_sha = repo
+        .file("mod.nu", "export def v [] { 2 }\n")
+        .commit("second");
+    assert_eq!(
+        FetchEngine
+            .latest(&tracking_pkg, None, &ctx)
+            .expect("second branch latest"),
+        LatestVersion::Resolved(second_sha)
+    );
 }

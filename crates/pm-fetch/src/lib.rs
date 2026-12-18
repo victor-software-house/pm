@@ -56,8 +56,8 @@ mod transport;
 
 pub use crate::error::FetchError;
 pub use crate::fetcher::{
-    FetchContext, FetchEngine, FetchOptions, FetchedPackage, PinPolicy, SourceFetcher,
-    fetch_package,
+    FetchContext, FetchEngine, FetchOptions, FetchedPackage, LatestVersion, PinPolicy,
+    SourceFetcher, fetch_package,
 };
 #[cfg(feature = "git")]
 pub use crate::git::{FetchedGit, GitFetcher, fetch_git};

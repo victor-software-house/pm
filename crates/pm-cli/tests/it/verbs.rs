@@ -1,0 +1,287 @@
+//! Declarative tests for `pm env`, `pm init`, `pm sync --check`, `pm outdated`,
+//! and `pm update`.
+
+use std::fs;
+use std::path::Path;
+use std::process::{Command, Output};
+
+use ctl_fixture::{Root, TestRepo, suite};
+use indoc::formatdoc;
+use rstest::rstest;
+use serde_json::Value;
+
+fn pm_cmd(root: &Root<'_>, cwd: &Path, args: &[&str]) -> Command {
+    let mut cmd = Command::new(env!("CARGO_BIN_EXE_pm"));
+    cmd.current_dir(cwd)
+        .args(args)
+        .env("PM_STORE_DIR", root.join("data").join("pm").join("store"))
+        .env("PM_STATE_DIR", root.join("state").join("pm"))
+        .env("XDG_CONFIG_HOME", root.join("config"))
+        .env_remove("PM_OFFLINE")
+        .env_remove("PM_LOCKED")
+        .env_remove("PM_LOCAL")
+        .env_remove("PM_GLOBAL")
+        .env_remove("PM_FORMAT")
+        .env_remove("NU_VERSION");
+    cmd
+}
+
+#[expect(
+    clippy::expect_used,
+    reason = "integration test helper runs the compiled pm binary"
+)]
+fn run_pm(root: &Root<'_>, cwd: &Path, args: &[&str]) -> Output {
+    pm_cmd(root, cwd, args).output().expect("pm executes")
+}
+
+#[rstest]
+#[case::default_root(&[], "pm.toml", r#"layout = "state""#)]
+#[case::config_dir(&["--config-dir"], ".config/pm.toml", r#"layout = "state""#)]
+#[case::local_layout(&["--local"], "pm.toml", r#"layout = "local""#)]
+fn init_writes_valid_manifest(
+    #[case] flags: &[&str],
+    #[case] expected_rel: &str,
+    #[case] expected_layout: &str,
+) {
+    let suite = suite!();
+    let root = suite.scenario("init");
+    let proj = root.join("proj");
+    fs::create_dir_all(&proj).expect("mkdir proj");
+
+    let mut args = vec!["init"];
+    args.extend_from_slice(flags);
+    let out = run_pm(&root, &proj, &args);
+    assert!(
+        out.status.success(),
+        "pm init failed: {}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+
+    let created = proj.join(expected_rel);
+    assert!(created.is_file(), "expected {}", created.display());
+    let text = fs::read_to_string(&created).expect("read manifest");
+    assert!(text.contains(expected_layout));
+
+    // Re-running without --force fails with exit 2.
+    let dup = run_pm(&root, &proj, &args);
+    assert_eq!(dup.status.code(), Some(2));
+
+    // Sibling path without --force also fails with exit 2.
+    let sibling_args: &[&str] =
+        if expected_rel == "pm.toml" { &["init", "--config-dir"] } else { &["init"] };
+    let sib = run_pm(&root, &proj, sibling_args);
+    assert_eq!(sib.status.code(), Some(2));
+
+    // --force overwrites.
+    let mut force_args = args;
+    force_args.push("--force");
+    let forced = run_pm(&root, &proj, &force_args);
+    assert!(forced.status.success());
+}
+
+#[test]
+fn env_composes_global_and_project_and_supports_shells() {
+    let suite = suite!();
+    let root = suite.scenario("env-compose");
+    let proj = root.join("proj");
+    let global_dir = root.join("config").join("pm");
+    fs::create_dir_all(&proj).expect("mkdir proj");
+    fs::create_dir_all(&global_dir).expect("mkdir global");
+
+    let repo_global = TestRepo::init_branch(suite.scenario("global-nu"), "main");
+    let global_sha = repo_global
+        .file("mod.nu", "export def g [] { 'g' }\n")
+        .commit("global init");
+    let repo_proj = TestRepo::init_branch(suite.scenario("proj-nu"), "main");
+    let proj_sha = repo_proj
+        .file("mod.nu", "export def p [] { 'p' }\n")
+        .commit("proj init");
+
+    fs::write(
+        global_dir.join("pm.toml"),
+        formatdoc! {r#"
+            [packages.gnu]
+            source = "git:{}"
+            rev = "{global_sha}"
+            projection = "nu"
+        "#, repo_global.path().display()},
+    )
+    .expect("write global manifest");
+    fs::write(
+        proj.join("pm.toml"),
+        formatdoc! {r#"
+            [packages.pnu]
+            source = "git:{}"
+            rev = "{proj_sha}"
+            projection = "nu"
+        "#, repo_proj.path().display()},
+    )
+    .expect("write project manifest");
+
+    assert!(run_pm(&root, &proj, &["--global", "sync"]).status.success());
+    assert!(run_pm(&root, &proj, &["sync", "--local"]).status.success());
+
+    let sh_merged = run_pm(&root, &proj, &["env", "--shell", "sh", "--local"]);
+    assert!(sh_merged.status.success());
+    let sh_text = String::from_utf8_lossy(&sh_merged.stdout);
+    let expected_proj_nu = proj.join(".pm/nu").display().to_string();
+    assert!(sh_text.contains(&expected_proj_nu));
+    assert!(sh_text.contains("/nu'"));
+    assert!(sh_text.contains(':'), "merged append joins project:global");
+
+    // Live /bin/sh eval when NU_LIB_DIRS is unset vs already set.
+    let script = format!(r#"{}; printf '%s' "$NU_LIB_DIRS""#, sh_text.trim_end());
+    let eval_unset = Command::new("/bin/sh")
+        .args(["-c", &script])
+        .env_remove("NU_LIB_DIRS")
+        .output()
+        .expect("sh unset eval");
+    assert!(
+        eval_unset.status.success(),
+        "sh eval failed: {}",
+        String::from_utf8_lossy(&eval_unset.stderr)
+    );
+    let unset_val = String::from_utf8_lossy(&eval_unset.stdout);
+    assert!(unset_val.starts_with(&expected_proj_nu));
+    assert!(!unset_val.starts_with(':'));
+
+    let eval_set = Command::new("/bin/sh")
+        .args(["-c", &script])
+        .env("NU_LIB_DIRS", "/existing/nu")
+        .output()
+        .expect("sh set eval");
+    assert!(eval_set.status.success());
+    let set_val = String::from_utf8_lossy(&eval_set.stdout);
+    assert!(set_val.starts_with("/existing/nu:"));
+    assert!(set_val.contains(&expected_proj_nu));
+
+    // --no-global omits the global root path.
+    let no_global = run_pm(
+        &root,
+        &proj,
+        &["env", "--shell", "json", "--local", "--no-global"],
+    );
+    assert!(no_global.status.success());
+    let parsed: Value = serde_json::from_slice(&no_global.stdout).expect("json");
+    assert_eq!(parsed["NU_LIB_DIRS"], expected_proj_nu);
+
+    // Fish syntax and NU_VERSION auto-detection.
+    let fish_out = run_pm(&root, &proj, &["env", "--shell", "fish", "--local"]);
+    assert!(fish_out.status.success());
+    assert!(String::from_utf8_lossy(&fish_out.stdout).starts_with("set -gxa NU_LIB_DIRS "));
+
+    let auto_nu = pm_cmd(&root, &proj, &["env", "--local"])
+        .env("NU_VERSION", "0.105.0")
+        .output()
+        .expect("auto nu");
+    assert!(auto_nu.status.success());
+    assert!(String::from_utf8_lossy(&auto_nu.stdout).contains("$env.NU_LIB_DIRS = "));
+}
+
+#[test]
+fn sync_check_reports_clean_and_detects_missing_lock_and_broken_link() {
+    let suite = suite!();
+    let root = suite.scenario("sync-check");
+    let proj = root.join("proj");
+    fs::create_dir_all(&proj).expect("mkdir proj");
+
+    let repo = TestRepo::init_branch(suite.scenario("check-repo"), "main");
+    let sha = repo
+        .file("mod.nu", "export def ok [] { true }\n")
+        .commit("init");
+    fs::write(
+        proj.join("pm.toml"),
+        formatdoc! {r#"
+            [packages.checker]
+            source = "git:{}"
+            rev = "{sha}"
+            projection = "nu"
+        "#, repo.path().display()},
+    )
+    .expect("write pm.toml");
+
+    // Missing lockfile fails read-only check without creating pm.lock.
+    let no_lock = run_pm(&root, &proj, &["sync", "--check", "--local"]);
+    assert_eq!(no_lock.status.code(), Some(1));
+    assert!(!proj.join("pm.lock").exists());
+
+    // After sync, check succeeds.
+    assert!(run_pm(&root, &proj, &["sync", "--local"]).status.success());
+    let clean = run_pm(&root, &proj, &["sync", "--check", "--local"]);
+    assert!(
+        clean.status.success(),
+        "expected clean check: {}",
+        String::from_utf8_lossy(&clean.stderr)
+    );
+
+    // Removing the projected symlink fails check without restoring it.
+    let link_path = proj.join(".pm/nu/checker");
+    fs::remove_file(&link_path).expect("remove symlink");
+    let broken = run_pm(&root, &proj, &["sync", "--check", "--local"]);
+    assert_eq!(broken.status.code(), Some(1));
+    assert!(!link_path.exists());
+}
+
+#[test]
+fn outdated_and_update_track_mutable_git_branch() {
+    let suite = suite!();
+    let root = suite.scenario("update-git");
+    let proj = root.join("proj");
+    fs::create_dir_all(&proj).expect("mkdir proj");
+
+    let repo = TestRepo::init_branch(suite.scenario("branch-repo"), "main");
+    let first_sha = repo
+        .file("mod.nu", "export def rev [] { 'one' }\n")
+        .commit("one");
+    fs::write(
+        proj.join("pm.toml"),
+        formatdoc! {r#"
+            [packages.tracker]
+            source = "git:{}"
+            rev = "main"
+            projection = "nu"
+        "#, repo.path().display()},
+    )
+    .expect("write pm.toml");
+
+    assert!(run_pm(&root, &proj, &["sync", "--local"]).status.success());
+
+    let up_to_date = run_pm(&root, &proj, &["outdated", "--check"]);
+    assert!(up_to_date.status.success());
+
+    // Offline rejected for outdated and update.
+    let off_out = pm_cmd(&root, &proj, &["outdated"])
+        .env("PM_OFFLINE", "1")
+        .output()
+        .expect("offline outdated");
+    assert_eq!(off_out.status.code(), Some(1));
+
+    // Advance branch upstream.
+    let second_sha = repo
+        .file("mod.nu", "export def rev [] { 'two' }\n")
+        .commit("two");
+    assert_ne!(first_sha, second_sha);
+
+    let outdated = run_pm(&root, &proj, &["outdated", "--check"]);
+    assert_eq!(outdated.status.code(), Some(1));
+
+    // --dry-run previews without modifying pm.lock.
+    let lock_before = fs::read_to_string(proj.join("pm.lock")).expect("read lock before");
+    let dry = run_pm(&root, &proj, &["update", "--dry-run", "--local"]);
+    assert!(dry.status.success());
+    let lock_after_dry = fs::read_to_string(proj.join("pm.lock")).expect("read lock after dry");
+    assert_eq!(lock_before, lock_after_dry);
+
+    // Apply update advances pm.lock and symlink target.
+    let applied = run_pm(&root, &proj, &["update", "--local"]);
+    assert!(
+        applied.status.success(),
+        "pm update failed: {}",
+        String::from_utf8_lossy(&applied.stderr)
+    );
+    let lock_updated = fs::read_to_string(proj.join("pm.lock")).expect("read lock updated");
+    assert!(lock_updated.contains(&second_sha));
+
+    let clean = run_pm(&root, &proj, &["outdated", "--check"]);
+    assert!(clean.status.success());
+}
