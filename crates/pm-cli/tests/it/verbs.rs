@@ -45,8 +45,7 @@ fn init_writes_valid_manifest(
 ) {
     let suite = suite!();
     let root = suite.scenario("init");
-    let proj = root.join("proj");
-    fs::create_dir_all(&proj).expect("mkdir proj");
+    let proj = root.dir("proj");
 
     let mut args = vec!["init"];
     args.extend_from_slice(flags);
@@ -83,10 +82,8 @@ fn init_writes_valid_manifest(
 fn env_composes_global_and_project_and_supports_shells() {
     let suite = suite!();
     let root = suite.scenario("env-compose");
-    let proj = root.join("proj");
-    let global_dir = root.join("config").join("pm");
-    fs::create_dir_all(&proj).expect("mkdir proj");
-    fs::create_dir_all(&global_dir).expect("mkdir global");
+    let proj = root.dir("proj");
+    let _global_dir = root.dir("config/pm");
 
     let repo_global = TestRepo::init_branch(suite.scenario("global-nu"), "main");
     let global_sha = repo_global
@@ -97,26 +94,24 @@ fn env_composes_global_and_project_and_supports_shells() {
         .file("mod.nu", "export def p [] { 'p' }\n")
         .commit("proj init");
 
-    fs::write(
-        global_dir.join("pm.toml"),
+    root.file(
+        "config/pm/pm.toml",
         formatdoc! {r#"
             [packages.gnu]
             source = "git:{}"
             rev = "{global_sha}"
             projection = "nu"
         "#, repo_global.path().display()},
-    )
-    .expect("write global manifest");
-    fs::write(
-        proj.join("pm.toml"),
+    );
+    root.file(
+        "proj/pm.toml",
         formatdoc! {r#"
             [packages.pnu]
             source = "git:{}"
             rev = "{proj_sha}"
             projection = "nu"
         "#, repo_proj.path().display()},
-    )
-    .expect("write project manifest");
+    );
 
     assert!(run_pm(&root, &proj, &["--global", "sync"]).status.success());
     assert!(run_pm(&root, &proj, &["sync", "--local"]).status.success());
@@ -182,23 +177,21 @@ fn env_composes_global_and_project_and_supports_shells() {
 fn sync_check_reports_clean_and_detects_missing_lock_and_broken_link() {
     let suite = suite!();
     let root = suite.scenario("sync-check");
-    let proj = root.join("proj");
-    fs::create_dir_all(&proj).expect("mkdir proj");
+    let proj = root.dir("proj");
 
     let repo = TestRepo::init_branch(suite.scenario("check-repo"), "main");
     let sha = repo
         .file("mod.nu", "export def ok [] { true }\n")
         .commit("init");
-    fs::write(
-        proj.join("pm.toml"),
+    root.file(
+        "proj/pm.toml",
         formatdoc! {r#"
             [packages.checker]
             source = "git:{}"
             rev = "{sha}"
             projection = "nu"
         "#, repo.path().display()},
-    )
-    .expect("write pm.toml");
+    );
 
     // Missing lockfile fails read-only check without creating pm.lock.
     let no_lock = run_pm(&root, &proj, &["sync", "--check", "--local"]);
@@ -226,23 +219,21 @@ fn sync_check_reports_clean_and_detects_missing_lock_and_broken_link() {
 fn outdated_and_update_track_mutable_git_branch() {
     let suite = suite!();
     let root = suite.scenario("update-git");
-    let proj = root.join("proj");
-    fs::create_dir_all(&proj).expect("mkdir proj");
+    let proj = root.dir("proj");
 
     let repo = TestRepo::init_branch(suite.scenario("branch-repo"), "main");
     let first_sha = repo
         .file("mod.nu", "export def rev [] { 'one' }\n")
         .commit("one");
-    fs::write(
-        proj.join("pm.toml"),
+    root.file(
+        "proj/pm.toml",
         formatdoc! {r#"
             [packages.tracker]
             source = "git:{}"
             rev = "main"
             projection = "nu"
         "#, repo.path().display()},
-    )
-    .expect("write pm.toml");
+    );
 
     assert!(run_pm(&root, &proj, &["sync", "--local"]).status.success());
 
@@ -328,4 +319,131 @@ fn update_filter_keeps_unselected_git_branch_pinned() {
     let parsed = pm_core::Lockfile::parse(&lock).expect("parse pm.lock");
     assert_eq!(parsed.packages["alpha"].version, alpha_v2);
     assert_eq!(parsed.packages["beta"].version, beta_v1);
+}
+
+#[test]
+fn cli_reports_errors_for_existing_init_drifted_check_and_unknown_filters() {
+    let suite = suite!();
+    let root = suite.scenario("cli-edges");
+    let proj = root.dir("proj");
+
+    let repo = TestRepo::init_branch(suite.scenario("edge-repo"), "main");
+    let sha = repo
+        .file("mod.nu", "export def e [] { 1 }\n")
+        .commit("init");
+    root.file(
+        "proj/pm.toml",
+        formatdoc! {r#"
+            [packages.edge]
+            source = "git:{}"
+            rev = "{sha}"
+            projection = "nu"
+        "#, repo.path().display()},
+    );
+
+    // init fails when pm.toml already exists.
+    assert!(!run_pm(&root, &proj, &["init"]).status.success());
+
+    // Initial sync succeeds, then list/path/outdated/update edge cases run.
+    assert!(run_pm(&root, &proj, &["sync", "--local"]).status.success());
+    let listed = run_pm(&root, &proj, &["list", "--format", "json"]);
+    assert!(listed.status.success());
+    assert!(!run_pm(&root, &proj, &["path", "unknown"]).status.success());
+
+    let outdated_pinned = run_pm(&root, &proj, &["outdated", "--format", "json"]);
+    assert!(outdated_pinned.status.success());
+    assert!(!run_pm(&root, &proj, &["outdated", "nope"]).status.success());
+
+    let update_noop = run_pm(&root, &proj, &["update", "--local"]);
+    assert!(update_noop.status.success());
+    assert!(!run_pm(&root, &proj, &["update", "nope"]).status.success());
+
+    // Drifting pm.toml fails read-only sync --check.
+    let sha2 = repo.file("mod.nu", "export def e [] { 2 }\n").commit("two");
+    root.file(
+        "proj/pm.toml",
+        formatdoc! {r#"
+            [packages.edge]
+            source = "git:{}"
+            rev = "{sha2}"
+            projection = "nu"
+        "#, repo.path().display()},
+    );
+    assert!(
+        !run_pm(&root, &proj, &["sync", "--check", "--local"])
+            .status
+            .success()
+    );
+    assert!(
+        !run_pm(&root, &proj, &["lock", "--offline"])
+            .status
+            .success()
+    );
+    let _ = run_pm(&root, &proj, &["store", "status", "--format", "json"]);
+    let _ = run_pm(&root, &proj, &["store", "gc", "--dry-run"]);
+}
+
+#[test]
+fn sync_resolves_nested_manifest_dependencies_and_custom_projections() {
+    let suite = suite!();
+    let root = suite.scenario("nested-sync");
+    let proj = root.dir("proj");
+
+    let child = TestRepo::init_branch(suite.scenario("child"), "main");
+    let child_sha = child
+        .file("mod.nu", "export def c [] { 'child' }\n")
+        .commit("child init");
+
+    let parent = TestRepo::init_branch(suite.scenario("parent"), "main");
+    let parent_sha = parent
+        .file("mod.nu", "export def p [] { 'parent' }\n")
+        .file(
+            "pm.toml",
+            formatdoc! {r#"
+                [projections.snippets]
+                dir = "snippets"
+                layout = "any"
+
+                [packages.child]
+                source = "git:{}"
+                rev = "{child_sha}"
+                projection = "nu"
+            "#, child.path().display()},
+        )
+        .commit("parent init");
+
+    root.file(
+        "proj/pm.toml",
+        formatdoc! {r#"
+            [packages.parent]
+            source = "git:{}"
+            rev = "{parent_sha}"
+            projection = "nu"
+        "#, parent.path().display()},
+    );
+
+    let synced = run_pm(&root, &proj, &["sync", "--local"]);
+    assert!(
+        synced.status.success(),
+        "nested sync failed: {}",
+        String::from_utf8_lossy(&synced.stderr)
+    );
+    let lock_text = fs::read_to_string(proj.join("pm.lock")).expect("read pm.lock");
+    let lock = pm_core::Lockfile::parse(&lock_text).expect("parse pm.lock");
+    assert_eq!(lock.packages["parent"].dependencies, vec!["child"]);
+    assert_eq!(lock.packages["child"].version, child_sha);
+
+    let offline = run_pm(&root, &proj, &["sync", "--locked", "--offline", "--local"]);
+    assert!(offline.status.success());
+
+    let verify_ok = run_pm(&root, &proj, &["verify", "--format", "json"]);
+    assert!(verify_ok.status.success());
+    let gc_apply = run_pm(&root, &proj, &["store", "gc", "--format", "json"]);
+    assert!(gc_apply.status.success());
+    let bad_add = run_pm(
+        &root,
+        &proj,
+        &["add", "ftp:invalid/pkg", "--projection", "nu"],
+    );
+    assert!(!bad_add.status.success());
 }

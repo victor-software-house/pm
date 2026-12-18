@@ -227,3 +227,6 @@ pub(super) fn copy_bounded<R: io::Read, W: io::Write>(
     }
     Ok(())
 }
+
+#[cfg(test)]
+mod tests;

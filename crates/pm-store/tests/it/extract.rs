@@ -6,6 +6,7 @@ use std::path::Path;
 use std::sync::Arc;
 use std::{fs, thread};
 
+use ctl_fixture::{Root, suite};
 use flate2::Compression;
 use flate2::write::GzEncoder;
 use indoc::indoc;
@@ -14,16 +15,22 @@ use pm_store::{
     ingest_archive_bytes, verify_tree,
 };
 use tar::{Builder, EntryType, Header};
-use tempfile::TempDir;
 use zip::ZipWriter;
 use zip::write::SimpleFileOptions;
 
-fn test_store(temp: &TempDir) -> StorePaths {
+fn test_store(root: &Root<'_>) -> StorePaths {
     StorePaths::from_roots(
-        &temp.path().join("data"),
-        &temp.path().join("state"),
-        &temp.path().join("config"),
+        &root.join("data"),
+        &root.join("state"),
+        &root.join("config"),
     )
+}
+
+fn tamper_store_file(dir: &Path, rel: &str, body: &[u8]) -> io::Result<()> {
+    fs::set_permissions(dir, fs::Permissions::from_mode(0o755))?;
+    let path = dir.join(rel);
+    fs::set_permissions(&path, fs::Permissions::from_mode(0o644))?;
+    fs::write(&path, body)
 }
 
 fn build_tar_gz(files: &[(&str, &[u8], u32)]) -> io::Result<Vec<u8>> {
@@ -64,8 +71,9 @@ fn build_raw_tar_with_raw_header(
 
 #[test]
 fn extracts_tar_gz_readonly_and_strips_prefix() {
-    let temp = TempDir::new().expect("tempdir");
-    let paths = test_store(&temp);
+    let suite = suite!();
+    let root = suite.scenario("tar-gz");
+    let paths = test_store(&root);
     let run_script = indoc! {"
         #!/bin/sh
         echo ok
@@ -117,8 +125,9 @@ fn extracts_tar_gz_readonly_and_strips_prefix() {
 
 #[test]
 fn extracts_zip_archive_and_detects_tampering() {
-    let temp = TempDir::new().expect("tempdir");
-    let paths = test_store(&temp);
+    let suite = suite!();
+    let root = suite.scenario("zip");
+    let paths = test_store(&root);
 
     let mut cursor = Cursor::new(Vec::new());
     {
@@ -146,10 +155,7 @@ fn extracts_zip_archive_and_detects_tampering() {
     let expected = hash_tree(&stored.path).expect("hash");
     assert_eq!(expected, stored.tree_blake3);
 
-    fs::set_permissions(&stored.path, fs::Permissions::from_mode(0o755)).expect("chmod dir");
-    let skill_path = stored.path.join("SKILL.md");
-    fs::set_permissions(&skill_path, fs::Permissions::from_mode(0o644)).expect("chmod file");
-    fs::write(&skill_path, b"# Tampered\n").expect("tamper file");
+    tamper_store_file(&stored.path, "SKILL.md", b"# Tampered\n").expect("tamper file");
 
     let err = verify_tree(&paths, &stored.tree_blake3).expect_err("tampered store must fail");
     assert!(matches!(
@@ -164,8 +170,9 @@ fn extracts_zip_archive_and_detects_tampering() {
 
 #[test]
 fn rejects_traversal_absolute_hardlink_and_escaping_symlink() {
-    let temp = TempDir::new().expect("tempdir");
-    let paths = test_store(&temp);
+    let suite = suite!();
+    let root = suite.scenario("unsafe");
+    let paths = test_store(&root);
 
     let traversal_tar = build_raw_tar_with_raw_header(b"../escape.txt", EntryType::Regular, None);
     let err = ingest_archive_bytes(
@@ -225,8 +232,9 @@ fn rejects_traversal_absolute_hardlink_and_escaping_symlink() {
 
 #[test]
 fn concurrent_ingest_of_same_archive_is_safe() {
-    let temp = TempDir::new().expect("tempdir");
-    let paths = Arc::new(test_store(&temp));
+    let suite = suite!();
+    let root = suite.scenario("concurrent");
+    let paths = Arc::new(test_store(&root));
     let archive = Arc::new(
         build_tar_gz(&[("mod-1/mod.nu", b"export def answer [] { 42 }\n", 0o644)])
             .expect("build tar.gz"),
@@ -293,13 +301,9 @@ fn detects_archive_formats(
 
 #[test]
 fn extracts_tar_zst_and_tar_xz_archives() {
-    let suite = ctl_fixture::suite!();
+    let suite = suite!();
     let scenario = suite.scenario("archives");
-    let paths = StorePaths::from_roots(
-        &scenario.join("data"),
-        &scenario.join("state"),
-        &scenario.join("config"),
-    );
+    let paths = test_store(&scenario);
 
     let mut tar_buf = Builder::new(Vec::new());
     let content = b"zstd ok\n";

@@ -18,17 +18,6 @@ use packslip::sigstore::key_hint;
 use pm_fetch::{FetchError, HttpResponse, HttpTransport};
 use pm_store::{FsStore, StorePaths};
 use serde_json::{Value, json};
-use tempfile::TempDir;
-
-pub(crate) fn test_store(temp: &TempDir) -> (StorePaths, FsStore) {
-    let paths = StorePaths::from_roots(
-        &temp.path().join("data"),
-        &temp.path().join("state"),
-        &temp.path().join("config"),
-    );
-    let store = FsStore::new(paths.clone());
-    (paths, store)
-}
 
 pub(crate) fn test_store_in(root: &Root<'_>) -> (StorePaths, FsStore) {
     let paths = StorePaths::from_roots(

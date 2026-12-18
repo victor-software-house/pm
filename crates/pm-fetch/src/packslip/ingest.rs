@@ -463,3 +463,6 @@ fn artifact_archive_format(artifact: &Artifact, bytes: &[u8]) -> Result<ArchiveF
         None => Ok(ArchiveFormat::detect(&artifact.name, bytes)),
     }
 }
+
+#[cfg(test)]
+mod tests;

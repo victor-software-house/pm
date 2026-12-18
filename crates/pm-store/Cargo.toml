@@ -30,7 +30,6 @@ ctl-fixture.workspace = true
 indoc.workspace = true
 insta.workspace = true
 rstest.workspace = true
-tempfile.workspace = true
 
 [[test]]
 name = "it"

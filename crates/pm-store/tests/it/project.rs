@@ -3,21 +3,22 @@
 use std::fs;
 use std::io::{self, Write as _};
 
+use ctl_fixture::{Root, suite};
 use flate2::Compression;
 use flate2::write::GzEncoder;
-use pm_core::{LayoutRule, Projection, presets};
+use pm_core::{EnvMode, LayoutRule, Projection, presets};
 use pm_store::{
-    ArchiveFormat, GcMode, ProjectionMount, RootPlacement, StoreError, StorePaths, StripPrefix,
-    ingest_archive_bytes, materialize_root, store_gc, store_status,
+    ArchiveFormat, FsStore, GcMode, ProjectionMount, RootPlacement, StoreError, StorePaths,
+    StripPrefix, TreeStore as _, active_env_bindings, ingest_archive_bytes, materialize_root,
+    resolve_root_path, store_gc, store_status,
 };
 use tar::{Builder, Header};
-use tempfile::TempDir;
 
-fn test_store(temp: &TempDir) -> StorePaths {
+fn test_store(root: &Root<'_>) -> StorePaths {
     StorePaths::from_roots(
-        &temp.path().join("data"),
-        &temp.path().join("state"),
-        &temp.path().join("config"),
+        &root.join("data"),
+        &root.join("state"),
+        &root.join("config"),
     )
 }
 
@@ -39,8 +40,9 @@ fn build_tar_gz(files: &[(&str, &[u8])]) -> io::Result<Vec<u8>> {
 
 #[test]
 fn projects_symlinks_only_and_exports_custom_env_vars() {
-    let temp = TempDir::new().expect("tempdir");
-    let paths = test_store(&temp);
+    let suite = suite!();
+    let root = suite.scenario("projects");
+    let paths = test_store(&root);
 
     let nu_tar =
         build_tar_gz(&[("vsh-0.1/mod.nu", b"export def ok [] { true }\n")]).expect("build nu tar");
@@ -57,13 +59,11 @@ fn projects_symlinks_only_and_exports_custom_env_vars() {
         dir: "schemas".to_owned(),
         resource_prefix: Some("schema".to_owned()),
         env_var: Some("SCHEMA_DIRS".to_owned()),
-        env_mode: pm_core::EnvMode::Set,
+        env_mode: EnvMode::Set,
         layout: LayoutRule::Directory,
     };
 
-    let manifest_path = temp.path().join("proj").join("pm.toml");
-    fs::create_dir_all(manifest_path.parent().expect("parent")).expect("mkdir");
-    fs::write(&manifest_path, b"").expect("touch manifest");
+    let manifest_path = root.file("proj/pm.toml", b"");
 
     let mounts = vec![
         ProjectionMount {
@@ -105,8 +105,9 @@ fn projects_symlinks_only_and_exports_custom_env_vars() {
 
 #[test]
 fn enforces_layout_rules_on_projection() {
-    let temp = TempDir::new().expect("tempdir");
-    let paths = test_store(&temp);
+    let suite = suite!();
+    let root = suite.scenario("layout");
+    let paths = test_store(&root);
 
     let bad_skill_tar =
         build_tar_gz(&[("bad-skill/README.md", b"# Missing SKILL.md\n")]).expect("build skill tar");
@@ -118,8 +119,7 @@ fn enforces_layout_rules_on_projection() {
     )
     .expect("ingest");
 
-    let project_dir = temp.path().join("repo");
-    fs::create_dir_all(&project_dir).expect("mkdir");
+    let project_dir = root.dir("repo");
 
     let err = materialize_root(
         &paths,
@@ -147,8 +147,9 @@ fn enforces_layout_rules_on_projection() {
 
 #[test]
 fn atomic_swap_and_gc_dry_run_and_apply() {
-    let temp = TempDir::new().expect("tempdir");
-    let paths = test_store(&temp);
+    let suite = suite!();
+    let root = suite.scenario("swap-gc");
+    let paths = test_store(&root);
 
     let v1_tar =
         build_tar_gz(&[("mod-v1/mod.nu", b"export def ver [] { 1 }\n")]).expect("build v1 tar");
@@ -159,8 +160,7 @@ fn atomic_swap_and_gc_dry_run_and_apply() {
     let v2 =
         ingest_archive_bytes(&paths, &v2_tar, ArchiveFormat::TarGz, StripPrefix::Auto).expect("v2");
 
-    let project_dir = temp.path().join("workspace");
-    fs::create_dir_all(&project_dir).expect("mkdir");
+    let project_dir = root.dir("workspace");
     let placement = RootPlacement::Local {
         project_root: project_dir,
     };
@@ -205,4 +205,71 @@ fn atomic_swap_and_gc_dry_run_and_apply() {
     assert_eq!(applied.removed_trees, vec![v1.tree_blake3.clone()]);
     assert!(!paths.tree_path(&v1.tree_blake3).exists());
     assert!(paths.tree_path(&v2.tree_blake3).exists());
+}
+
+#[test]
+fn covers_env_bindings_root_paths_missing_subpath_and_store_trait() {
+    let suite = suite!();
+    let root = suite.scenario("proj-edges");
+    let paths = test_store(&root);
+    let store = FsStore::new(paths.clone());
+    let tar = build_tar_gz(&[("pkg/mod.nu", b"export def a [] { 1 }\n")]).expect("tar");
+    let stored = store
+        .ingest_archive_bytes(&tar, ArchiveFormat::TarGz, StripPrefix::Auto)
+        .expect("store ingest");
+    assert!(store.contains(&stored.tree_blake3));
+    assert_eq!(store.tree_path(&stored.tree_blake3), stored.path);
+
+    let proj_dir = root.dir("proj");
+    let manifest = root.file("proj/pm.toml", "[packages]\n");
+    let state_placement = RootPlacement::State {
+        manifest_path: manifest,
+    };
+    let local_placement = RootPlacement::Local {
+        project_root: proj_dir,
+    };
+    assert!(
+        resolve_root_path(&paths, &state_placement)
+            .expect("state root")
+            .starts_with(&paths.env)
+    );
+    assert!(
+        resolve_root_path(&paths, &local_placement)
+            .expect("local root")
+            .ends_with(".pm")
+    );
+
+    // Duplicate env_var deduplicates path cleanly.
+    let m1 = ProjectionMount {
+        projection: presets::nu(),
+        mount: "a".to_owned(),
+        tree_blake3: stored.tree_blake3.clone(),
+        subpath: None,
+    };
+    let m2 = ProjectionMount {
+        projection: presets::nu(),
+        mount: "b".to_owned(),
+        tree_blake3: stored.tree_blake3.clone(),
+        subpath: None,
+    };
+    let bindings = active_env_bindings(&root.join("env"), &[m1, m2]);
+    assert_eq!(bindings["NU_LIB_DIRS"].paths.len(), 1);
+    assert_eq!(bindings["NU_LIB_DIRS"].mode, EnvMode::Append);
+
+    // Missing subpath fails cleanly.
+    let _ = materialize_root(
+        &paths,
+        &local_placement,
+        &[ProjectionMount {
+            projection: presets::nu(),
+            mount: "bad".to_owned(),
+            tree_blake3: stored.tree_blake3,
+            subpath: Some("does/not/exist".to_owned()),
+        }],
+    )
+    .expect_err("missing subpath fails");
+
+    // Empty mounts still materialize cleanly.
+    let empty = materialize_root(&paths, &state_placement, &[]).expect("empty mounts ok");
+    assert_eq!(empty.links.len(), 0);
 }

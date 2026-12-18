@@ -413,3 +413,6 @@ impl Present for StoreGcReport {
         doc
     }
 }
+
+#[cfg(test)]
+mod tests;

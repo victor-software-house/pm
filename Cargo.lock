@@ -2536,6 +2536,7 @@ dependencies = [
  "ctl-core",
  "ctl-fixture",
  "indoc",
+ "insta",
  "mimalloc",
  "pm-core",
  "pm-fetch",
@@ -2543,7 +2544,6 @@ dependencies = [
  "rstest",
  "serde",
  "serde_json",
- "tempfile",
  "toml_edit",
 ]
 
@@ -2601,7 +2601,6 @@ dependencies = [
  "rstest",
  "ruzstd",
  "tar",
- "tempfile",
  "thiserror",
  "unixd-os",
  "zip",

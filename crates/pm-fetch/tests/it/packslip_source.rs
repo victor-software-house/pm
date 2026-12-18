@@ -1,10 +1,8 @@
 //! Tests for `packslip:` checks, resources, mirrors, and signers.
 
 use std::collections::BTreeMap;
-use std::path::Path;
-use std::process::Command;
-use std::{fs, io};
 
+use ctl_fixture::{TestRepo, suite};
 use jiff::Timestamp;
 use packslip::minisign::{SecretKey, key_id_hex};
 use packslip::model::{PREDICATE_TYPE, RELEASES_PREDICATE_TYPE, STATEMENT_TYPE};
@@ -16,9 +14,8 @@ use pm_fetch::{
 };
 use pm_store::verify_tree;
 use serde_json::{Value, json};
-use tempfile::TempDir;
 
-use crate::{MockResponse, build_tar, sign_bundle, spawn_http_server, test_store};
+use crate::{MockResponse, build_tar, sign_bundle, spawn_http_server, test_store_in};
 
 fn sample_key(seed_byte: u8) -> SecretKey {
     SecretKey::from_seed([seed_byte; 32])
@@ -68,8 +65,9 @@ fn build_archive_statement(
 
 #[test]
 fn verifies_signed_packslip_artifact_and_checks_signer_continuity() {
-    let temp = TempDir::new().expect("temp dir");
-    let (paths, store) = test_store(&temp);
+    let suite = suite!();
+    let root = suite.scenario("signer-continuity");
+    let (paths, store) = test_store_in(&root);
     let secret = sample_key(7);
     let other_key = sample_key(9);
     let pubkey_text = secret.public_key().to_file();
@@ -174,8 +172,9 @@ fn verifies_signed_packslip_artifact_and_checks_signer_continuity() {
 
 #[test]
 fn rejects_tampered_packslip_artifact_digest() {
-    let temp = TempDir::new().expect("temp dir");
-    let (_paths, store) = test_store(&temp);
+    let suite = suite!();
+    let root = suite.scenario("tampered-digest");
+    let (_paths, store) = test_store_in(&root);
     let secret = sample_key(8);
     let pubkey_text = secret.public_key().to_file();
 
@@ -230,8 +229,9 @@ fn rejects_tampered_packslip_artifact_digest() {
 
 #[test]
 fn selects_archive_resource_through_mirror() {
-    let temp = TempDir::new().expect("temp dir");
-    let (_paths, store) = test_store(&temp);
+    let suite = suite!();
+    let root = suite.scenario("archive-mirror");
+    let (_paths, store) = test_store_in(&root);
     let secret = sample_key(11);
     let pubkey_text = secret.public_key().to_file();
 
@@ -320,8 +320,9 @@ fn selects_archive_resource_through_mirror() {
 
 #[test]
 fn selects_asset_resource_through_mirror() {
-    let temp = TempDir::new().expect("temp dir");
-    let (_paths, store) = test_store(&temp);
+    let suite = suite!();
+    let root = suite.scenario("asset-mirror");
+    let (_paths, store) = test_store_in(&root);
     let secret = sample_key(11);
     let pubkey_text = secret.public_key().to_file();
 
@@ -395,8 +396,9 @@ fn selects_asset_resource_through_mirror() {
 
 #[test]
 fn selects_repo_resource_and_refuses_exec() {
-    let temp = TempDir::new().expect("temp dir");
-    let (_paths, store) = test_store(&temp);
+    let suite = suite!();
+    let root = suite.scenario("repo-exec");
+    let (_paths, store) = test_store_in(&root);
     let secret = sample_key(12);
     let pubkey_text = secret.public_key().to_file();
     let http = ReqwestTransport::new().expect("reqwest transport");
@@ -421,9 +423,11 @@ fn selects_repo_resource_and_refuses_exec() {
     };
 
     let bundle_sha = "a".repeat(64);
-    let (repo_url, commit_sha) =
-        create_local_git_fixture(temp.path(), "skills/kiban/SKILL.md", "# repo skill\n")
-            .expect("create local git fixture");
+    let repo = TestRepo::init_branch(suite.scenario("upstream-repo"), "main");
+    let commit_sha = repo
+        .file("skills/kiban/SKILL.md", "# repo skill\n")
+        .commit("initial");
+    let repo_url = repo.path().display().to_string();
     let repo_stmt = json!({
         "_type": STATEMENT_TYPE,
         "subject": [{ "name": "bundle.tar", "digest": { "sha256": bundle_sha } }],
@@ -702,43 +706,6 @@ fn mirror_config_applies_regex_url_replacements_before_prefixes(
     assert_eq!(cfg.rewrite(input), expected);
 }
 
-fn create_local_git_fixture(
-    root: &Path,
-    rel_file: &str,
-    contents: &str,
-) -> io::Result<(String, String)> {
-    let repo_dir = root.join("upstream-repo");
-    fs::create_dir_all(&repo_dir)?;
-    let target = repo_dir.join(rel_file);
-    if let Some(parent) = target.parent() {
-        fs::create_dir_all(parent)?;
-    }
-    fs::write(&target, contents)?;
-
-    let run = |args: &[&str]| -> io::Result<String> {
-        let out = Command::new("git")
-            .current_dir(&repo_dir)
-            .args(args)
-            .output()?;
-        if !out.status.success() {
-            return Err(io::Error::other(format!(
-                "git {:?} failed: {}",
-                args,
-                String::from_utf8_lossy(&out.stderr)
-            )));
-        }
-        Ok(String::from_utf8_lossy(&out.stdout).trim().to_owned())
-    };
-
-    run(&["init", "--quiet", "--initial-branch=main"])?;
-    run(&["config", "user.email", "test@example.com"])?;
-    run(&["config", "user.name", "Test"])?;
-    run(&["add", "."])?;
-    run(&["commit", "--quiet", "-m", "initial"])?;
-    let sha = run(&["rev-parse", "HEAD"])?;
-    Ok((repo_dir.display().to_string(), sha))
-}
-
 #[rstest::rstest]
 #[case::github_release(
     "github.com/example/nu-lib",
@@ -748,8 +715,8 @@ fn create_local_git_fixture(
 )]
 #[case::github_subpath_release(
     "github.com/example/mono/nu-lib",
-    "https://api.github.com/repos/example/mono/releases/latest",
-    r#"{"tag_name":"nu-lib-v2.0.1"}"#,
+    "https://api.github.com/repos/example/mono/releases?per_page=100",
+    r#"[{"tag_name":"other-lib-v9.0.0"},{"tag_name":"nu-lib-extra-v9.9.9"},{"tag_name":"nu-lib-v2.0.1"},{"tag_name":"nu-lib-v1.9.0"},{"tag_name":"nu-lib-v3.0.0-rc.1","prerelease":true},{"tag_name":"nu-lib-v4.0.0","draft":true}]"#,
     "2.0.1"
 )]
 #[case::gitlab_release(
@@ -917,8 +884,8 @@ fn packslip_latest_rejects_mismatched_monorepo_subpath_tag() {
     let (_paths, store) = crate::test_store_in(&suite.scenario("store"));
     let mirror = MirrorConfig::default();
     let transport = crate::InMemoryTransport::new([(
-        "https://api.github.com/repos/example/mono/releases/latest".to_owned(),
-        MockResponse::ok(br#"{"tag_name":"other-lib-v3.0.0"}"#.to_vec()),
+        "https://api.github.com/repos/example/mono/releases?per_page=100".to_owned(),
+        MockResponse::ok(br#"[{"tag_name":"other-lib-v3.0.0"}]"#.to_vec()),
     )]);
     let opts = pm_fetch::FetchOptions {
         mirror: &mirror,
@@ -960,4 +927,267 @@ fn packslip_latest_rejects_mismatched_monorepo_subpath_tag() {
             reason: _,
         }
     ));
+}
+
+#[test]
+fn packslip_fetcher_discovers_forge_fallback_domain_list_and_errors() {
+    let suite = ctl_fixture::suite!();
+    let (_paths, store) = crate::test_store_in(&suite.scenario("store"));
+    let secret = sample_key(42);
+    let pubkey_text = secret.public_key().to_file();
+    let archive = build_tar(&[("pkg-1.0.0/mod.nu", b"export def ok [] { 1 }\n")]).expect("tar");
+    let sha256 = sha256_hex(&archive);
+    let stmt = build_archive_statement(
+        "github.com/example/fb",
+        "pkg.tar",
+        &sha256,
+        None,
+        archive.len(),
+        "https://upstream.example/pkg.tar",
+        &secret,
+    );
+    let bundle = sign_bundle(&stmt, &secret).expect("sign bundle");
+    let transport = crate::InMemoryTransport::new([
+        (
+            "https://github.com/example/fb/releases/download/v1.0.0/packslip.sigstore.json"
+                .to_owned(),
+            MockResponse::not_found(),
+        ),
+        (
+            "https://github.com/example/fb/releases/download/1.0.0/packslip.sigstore.json"
+                .to_owned(),
+            MockResponse::ok(bundle.into_bytes()),
+        ),
+        (
+            "https://upstream.example/pkg.tar".to_owned(),
+            MockResponse::ok(archive),
+        ),
+        (
+            "https://github.com/example/err500/releases/download/v1.0.0/packslip.sigstore.json"
+                .to_owned(),
+            MockResponse {
+                status: 500,
+                headers: Vec::new(),
+                body: b"boom".to_vec(),
+            },
+        ),
+    ]);
+    let mirror = MirrorConfig::default();
+    let opts = pm_fetch::FetchOptions {
+        mirror: &mirror,
+        pin_policy: pm_fetch::PinPolicy::AllowResolve,
+        log_policy: LogPolicy::AllowUnloggedForTests,
+        trust_root: TrustRootSource::Embedded,
+        oci_transport: pm_fetch::OciTransport::HttpsOnly,
+        oci_credentials: pm_fetch::OciCredentials::None,
+    };
+    let ctx = pm_fetch::FetchContext {
+        transport: &transport,
+        store: &store,
+        options: &opts,
+    };
+    let mut pkg = pm_core::ResolvedPackage {
+        key: "fb".to_owned(),
+        source: pm_core::PackageSource::Packslip {
+            project: "github.com/example/fb".to_owned(),
+        },
+        raw_source: "packslip:github.com/example/fb".to_owned(),
+        version: Some("1.0.0".to_owned()),
+        rev: None,
+        projection: presets::nu(),
+        mount: "fb".to_owned(),
+        resource: None,
+        subpath: None,
+        strip_prefix: None,
+        fingerprint: None,
+        pubkey: Some(pubkey_text),
+        dependencies: Vec::new(),
+        requested_by: Vec::new(),
+    };
+    let fetched = pm_fetch::SourceFetcher::fetch(&pm_fetch::PackslipFetcher, &pkg, None, &ctx)
+        .expect("forge fallback succeeds");
+    assert_eq!(fetched.locked.version, "1.0.0");
+
+    // Non-404 status aborts immediately.
+    pkg.source = pm_core::PackageSource::Packslip {
+        project: "github.com/example/err500".to_owned(),
+    };
+    let _ = pm_fetch::SourceFetcher::fetch(&pm_fetch::PackslipFetcher, &pkg, None, &ctx)
+        .expect_err("500 aborts");
+}
+
+#[test]
+fn packslip_fetcher_rejects_missing_version_wrong_scheme_and_mismatch() {
+    let suite = ctl_fixture::suite!();
+    let (_paths, store) = crate::test_store_in(&suite.scenario("store"));
+    let secret = sample_key(43);
+    let pubkey_text = secret.public_key().to_file();
+    let archive = build_tar(&[("pkg-1.0.0/mod.nu", b"export def ok [] { 1 }\n")]).expect("tar");
+    let sha256 = sha256_hex(&archive);
+    let stmt = build_archive_statement(
+        "github.com/example/fb",
+        "pkg.tar",
+        &sha256,
+        None,
+        archive.len(),
+        "https://upstream.example/pkg.tar",
+        &secret,
+    );
+    let bundle = sign_bundle(&stmt, &secret).expect("sign bundle");
+    let transport = crate::InMemoryTransport::new([]);
+    let mirror = MirrorConfig::default();
+    let opts = pm_fetch::FetchOptions {
+        mirror: &mirror,
+        pin_policy: pm_fetch::PinPolicy::AllowResolve,
+        log_policy: LogPolicy::AllowUnloggedForTests,
+        trust_root: TrustRootSource::Embedded,
+        oci_transport: pm_fetch::OciTransport::HttpsOnly,
+        oci_credentials: pm_fetch::OciCredentials::None,
+    };
+    let ctx = pm_fetch::FetchContext {
+        transport: &transport,
+        store: &store,
+        options: &opts,
+    };
+    let mut pkg = pm_core::ResolvedPackage {
+        key: "fb".to_owned(),
+        source: pm_core::PackageSource::Packslip {
+            project: "github.com/example/fb".to_owned(),
+        },
+        raw_source: "packslip:github.com/example/fb".to_owned(),
+        version: None,
+        rev: None,
+        projection: presets::nu(),
+        mount: "fb".to_owned(),
+        resource: None,
+        subpath: None,
+        strip_prefix: None,
+        fingerprint: None,
+        pubkey: Some(pubkey_text.clone()),
+        dependencies: Vec::new(),
+        requested_by: Vec::new(),
+    };
+    let _ = pm_fetch::SourceFetcher::fetch(&pm_fetch::PackslipFetcher, &pkg, None, &ctx)
+        .expect_err("missing version fails");
+    pkg.source = pm_core::PackageSource::Git {
+        url: "https://example.invalid/r.git".to_owned(),
+    };
+    let _ = pm_fetch::SourceFetcher::fetch(&pm_fetch::PackslipFetcher, &pkg, None, &ctx)
+        .expect_err("wrong scheme fails");
+    let _ = pm_fetch::SourceFetcher::latest(&pm_fetch::PackslipFetcher, &pkg, None, &ctx)
+        .expect_err("wrong scheme latest fails");
+
+    let ps_opts = pm_fetch::PackslipOptions {
+        mirror: &mirror,
+        log_policy: LogPolicy::AllowUnloggedForTests,
+        trust_root: TrustRootSource::Embedded,
+    };
+    let nu = presets::nu();
+    let mismatch_req = PackslipRequest {
+        project: "github.com/example/fb",
+        version: "9.9.9",
+        mount: "fb",
+        projection: &nu,
+        resource: None,
+        subpath: None,
+        strip_prefix: None,
+        fingerprint: None,
+        pubkey: Some(&pubkey_text),
+        previous_signer: None,
+    };
+    let _ = fetch_packslip_from_bundle(&transport, &store, &mismatch_req, &bundle, &ps_opts)
+        .expect_err("bundle version mismatch fails");
+}
+
+#[test]
+fn verify_release_list_and_bundle_reject_wrong_project_missing_version_and_rollback() {
+    let suite = ctl_fixture::suite!();
+    let (_paths, store) = crate::test_store_in(&suite.scenario("rl-reject"));
+    let secret = sample_key(51);
+    let pubkey_text = secret.public_key().to_file();
+    let list_stmt = json!({
+        "_type": STATEMENT_TYPE,
+        "subject": [{
+            "name": "https://mise.jdx.dev/1.0.0/packslip.sigstore.json",
+            "digest": { "sha256": "a".repeat(64) }
+        }],
+        "predicateType": RELEASES_PREDICATE_TYPE,
+        "predicate": {
+            "project": "mise.jdx.dev",
+            "sequence": 5,
+            "latest": "1.0.0",
+            "generated_at": "2026-12-01T00:00:00Z",
+            "expires_at": "2036-12-31T00:00:00Z",
+            "releases": [
+                { "version": "1.0.0", "published_at": "2026-12-01T00:00:00Z", "packslip": "https://mise.jdx.dev/1.0.0/packslip.sigstore.json" }
+            ],
+            "identity": key_identity_json(&secret),
+        }
+    });
+    let list_bundle = sign_bundle(&list_stmt, &secret).expect("sign list");
+    let mirror = MirrorConfig::default();
+    let opts = pm_fetch::PackslipOptions {
+        mirror: &mirror,
+        log_policy: LogPolicy::AllowUnloggedForTests,
+        trust_root: TrustRootSource::Embedded,
+    };
+    let nu = presets::nu();
+    let now = jiff::Timestamp::from_second(1_800_000_000).expect("ts");
+
+    let wrong_proj = PackslipRequest {
+        project: "other.example.test",
+        version: "1.0.0",
+        mount: "mise",
+        projection: &nu,
+        resource: None,
+        subpath: None,
+        strip_prefix: None,
+        fingerprint: None,
+        pubkey: Some(&pubkey_text),
+        previous_signer: None,
+    };
+    let _ = verify_and_resolve_release_list(&wrong_proj, &list_bundle, now, &opts)
+        .expect_err("wrong project fails");
+
+    let missing_ver = PackslipRequest {
+        project: "mise.jdx.dev",
+        version: "9.9.9",
+        ..wrong_proj
+    };
+    let _ = verify_and_resolve_release_list(&missing_ver, &list_bundle, now, &opts)
+        .expect_err("missing version fails");
+
+    let prev = pm_core::LockedSigner {
+        scheme: "sigstore-key".to_owned(),
+        issuer: None,
+        key_id: "0000".to_owned(),
+        pin_workflow: false,
+        repository_id: None,
+        signed_project: Some("mise.jdx.dev".to_owned()),
+        fingerprint: None,
+        attested_by: Some("vendor".to_owned()),
+        list_sequence: Some(99),
+    };
+    let rollback = PackslipRequest {
+        project: "mise.jdx.dev",
+        version: "1.0.0",
+        previous_signer: Some(&prev),
+        ..wrong_proj
+    };
+    let _ = verify_and_resolve_release_list(&rollback, &list_bundle, now, &opts)
+        .expect_err("sequence rollback fails");
+
+    let stmt = build_archive_statement(
+        "github.com/example/right",
+        "pkg.tar",
+        &"a".repeat(64),
+        None,
+        4,
+        "https://upstream.example/pkg.tar",
+        &secret,
+    );
+    let bundle = sign_bundle(&stmt, &secret).expect("sign bundle");
+    let transport = crate::InMemoryTransport::new([]);
+    let _ = fetch_packslip_from_bundle(&transport, &store, &wrong_proj, &bundle, &opts)
+        .expect_err("bundle wrong project fails");
 }
