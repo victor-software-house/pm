@@ -1,8 +1,5 @@
 ---
-"pm-core": "patch"
-"pm-store": "patch"
-"pm-fetch": "patch"
-"pm-cli": "patch"
+"pm": patch
 ---
 
 Use `ctl-core` to find `.config/pm.toml` and `pm.toml` from nested folders.
