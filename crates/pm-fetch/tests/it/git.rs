@@ -208,6 +208,20 @@ fn latest_returns_pinned_for_sha_and_resolves_moving_branch() {
     );
 }
 
+fn assert_git_cmd(err: &FetchError) {
+    assert!(
+        matches!(
+            err,
+            FetchError::GitCommand {
+                url: _,
+                command: _,
+                reason: _
+            }
+        ),
+        "{err}"
+    );
+}
+
 #[test]
 fn git_fetcher_handles_error_branches_and_nested_repo_content() {
     let suite = suite!();
@@ -265,18 +279,23 @@ fn git_fetcher_handles_error_branches_and_nested_repo_content() {
         rev: Some("refs/heads/does-not-exist".to_owned()),
         ..pkg.clone()
     };
-    let _ = FetchEngine
+    let err = FetchEngine
         .fetch(&missing_ref, None, &ctx)
         .expect_err("missing ref fails");
+    assert_git_cmd(&err);
 
     // Missing rev fails cleanly.
     let no_rev = ResolvedPackage {
         rev: None,
         ..pkg.clone()
     };
-    let _ = FetchEngine
+    let err = FetchEngine
         .fetch(&no_rev, None, &ctx)
         .expect_err("missing rev fails");
+    assert!(
+        matches!(err, FetchError::GitUnpinned { url: _, rev: _ }),
+        "{err}"
+    );
 
     // Wrong scheme fails cleanly.
     let wrong = ResolvedPackage {
@@ -286,8 +305,10 @@ fn git_fetcher_handles_error_branches_and_nested_repo_content() {
         raw_source: "packslip:github.com/org/pkg".to_owned(),
         ..pkg
     };
-    let _ = pm_fetch::SourceFetcher::fetch(&pm_fetch::GitFetcher, &wrong, None, &ctx)
+    let err = pm_fetch::SourceFetcher::fetch(&pm_fetch::GitFetcher, &wrong, None, &ctx)
         .expect_err("wrong scheme fails");
-    let _ = pm_fetch::SourceFetcher::latest(&pm_fetch::GitFetcher, &wrong, None, &ctx)
+    assert_git_cmd(&err);
+    let err = pm_fetch::SourceFetcher::latest(&pm_fetch::GitFetcher, &wrong, None, &ctx)
         .expect_err("wrong scheme latest fails");
+    assert_git_cmd(&err);
 }

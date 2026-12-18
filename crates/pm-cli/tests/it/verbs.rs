@@ -120,9 +120,6 @@ fn env_composes_global_and_project_and_supports_shells() {
     assert!(sh_merged.status.success());
     let sh_text = String::from_utf8_lossy(&sh_merged.stdout);
     let expected_proj_nu = proj.join(".pm/nu").display().to_string();
-    assert!(sh_text.contains(&expected_proj_nu));
-    assert!(sh_text.contains("/nu'"));
-    assert!(sh_text.contains(':'), "merged append joins project:global");
 
     // Live /bin/sh eval when NU_LIB_DIRS is unset vs already set.
     let script = format!(r#"{}; printf '%s' "$NU_LIB_DIRS""#, sh_text.trim_end());
@@ -137,8 +134,18 @@ fn env_composes_global_and_project_and_supports_shells() {
         String::from_utf8_lossy(&eval_unset.stderr)
     );
     let unset_val = String::from_utf8_lossy(&eval_unset.stdout);
-    assert!(unset_val.starts_with(&expected_proj_nu));
-    assert!(!unset_val.starts_with(':'));
+    let unset_parts: Vec<&str> = unset_val.split(':').collect();
+    assert_eq!(
+        unset_parts.len(),
+        2,
+        "expected project:global, got {unset_val}"
+    );
+    assert_eq!(unset_parts[0], expected_proj_nu);
+    assert!(
+        unset_parts[1].ends_with("/nu"),
+        "global path: {}",
+        unset_parts[1]
+    );
 
     let eval_set = Command::new("/bin/sh")
         .args(["-c", &script])
@@ -147,8 +154,7 @@ fn env_composes_global_and_project_and_supports_shells() {
         .expect("sh set eval");
     assert!(eval_set.status.success());
     let set_val = String::from_utf8_lossy(&eval_set.stdout);
-    assert!(set_val.starts_with("/existing/nu:"));
-    assert!(set_val.contains(&expected_proj_nu));
+    assert_eq!(set_val, format!("/existing/nu:{unset_val}"));
 
     // --no-global omits the global root path.
     let no_global = run_pm(

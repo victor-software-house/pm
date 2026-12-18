@@ -135,24 +135,64 @@ fn rejects_invalid_forge_release_json_and_missing_subpath_releases() {
         pubkey: None,
         previous_signer: None,
     };
-    let _ =
+    let err =
         discover_latest_version(&bad_json, &req_github, &opts).expect_err("bad github json fails");
+    assert!(
+        matches!(
+            err,
+            FetchError::ReleaseList {
+                project: _,
+                reason: _
+            }
+        ),
+        "{err}"
+    );
     let req_sub = PackslipRequest {
         project: "github.com/org/mono/sub",
         ..req_github
     };
-    let _ = discover_latest_version(&bad_json, &req_sub, &opts)
+    let err = discover_latest_version(&bad_json, &req_sub, &opts)
         .expect_err("bad github releases array fails");
+    assert!(
+        matches!(
+            err,
+            FetchError::ReleaseList {
+                project: _,
+                reason: _
+            }
+        ),
+        "{err}"
+    );
     let req_gitlab = PackslipRequest {
         project: "gitlab.com/org/repo",
         ..req_github
     };
-    let _ =
+    let err =
         discover_latest_version(&bad_json, &req_gitlab, &opts).expect_err("bad gitlab json fails");
+    assert!(
+        matches!(
+            err,
+            FetchError::ReleaseList {
+                project: _,
+                reason: _
+            }
+        ),
+        "{err}"
+    );
 
     let empty_arr = StaticJsonTransport(b"[]".to_vec());
-    let _ = discover_latest_version(&empty_arr, &req_sub, &opts)
+    let err = discover_latest_version(&empty_arr, &req_sub, &opts)
         .expect_err("empty subpath releases fails");
+    assert!(
+        matches!(
+            err,
+            FetchError::ReleaseList {
+                project: _,
+                reason: _
+            }
+        ),
+        "{err}"
+    );
     let err = FetchError::io(Path::new("x"), IoError::new(ErrorKind::NotFound, "missing"));
     assert!(err.to_string().contains("missing"));
 }

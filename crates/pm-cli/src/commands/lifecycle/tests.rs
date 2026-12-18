@@ -235,7 +235,8 @@ fn checks_upstream_semver_upgrades_no_downgrades_and_select_packages() {
     };
     let all = select_packages(&manifest, &[]).expect("select all");
     assert_eq!(all.len(), 4);
-    let _ = select_packages(&manifest, &["missing".to_owned()]).expect_err("unknown fails");
+    let err = select_packages(&manifest, &["missing".to_owned()]).expect_err("unknown fails");
+    assert!(err.to_string().contains("missing"), "{err}");
 
     let backend = MockBackend {
         store: FsStore::new(paths),

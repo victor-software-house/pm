@@ -62,12 +62,16 @@ fn offline_locked_sync_drift_rejection_and_verify_tamper_detection() {
     let drifted = manifest.replace(r#"mount = "vsh""#, r#"mount = "changed""#);
     env.root.file("project/pm.toml", drifted);
     let drift_out = env
-        .pm(&["sync", "--locked", "--offline"])
+        .pm(&["sync", "--locked", "--offline", "--json"])
         .expect("run drift sync");
     assert_eq!(drift_out.status.code(), Some(1));
+    let drift_err: Value = serde_json::from_slice(&drift_out.stderr).expect("drift stderr json");
+    assert_eq!(drift_err["error"]["kind"], "runtime");
     assert!(
-        String::from_utf8_lossy(&drift_out.stderr).contains("vsh-nu"),
-        "stderr must name drifted package"
+        drift_err["error"]["message"]
+            .as_str()
+            .is_some_and(|msg| msg.starts_with("pm.lock does not match pm.toml:")),
+        "drift error must explain mismatch: {drift_err}"
     );
     assert_eq!(
         fs::read(env.project_dir.join("pm.lock")).expect("lock unchanged"),
@@ -78,12 +82,15 @@ fn offline_locked_sync_drift_rejection_and_verify_tamper_detection() {
     env.root.file("project/pm.toml", &manifest);
     let stored_file = env.store_dir.join(&tree_hash).join("mod.nu");
     make_writable_and_corrupt(&stored_file).expect("corrupt stored file");
-    let verify_out = env.pm(&["verify"]).expect("run tampered verify");
+    let verify_out = env.pm(&["verify", "--json"]).expect("run tampered verify");
     assert_eq!(verify_out.status.code(), Some(1));
-    assert!(
-        String::from_utf8_lossy(&verify_out.stderr).contains("vsh-nu"),
-        "verify stderr must name tampered package"
+    let verify_err: Value = serde_json::from_slice(&verify_out.stderr).expect("verify stderr json");
+    assert_eq!(verify_err["failed_count"], 1, "{verify_err}");
+    assert_eq!(
+        verify_err["packages"][0]["package"], "vsh-nu",
+        "{verify_err}"
     );
+    assert_eq!(verify_err["packages"][0]["ok"], false, "{verify_err}");
 }
 
 #[test]
@@ -372,12 +379,15 @@ fn global_profile_usage_exit_codes_completion_and_usage_spec() {
         &env.pm(&["completion", "zsh"]).expect("completion"),
         "completion zsh",
     );
-    assert!(comp.contains("pm"), "zsh completion must mention pm");
+    assert!(
+        comp.starts_with("#compdef pm"),
+        "zsh completion must start with #compdef pm"
+    );
     let usage = assert_ok(
         &env.pm(&["--usage-spec"]).expect("usage spec"),
         "--usage-spec",
     );
-    assert!(usage.contains("sync"));
+    assert!(usage.contains("cmd sync "));
 }
 
 #[test]
@@ -392,17 +402,33 @@ fn describe_and_skill_surface() {
     );
     let catalog: Value = serde_json::from_str(&describe_out).expect("parse describe json");
     assert_eq!(catalog["name"], "pm");
-    let command_names: Vec<&str> = catalog["commands"]
+    let mut command_names: Vec<&str> = catalog["commands"]
         .as_array()
         .expect("commands array")
         .iter()
         .filter_map(|entry| entry["mcp_name"].as_str())
         .collect();
-    assert!(command_names.contains(&"init"));
-    assert!(command_names.contains(&"outdated"));
-    assert!(command_names.contains(&"update"));
-    assert!(command_names.contains(&"sync"));
-    assert!(command_names.contains(&"store_gc"));
+    command_names.sort_unstable();
+    assert!(
+        command_names.binary_search(&"init").is_ok(),
+        "{command_names:?}"
+    );
+    assert!(
+        command_names.binary_search(&"outdated").is_ok(),
+        "{command_names:?}"
+    );
+    assert!(
+        command_names.binary_search(&"store_gc").is_ok(),
+        "{command_names:?}"
+    );
+    assert!(
+        command_names.binary_search(&"sync").is_ok(),
+        "{command_names:?}"
+    );
+    assert!(
+        command_names.binary_search(&"update").is_ok(),
+        "{command_names:?}"
+    );
 
     let sync_out = assert_ok(
         &env.pm(&["describe", "sync", "--format", "json"])

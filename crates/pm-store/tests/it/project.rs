@@ -257,7 +257,7 @@ fn covers_env_bindings_root_paths_missing_subpath_and_store_trait() {
     assert_eq!(bindings["NU_LIB_DIRS"].mode, EnvMode::Append);
 
     // Missing subpath fails cleanly.
-    let _ = materialize_root(
+    let err = materialize_root(
         &paths,
         &local_placement,
         &[ProjectionMount {
@@ -268,6 +268,13 @@ fn covers_env_bindings_root_paths_missing_subpath_and_store_trait() {
         }],
     )
     .expect_err("missing subpath fails");
+    assert!(
+        matches!(
+            err,
+            StoreError::InvalidProjectionPath { path: _, reason: _ }
+        ),
+        "{err}"
+    );
 
     // Empty mounts still materialize cleanly.
     let empty = materialize_root(&paths, &state_placement, &[]).expect("empty mounts ok");

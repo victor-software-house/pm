@@ -142,11 +142,10 @@ fn redacts_http_auth_debug_and_rejects_redirect_loops() {
     use crate::{MockResponse, spawn_http_server};
 
     let auth = sample_auth();
-    let dbg = format!("{auth:?}");
-    assert!(!dbg.contains("gh-tok"));
-    assert!(!dbg.contains("gl-tok"));
-    assert!(!dbg.contains("mir-tok"));
-    assert!(!dbg.contains("cf-secret"));
+    assert_eq!(
+        format!("{auth:?}"),
+        r#"HttpAuthConfig { has_github_token: true, has_gitlab_token: true, mirror_host: Some("mirror.example.test"), has_mirror_token: true, has_cf_access: true }"#
+    );
 
     let loop_server = spawn_http_server(11, |path, _headers| MockResponse {
         status: 302,
@@ -159,7 +158,10 @@ fn redacts_http_auth_debug_and_rejects_redirect_loops() {
     let err = http
         .get(&format!("{}/loop", loop_server.base_url), &[], 1024)
         .expect_err("redirect loop must fail");
-    assert!(err.to_string().contains("max redirects"));
+    assert!(
+        matches!(err, pm_fetch::FetchError::Http { url: _, ref reason } if reason.contains("max redirects")),
+        "{err}"
+    );
 }
 
 #[test]
@@ -173,9 +175,16 @@ fn rejects_oversized_response_and_handles_disabled_mirror() {
     let big_server = spawn_http_server(2, |_path, _headers| MockResponse::ok(vec![b'x'; 2048]))
         .expect("spawn big server");
     let http = ReqwestTransport::new().expect("reqwest transport");
-    let _ = http
+    let err = http
         .get(&format!("{}/big", big_server.base_url), &[], 64)
         .expect_err("oversized body rejected");
+    assert!(
+        matches!(
+            err,
+            pm_fetch::FetchError::ResponseTooLarge { url: _, limit: 64 }
+        ),
+        "{err}"
+    );
 
     let mut prefixes = BTreeMap::new();
     prefixes.insert(
@@ -218,9 +227,28 @@ fn rejects_oversized_response_and_handles_disabled_mirror() {
         cfg.rewrite("https://exact.invalid?q=1"),
         "https://m.invalid/?q=1"
     );
-    let _ =
+    let err =
         pm_fetch::verify_sha512("f", b"abc", &"0".repeat(128)).expect_err("sha512 mismatch fails");
-    let _ = http
+    assert!(
+        matches!(
+            err,
+            pm_fetch::FetchError::DigestMismatch {
+                algorithm: "sha512",
+                subject: _,
+                expected: _,
+                found: _
+            }
+        ),
+        "{err}"
+    );
+    let err = http
         .get_ok(&format!("{}/big", big_server.base_url), &[], 64)
         .expect_err("get_ok rejects oversized");
+    assert!(
+        matches!(
+            err,
+            pm_fetch::FetchError::ResponseTooLarge { url: _, limit: 64 }
+        ),
+        "{err}"
+    );
 }

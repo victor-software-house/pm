@@ -123,7 +123,17 @@ fn classifies_packslip_artifact_formats(
     if supported {
         assert_eq!(got.expect("supported"), expected);
     } else {
-        let _ = got.expect_err("unsupported rejected");
+        let err = got.expect_err("unsupported rejected");
+        assert!(
+            matches!(
+                err,
+                FetchError::NoMatchingArtifact {
+                    project: _,
+                    reason: _
+                }
+            ),
+            "{err}"
+        );
     }
 }
 
@@ -153,6 +163,32 @@ fn builds_default_release_file_urls(#[case] project: &str, #[case] expected: Opt
     assert_eq!(
         default_release_file_url(project, "1.0.0", &stmt, "a.tar.gz").as_deref(),
         expected
+    );
+}
+
+fn assert_no_matching_artifact(err: &FetchError) {
+    assert!(
+        matches!(
+            err,
+            FetchError::NoMatchingArtifact {
+                project: _,
+                reason: _
+            }
+        ),
+        "{err}"
+    );
+}
+
+fn assert_packslip_verify(err: &FetchError) {
+    assert!(
+        matches!(
+            err,
+            FetchError::PackslipVerify {
+                project: _,
+                reason: _
+            }
+        ),
+        "{err}"
     );
 }
 
@@ -189,12 +225,23 @@ fn selects_resources_artifacts_and_refuses_exec_and_invalid_sources() {
     }));
 
     // No platform-neutral artifact present.
-    let _ = select_platform_neutral_artifact("github.com/org/pkg", &stmt)
+    let err = select_platform_neutral_artifact("github.com/org/pkg", &stmt)
         .expect_err("platform-specific artifact is not neutral");
+    assert_no_matching_artifact(&err);
 
     // Explicit missing resource fails.
     let req_missing = base_req("github.com/org/pkg", "m", Some("skill/nope"), &skill_proj);
-    let _ = select_packslip_resource(&req_missing, &stmt).expect_err("missing resource fails");
+    let err = select_packslip_resource(&req_missing, &stmt).expect_err("missing resource fails");
+    assert!(
+        matches!(
+            err,
+            FetchError::ResourceNotFound {
+                project: _,
+                resource: _
+            }
+        ),
+        "{err}"
+    );
 
     // Kind-only fallback matches sole nameless resource.
     let req_kind = base_req("github.com/org/pkg", "other", None, &skill_proj);
@@ -211,8 +258,9 @@ fn selects_resources_artifacts_and_refuses_exec_and_invalid_sources() {
 
     // Explicit missing artifact ref fails.
     let badref_res = &stmt.predicate.resources[3];
-    let _ = select_artifact_for_resource("github.com/org/pkg", &stmt, badref_res)
+    let err = select_artifact_for_resource("github.com/org/pkg", &stmt, badref_res)
         .expect_err("missing artifact ref fails");
+    assert_no_matching_artifact(&err);
 
     // Exec resource is refused and empty-source resource errors.
     let mirror = MirrorConfig::default();
@@ -239,7 +287,7 @@ fn selects_resources_artifacts_and_refuses_exec_and_invalid_sources() {
 
     let req_badsrc = base_req("github.com/org/pkg", "badsrc", Some("skill/badsrc"), &nu);
     let badsrc_res = &stmt.predicate.resources[2];
-    let _ = ingest_resource(
+    let err = ingest_resource(
         &EmptyTransport,
         &store,
         &req_badsrc,
@@ -250,6 +298,7 @@ fn selects_resources_artifacts_and_refuses_exec_and_invalid_sources() {
         &mirror,
     )
     .expect_err("empty source must fail");
+    assert_packslip_verify(&err);
 }
 
 #[test]
@@ -285,7 +334,7 @@ fn rejects_size_mismatch_and_missing_resource_fields() {
     }));
     let ok_art = &bad_art_stmt.predicate.artifacts[1];
     let missing_art = &bad_art_stmt.predicate.artifacts[0];
-    let _ = super::download_and_verify_artifact(
+    let err = super::download_and_verify_artifact(
         &EmptyTransport,
         &req,
         &bad_art_stmt,
@@ -293,7 +342,8 @@ fn rejects_size_mismatch_and_missing_resource_fields() {
         &mirror,
     )
     .expect_err("missing subject fails");
-    let _ = super::download_and_verify_artifact(
+    assert_packslip_verify(&err);
+    let err = super::download_and_verify_artifact(
         &OkBytesTransport,
         &req,
         &bad_art_stmt,
@@ -301,7 +351,18 @@ fn rejects_size_mismatch_and_missing_resource_fields() {
         &mirror,
     )
     .expect_err("size mismatch fails");
-    let _ = super::ingest_asset_resource(
+    assert!(
+        matches!(
+            err,
+            FetchError::SizeMismatch {
+                subject: _,
+                expected: _,
+                found: _
+            }
+        ),
+        "{err}"
+    );
+    let err = super::ingest_asset_resource(
         &EmptyTransport,
         &store,
         &req,
@@ -312,7 +373,8 @@ fn rejects_size_mismatch_and_missing_resource_fields() {
         &mirror,
     )
     .expect_err("unsigned asset fails");
-    let _ = super::ingest_archive_resource(
+    assert_packslip_verify(&err);
+    let err = super::ingest_archive_resource(
         &EmptyTransport,
         &store,
         &req,
@@ -323,7 +385,8 @@ fn rejects_size_mismatch_and_missing_resource_fields() {
         &mirror,
     )
     .expect_err("missing archive subpath fails");
-    let _ = super::ingest_repo_resource(
+    assert_packslip_verify(&err);
+    let err = super::ingest_repo_resource(
         &store,
         &req,
         &bad_art_stmt,
@@ -333,6 +396,7 @@ fn rejects_size_mismatch_and_missing_resource_fields() {
         &mirror,
     )
     .expect_err("missing repo subpath fails");
+    assert_packslip_verify(&err);
 }
 
 #[test]
@@ -357,6 +421,16 @@ fn detects_missing_format_and_rejects_neutral_without_format() {
         default_release_file_url("github.com/org/pkg", "1.0.0", &no_fmt_stmt, "a.tar").as_deref(),
         Some("https://github.com/org/pkg/releases/download/v1.0.0/a.tar")
     );
-    let _ = select_platform_neutral_artifact("github.com/org/pkg", &no_fmt_stmt)
+    let err = select_platform_neutral_artifact("github.com/org/pkg", &no_fmt_stmt)
         .expect_err("missing format is not neutral");
+    assert!(
+        matches!(
+            err,
+            FetchError::NoMatchingArtifact {
+                project: _,
+                reason: _
+            }
+        ),
+        "{err}"
+    );
 }

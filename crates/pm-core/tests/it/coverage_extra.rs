@@ -3,7 +3,7 @@
 
 use indoc::formatdoc;
 use pm_core::{
-    EnvMode, LayoutRule, LockedPackage, LockedSigner, Lockfile, Manifest, Projection,
+    CoreError, EnvMode, LayoutRule, LockedPackage, LockedSigner, Lockfile, Manifest, Projection,
     ProjectionRegistry, ProjectionSpec, presets,
 };
 use rstest::rstest;
@@ -170,6 +170,33 @@ fn rejects_invalid_lock_digests(
     );
 }
 
+fn assert_invalid_pin(err: &CoreError) {
+    assert!(
+        matches!(
+            err,
+            CoreError::InvalidPin {
+                package: _,
+                reason: _
+            }
+        ),
+        "{err}"
+    );
+}
+
+fn assert_nested_conflict(err: &CoreError) {
+    assert!(
+        matches!(
+            err,
+            CoreError::NestedConflict {
+                package: _,
+                requester: _,
+                reason: _
+            }
+        ),
+        "{err}"
+    );
+}
+
 #[test]
 fn rejects_missing_lock_pins_for_each_source() {
     // Packslip missing signer.
@@ -177,7 +204,8 @@ fn rejects_missing_lock_pins_for_each_source() {
     let mut e1 = base_packslip_lock();
     e1.signer = None;
     l1.packages.insert("p".to_owned(), e1);
-    let _ = l1.validate().expect_err("missing signer must fail");
+    let err = l1.validate().expect_err("missing signer must fail");
+    assert_invalid_pin(&err);
 
     // Packslip missing both archive_sha256 and source_commit.
     let mut l2 = Lockfile::new();
@@ -185,9 +213,10 @@ fn rejects_missing_lock_pins_for_each_source() {
     e2.archive_sha256 = None;
     e2.source_commit = None;
     l2.packages.insert("p".to_owned(), e2);
-    let _ = l2
+    let err = l2
         .validate()
         .expect_err("missing archive_sha256 and source_commit must fail");
+    assert_invalid_pin(&err);
 
     // OCI missing manifest_digest.
     let mut l3 = Lockfile::new();
@@ -195,9 +224,10 @@ fn rejects_missing_lock_pins_for_each_source() {
     e3.source = format!("oci:ghcr.io/org/pkg@sha256:{}", valid_hash('c'));
     e3.manifest_digest = None;
     l3.packages.insert("p".to_owned(), e3);
-    let _ = l3
+    let err = l3
         .validate()
         .expect_err("missing manifest_digest must fail");
+    assert_invalid_pin(&err);
 
     // Git non-SHA version.
     let mut l4 = Lockfile::new();
@@ -206,7 +236,8 @@ fn rejects_missing_lock_pins_for_each_source() {
     e4.version = "main".to_owned();
     e4.signer = None;
     l4.packages.insert("p".to_owned(), e4);
-    let _ = l4.validate().expect_err("non-sha git version must fail");
+    let err = l4.validate().expect_err("non-sha git version must fail");
+    assert_invalid_pin(&err);
 
     // Valid Git entry passes.
     let mut l5 = Lockfile::new();
@@ -235,7 +266,8 @@ fn rejects_malformed_layout_rules(#[case] layout_line: &str) {
         dir = "custom"
         {layout_line}
     "#};
-    let _ = Manifest::parse(&raw).expect_err("malformed layout rule must fail");
+    let err = Manifest::parse(&raw).expect_err("malformed layout rule must fail");
+    assert!(matches!(err, CoreError::ManifestParse(_)), "{err}");
 }
 
 #[rstest]
@@ -276,9 +308,13 @@ fn rejects_invalid_projection_fields_and_conflicts() {
     // Conflicting merge with built-in preset.
     let mut bad_nu = presets::nu();
     bad_nu.dir = "other-nu".to_owned();
-    let _ = reg
+    let err = reg
         .merge_checked(&bad_nu)
         .expect_err("conflicting builtin merge must fail");
+    assert!(
+        matches!(err, CoreError::InvalidProjection { name: _, reason: _ }),
+        "{err}"
+    );
 
     // Identical merge is a no-op.
     reg.merge_checked(&presets::nu()).expect("identical ok");
@@ -302,53 +338,73 @@ fn rejects_invalid_projection_fields_and_conflicts() {
         env_mode: EnvMode::Set,
         layout: LayoutRule::Any,
     };
-    let _ = reg
+    let err = reg
         .register("other", &dup_dir)
         .expect_err("duplicate projection dir must fail");
+    assert!(
+        matches!(
+            err,
+            CoreError::DuplicateProjectionDir {
+                first: _,
+                second: _,
+                dir: _
+            }
+        ),
+        "{err}"
+    );
+}
 
-    // Invalid names, prefixes, env vars, paths, and layouts.
-    let bad_specs = [
-        ("BadName", "ok", None, None, LayoutRule::Any),
-        ("ok", "", None, None, LayoutRule::Any),
-        ("ok", "/abs", None, None, LayoutRule::Any),
-        ("ok", "a\\b", None, None, LayoutRule::Any),
-        ("ok", "a//b", None, None, LayoutRule::Any),
-        ("ok", "../up", None, None, LayoutRule::Any),
-        ("ok", "bad\tctrl", None, None, LayoutRule::Any),
-        ("ok", "d1", Some("BadPrefix"), None, LayoutRule::Any),
-        ("ok", "d2", None, Some("lower_var"), LayoutRule::Any),
-        (
-            "ok",
-            "d3",
-            None,
-            None,
-            LayoutRule::FileOrEntry {
-                ext: ".nu".to_owned(),
-                entry: "mod.nu".to_owned(),
-            },
-        ),
-        (
-            "ok",
-            "d4",
-            None,
-            None,
-            LayoutRule::DirectoryWith {
-                required: Vec::new(),
-            },
-        ),
-    ];
-    for (name, dir, prefix, env_var, layout) in bad_specs {
-        let spec = ProjectionSpec {
-            dir: dir.to_owned(),
-            resource_prefix: prefix.map(str::to_owned),
-            env_var: env_var.map(str::to_owned),
-            env_mode: EnvMode::Set,
-            layout,
-        };
-        let _ = reg
-            .register(name, &spec)
-            .expect_err(&format!("expected err for {name}/{dir}"));
+#[rstest]
+#[case::bad_name("BadName", "ok", None, None, LayoutRule::Any)]
+#[case::empty_dir("ok", "", None, None, LayoutRule::Any)]
+#[case::abs_dir("ok", "/abs", None, None, LayoutRule::Any)]
+#[case::backslash_dir("ok", "a\\b", None, None, LayoutRule::Any)]
+#[case::double_slash_dir("ok", "a//b", None, None, LayoutRule::Any)]
+#[case::parent_dir("ok", "../up", None, None, LayoutRule::Any)]
+#[case::ctrl_dir("ok", "bad\tctrl", None, None, LayoutRule::Any)]
+#[case::bad_prefix("ok", "d1", Some("BadPrefix"), None, LayoutRule::Any)]
+#[case::lower_env("ok", "d2", None, Some("lower_var"), LayoutRule::Any)]
+#[case::dot_ext(
+    "ok",
+    "d3",
+    None,
+    None,
+    LayoutRule::FileOrEntry {
+        ext: ".nu".to_owned(),
+        entry: "mod.nu".to_owned(),
     }
+)]
+#[case::empty_required(
+    "ok",
+    "d4",
+    None,
+    None,
+    LayoutRule::DirectoryWith {
+        required: Vec::new(),
+    }
+)]
+fn rejects_invalid_projection_specs(
+    #[case] name: &str,
+    #[case] dir: &str,
+    #[case] prefix: Option<&str>,
+    #[case] env_var: Option<&str>,
+    #[case] layout: LayoutRule,
+) {
+    let mut reg = ProjectionRegistry::with_builtins();
+    let spec = ProjectionSpec {
+        dir: dir.to_owned(),
+        resource_prefix: prefix.map(str::to_owned),
+        env_var: env_var.map(str::to_owned),
+        env_mode: EnvMode::Set,
+        layout,
+    };
+    let err = reg
+        .register(name, &spec)
+        .expect_err("invalid projection spec must fail");
+    assert!(
+        matches!(err, CoreError::InvalidProjection { name: _, reason: _ }),
+        "expected InvalidProjection for {name}/{dir}, got {err}"
+    );
 }
 
 #[rstest]
@@ -373,42 +429,99 @@ fn combines_effective_subpath(
 fn rejects_lockfile_invalid_paths_duplicate_mounts_and_bad_version() {
     let mut bad_ver = Lockfile::new();
     bad_ver.version = 99;
-    let _ = bad_ver
+    let err = bad_ver
         .validate()
         .expect_err("unsupported version rejected");
+    assert!(
+        matches!(
+            err,
+            CoreError::UnsupportedLockVersion {
+                found: 99,
+                expected: _
+            }
+        ),
+        "{err}"
+    );
 
     let mut bad_mount = Lockfile::new();
     let mut e_mount = base_packslip_lock();
     e_mount.mount = "../escape".to_owned();
     bad_mount.packages.insert("p".to_owned(), e_mount);
-    let _ = bad_mount.validate().expect_err("bad mount rejected");
+    let err = bad_mount.validate().expect_err("bad mount rejected");
+    assert!(
+        matches!(
+            err,
+            CoreError::InvalidRelativePath {
+                package: _,
+                field: "mount",
+                path: _,
+                reason: _
+            }
+        ),
+        "{err}"
+    );
 
     let mut bad_sub = Lockfile::new();
     let mut e_sub = base_packslip_lock();
     e_sub.subpath = Some("../escape".to_owned());
     bad_sub.packages.insert("p".to_owned(), e_sub);
-    let _ = bad_sub.validate().expect_err("bad subpath rejected");
+    let err = bad_sub.validate().expect_err("bad subpath rejected");
+    assert!(
+        matches!(
+            err,
+            CoreError::InvalidRelativePath {
+                field: "subpath",
+                package: _,
+                path: _,
+                reason: _
+            }
+        ),
+        "{err}"
+    );
 
     let mut bad_res_sub = Lockfile::new();
     let mut entry_res = base_packslip_lock();
     entry_res.resource_subpath = Some("/abs".to_owned());
     bad_res_sub.packages.insert("p".to_owned(), entry_res);
-    let _ = bad_res_sub
+    let err = bad_res_sub
         .validate()
         .expect_err("bad resource_subpath rejected");
+    assert!(
+        matches!(
+            err,
+            CoreError::InvalidRelativePath {
+                field: "resource_subpath",
+                package: _,
+                path: _,
+                reason: _
+            }
+        ),
+        "{err}"
+    );
 
     let mut dup = Lockfile::new();
     let e1 = base_packslip_lock();
     let e2 = base_packslip_lock();
     dup.packages.insert("a".to_owned(), e1);
     dup.packages.insert("b".to_owned(), e2);
-    let _ = dup.validate().expect_err("duplicate lock mount rejected");
+    let err = dup.validate().expect_err("duplicate lock mount rejected");
+    assert!(
+        matches!(
+            err,
+            CoreError::MountConflict {
+                projection: _,
+                mount: _,
+                first: _,
+                second: _
+            }
+        ),
+        "{err}"
+    );
 }
 
 #[test]
-fn resolves_nested_graph_conflicts_and_mount_clashes() {
+fn resolves_nested_graph_mount_clash() {
     let sha_a = valid_sha('a');
-    let sha_b = valid_sha('b');
     let root_raw = formatdoc! {r#"
         [packages.parent]
         source = "git:https://github.com/org/parent.git"
@@ -431,7 +544,7 @@ fn resolves_nested_graph_conflicts_and_mount_clashes() {
         projection = "nu"
         mount = "shared"
     "#};
-    let _ = pm_core::resolve_graph(&root, |pkg| {
+    let err = pm_core::resolve_graph(&root, |pkg| {
         if pkg.key == "parent" {
             Ok(Some(Manifest::parse(&nested_clash).expect("nested")))
         } else {
@@ -439,6 +552,37 @@ fn resolves_nested_graph_conflicts_and_mount_clashes() {
         }
     })
     .expect_err("nested mount clash rejected");
+    assert!(
+        matches!(
+            err,
+            CoreError::MountConflict {
+                projection: _,
+                mount: _,
+                first: _,
+                second: _
+            }
+        ),
+        "{err}"
+    );
+}
+
+#[test]
+fn resolves_nested_graph_package_conflicts() {
+    let sha_a = valid_sha('a');
+    let sha_b = valid_sha('b');
+    let root_raw = formatdoc! {r#"
+        [packages.parent]
+        source = "git:https://github.com/org/parent.git"
+        rev = "{sha_a}"
+        projection = "nu"
+
+        [packages.sibling]
+        source = "git:https://github.com/org/sibling.git"
+        rev = "{sha_a}"
+        projection = "nu"
+        mount = "shared"
+    "#};
+    let root = Manifest::parse(&root_raw).expect("root parses");
 
     // Version conflict on shared package key.
     let nested_conflict = formatdoc! {r#"
@@ -448,7 +592,7 @@ fn resolves_nested_graph_conflicts_and_mount_clashes() {
         projection = "nu"
         mount = "shared"
     "#};
-    let _ = pm_core::resolve_graph(&root, |pkg| {
+    let err = pm_core::resolve_graph(&root, |pkg| {
         if pkg.key == "parent" {
             Ok(Some(Manifest::parse(&nested_conflict).expect("nested")))
         } else {
@@ -456,6 +600,7 @@ fn resolves_nested_graph_conflicts_and_mount_clashes() {
         }
     })
     .expect_err("nested rev conflict rejected");
+    assert_nested_conflict(&err);
 
     // Source conflict on shared package key.
     let nested_source = formatdoc! {r#"
@@ -465,7 +610,7 @@ fn resolves_nested_graph_conflicts_and_mount_clashes() {
         projection = "nu"
         mount = "shared"
     "#};
-    let _ = pm_core::resolve_graph(&root, |pkg| {
+    let err = pm_core::resolve_graph(&root, |pkg| {
         if pkg.key == "parent" {
             Ok(Some(Manifest::parse(&nested_source).expect("nested")))
         } else {
@@ -473,6 +618,7 @@ fn resolves_nested_graph_conflicts_and_mount_clashes() {
         }
     })
     .expect_err("nested source conflict rejected");
+    assert_nested_conflict(&err);
 
     // Projection/mount and subpath mismatch branches.
     let nested_proj = formatdoc! {r#"
@@ -482,7 +628,7 @@ fn resolves_nested_graph_conflicts_and_mount_clashes() {
         projection = "assets"
         mount = "shared"
     "#};
-    let _ = pm_core::resolve_graph(&root, |pkg| {
+    let err = pm_core::resolve_graph(&root, |pkg| {
         if pkg.key == "parent" {
             Ok(Some(Manifest::parse(&nested_proj).expect("nested")))
         } else {
@@ -490,6 +636,7 @@ fn resolves_nested_graph_conflicts_and_mount_clashes() {
         }
     })
     .expect_err("nested projection conflict rejected");
+    assert_nested_conflict(&err);
 
     let nested_sub = formatdoc! {r#"
         [packages.sibling]
@@ -499,7 +646,7 @@ fn resolves_nested_graph_conflicts_and_mount_clashes() {
         mount = "shared"
         subpath = "extra"
     "#};
-    let _ = pm_core::resolve_graph(&root, |pkg| {
+    let err = pm_core::resolve_graph(&root, |pkg| {
         if pkg.key == "parent" {
             Ok(Some(Manifest::parse(&nested_sub).expect("nested")))
         } else {
@@ -507,6 +654,7 @@ fn resolves_nested_graph_conflicts_and_mount_clashes() {
         }
     })
     .expect_err("nested subpath conflict rejected");
+    assert_nested_conflict(&err);
 }
 
 #[rstest]
@@ -517,5 +665,16 @@ fn resolves_nested_graph_conflicts_and_mount_clashes() {
 #[case::empty_oci("oci:")]
 #[case::bad_oci_digest("oci:ghcr.io/org/pkg@sha256:short")]
 fn rejects_invalid_package_sources(#[case] raw: &str) {
-    let _ = pm_core::PackageSource::parse("p", raw).expect_err("invalid source rejected");
+    let err = pm_core::PackageSource::parse("p", raw).expect_err("invalid source rejected");
+    assert!(
+        matches!(
+            err,
+            CoreError::InvalidSource {
+                package: _,
+                source_spec: _,
+                reason: _
+            }
+        ),
+        "{err}"
+    );
 }

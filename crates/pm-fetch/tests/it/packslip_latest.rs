@@ -529,8 +529,31 @@ fn packslip_fetcher_discovers_forge_fallback_domain_list_and_errors() {
     pkg.source = PackageSource::Packslip {
         project: "github.com/example/err500".to_owned(),
     };
-    let _ = pm_fetch::SourceFetcher::fetch(&pm_fetch::PackslipFetcher, &pkg, None, &ctx)
+    let err = pm_fetch::SourceFetcher::fetch(&pm_fetch::PackslipFetcher, &pkg, None, &ctx)
         .expect_err("500 aborts");
+    assert!(
+        matches!(
+            err,
+            FetchError::HttpStatus {
+                url: _,
+                status: 500
+            }
+        ),
+        "{err}"
+    );
+}
+
+fn assert_packslip_verify(err: &FetchError) {
+    assert!(
+        matches!(
+            err,
+            FetchError::PackslipVerify {
+                project: _,
+                reason: _
+            }
+        ),
+        "{err}"
+    );
 }
 
 #[test]
@@ -584,15 +607,18 @@ fn packslip_fetcher_rejects_missing_version_wrong_scheme_and_mismatch() {
         dependencies: Vec::new(),
         requested_by: Vec::new(),
     };
-    let _ = pm_fetch::SourceFetcher::fetch(&pm_fetch::PackslipFetcher, &pkg, None, &ctx)
+    let err = pm_fetch::SourceFetcher::fetch(&pm_fetch::PackslipFetcher, &pkg, None, &ctx)
         .expect_err("missing version fails");
+    assert_packslip_verify(&err);
     pkg.source = PackageSource::Git {
         url: "https://example.invalid/r.git".to_owned(),
     };
-    let _ = pm_fetch::SourceFetcher::fetch(&pm_fetch::PackslipFetcher, &pkg, None, &ctx)
+    let err = pm_fetch::SourceFetcher::fetch(&pm_fetch::PackslipFetcher, &pkg, None, &ctx)
         .expect_err("wrong scheme fails");
-    let _ = pm_fetch::SourceFetcher::latest(&pm_fetch::PackslipFetcher, &pkg, None, &ctx)
+    assert_packslip_verify(&err);
+    let err = pm_fetch::SourceFetcher::latest(&pm_fetch::PackslipFetcher, &pkg, None, &ctx)
         .expect_err("wrong scheme latest fails");
+    assert_packslip_verify(&err);
 
     let ps_opts = PackslipOptions {
         mirror: &mirror,
@@ -612,8 +638,22 @@ fn packslip_fetcher_rejects_missing_version_wrong_scheme_and_mismatch() {
         pubkey: Some(&pubkey_text),
         previous_signer: None,
     };
-    let _ = fetch_packslip_from_bundle(&transport, &store, &mismatch_req, &bundle, &ps_opts)
+    let err = fetch_packslip_from_bundle(&transport, &store, &mismatch_req, &bundle, &ps_opts)
         .expect_err("bundle version mismatch fails");
+    assert_packslip_verify(&err);
+}
+
+fn assert_release_list_err(err: &FetchError) {
+    assert!(
+        matches!(
+            err,
+            FetchError::ReleaseList {
+                project: _,
+                reason: _
+            }
+        ),
+        "{err}"
+    );
 }
 
 #[test]
@@ -663,16 +703,18 @@ fn verify_release_list_and_bundle_reject_wrong_project_missing_version_and_rollb
         pubkey: Some(&pubkey_text),
         previous_signer: None,
     };
-    let _ = verify_and_resolve_release_list(&wrong_proj, &list_bundle, now, &opts)
+    let err = verify_and_resolve_release_list(&wrong_proj, &list_bundle, now, &opts)
         .expect_err("wrong project fails");
+    assert_release_list_err(&err);
 
     let missing_ver = PackslipRequest {
         project: "mise.jdx.dev",
         version: "9.9.9",
         ..wrong_proj
     };
-    let _ = verify_and_resolve_release_list(&missing_ver, &list_bundle, now, &opts)
+    let err = verify_and_resolve_release_list(&missing_ver, &list_bundle, now, &opts)
         .expect_err("missing version fails");
+    assert_release_list_err(&err);
 
     let prev = LockedSigner {
         scheme: "sigstore-key".to_owned(),
@@ -691,8 +733,9 @@ fn verify_release_list_and_bundle_reject_wrong_project_missing_version_and_rollb
         previous_signer: Some(&prev),
         ..wrong_proj
     };
-    let _ = verify_and_resolve_release_list(&rollback, &list_bundle, now, &opts)
+    let err = verify_and_resolve_release_list(&rollback, &list_bundle, now, &opts)
         .expect_err("sequence rollback fails");
+    assert_release_list_err(&err);
 
     let stmt = build_archive_statement(
         "github.com/example/right",
@@ -705,6 +748,16 @@ fn verify_release_list_and_bundle_reject_wrong_project_missing_version_and_rollb
     );
     let bundle = sign_bundle(&stmt, &secret).expect("sign bundle");
     let transport = InMemoryTransport::new([]);
-    let _ = fetch_packslip_from_bundle(&transport, &store, &wrong_proj, &bundle, &opts)
+    let err = fetch_packslip_from_bundle(&transport, &store, &wrong_proj, &bundle, &opts)
         .expect_err("bundle wrong project fails");
+    assert!(
+        matches!(
+            err,
+            FetchError::PackslipVerify {
+                project: _,
+                reason: _
+            }
+        ),
+        "{err}"
+    );
 }

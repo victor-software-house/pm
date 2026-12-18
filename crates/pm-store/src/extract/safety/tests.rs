@@ -12,7 +12,7 @@ use super::{
     ExtractBudget, apply_exec_mode, copy_bounded, create_safe_dir_all, prepare_parent_for_write,
     resolve_stripped_root, sanitize_archive_path, validate_safe_symlink, write_regular_file,
 };
-use crate::StripPrefix;
+use crate::{StoreError, StripPrefix};
 
 #[rstest]
 #[case::simple("a/b.txt", Some("a/b.txt"))]
@@ -29,7 +29,17 @@ fn accepts_safe_archive_paths(#[case] raw: &str, #[case] expected: Option<&str>)
 #[case::absolute("/etc/passwd")]
 #[case::parent("../escape")]
 fn rejects_unsafe_archive_paths(#[case] raw: &str) {
-    let _ = sanitize_archive_path(Path::new(raw), raw).expect_err("unsafe path rejected");
+    let err = sanitize_archive_path(Path::new(raw), raw).expect_err("unsafe path rejected");
+    assert!(
+        matches!(
+            err,
+            StoreError::UnsafeArchiveEntry {
+                entry: _,
+                reason: _
+            }
+        ),
+        "{err}"
+    );
 }
 
 #[rstest]
@@ -42,7 +52,17 @@ fn validates_symlink_targets(#[case] entry: &str, #[case] target: &str, #[case] 
     if valid {
         got.expect("valid symlink");
     } else {
-        let _ = got.expect_err("escaping symlink rejected");
+        let err = got.expect_err("escaping symlink rejected");
+        assert!(
+            matches!(
+                err,
+                StoreError::UnsafeArchiveEntry {
+                    entry: _,
+                    reason: _
+                }
+            ),
+            "{err}"
+        );
     }
 }
 
@@ -53,10 +73,30 @@ fn checks_safe_dirs_duplicates_modes_and_strip_root() {
     let dest = root.dir("dest");
     root.file("dest/blocker", "not a dir\n");
 
-    let _ = create_safe_dir_all(&dest, Path::new("blocker/child"))
+    let err = create_safe_dir_all(&dest, Path::new("blocker/child"))
         .expect_err("cannot traverse regular file");
-    let _ = prepare_parent_for_write(&dest, Path::new("blocker"))
+    assert!(
+        matches!(
+            err,
+            StoreError::UnsafeArchiveEntry {
+                entry: _,
+                reason: _
+            }
+        ),
+        "{err}"
+    );
+    let err = prepare_parent_for_write(&dest, Path::new("blocker"))
         .expect_err("duplicate entry rejected");
+    assert!(
+        matches!(
+            err,
+            StoreError::UnsafeArchiveEntry {
+                entry: _,
+                reason: _
+            }
+        ),
+        "{err}"
+    );
 
     let target = prepare_parent_for_write(&dest, Path::new("bin/run.sh")).expect("new path ok");
     write_regular_file(&target, b"#!/bin/sh\n", 0o755).expect("write exec ok");
