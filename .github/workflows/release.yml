@@ -20,10 +20,10 @@ jobs:
       pull-requests: write # the Version PR without the App
       id-token: write # every job requests it for the release mirror and keyless signing
       attestations: write # attests the tarballs packslip lists
-    uses: victor-software-house/verctl/.github/workflows/release.yml@3c2af6971e7cc9b87fb7658ea5c7dc17284fe761 # v0.10.0-rc.2
+    uses: victor-software-house/verctl/.github/workflows/release.yml@45f0b31cf0d1f79a0df78039c4fef284131f2c27 # v0.10.0-rc.13
     with:
-      mise-version: 2026.12.2
-      mise-env: ci
+      mise-version: 2026.12.11
+      mise-env: ci,release
       crates-io-trusted-publishing: false
     secrets:
       app-client-id: ${{ secrets.CHANGESET_VERSION_APP_CLIENT_ID }}
