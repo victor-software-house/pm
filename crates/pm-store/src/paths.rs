@@ -1,10 +1,18 @@
 //! Directory paths for the `pm` store, roots, and locks.
 
-use std::os::unix::fs::PermissionsExt as _;
+use std::fs::OpenOptions;
+use std::io::{self, Write as _};
 use std::path::{Path, PathBuf};
-use std::{env, fs};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::{env, fs, process};
+
+use unixd_os::private::{
+    PathError, ensure_private_dir as ensure_unixd_private_dir, sync_dir, sync_file_barrier,
+};
 
 use crate::error::StoreError;
+
+static ATOMIC_WRITE_SEQ: AtomicU64 = AtomicU64::new(1);
 
 /// Resolved filesystem paths used by `pm-store`.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -170,8 +178,52 @@ fn resolve_xdg(
 }
 
 fn ensure_private_dir(dir: &Path) -> Result<(), StoreError> {
-    fs::create_dir_all(dir).map_err(|err| StoreError::io(dir, err))?;
-    fs::set_permissions(dir, fs::Permissions::from_mode(0o700))
-        .map_err(|err| StoreError::io(dir, err))?;
-    Ok(())
+    ensure_unixd_private_dir(dir).map_err(|err| {
+        if let PathError::Io(source) = err {
+            StoreError::io(dir, source)
+        } else {
+            StoreError::io(dir, io::Error::other(err))
+        }
+    })
+}
+
+/// Atomically writes `bytes` to `path`, syncing file data and parent dir.
+///
+/// # Errors
+///
+/// Returns [`StoreError::Io`] on directory creation, file write, sync, or
+/// rename failures.
+pub fn write_atomic_file(path: &Path, bytes: &[u8]) -> Result<(), StoreError> {
+    let parent = path
+        .parent()
+        .filter(|dir| !dir.as_os_str().is_empty())
+        .unwrap_or(Path::new("."));
+    fs::create_dir_all(parent).map_err(|err| StoreError::io(parent, err))?;
+    let file_name = path
+        .file_name()
+        .and_then(|os| os.to_str())
+        .unwrap_or("atomic");
+    let seq = ATOMIC_WRITE_SEQ.fetch_add(1, Ordering::Relaxed);
+    let tmp = parent.join(format!(".{file_name}.tmp.{}.{seq}", process::id()));
+
+    let mut file = OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(&tmp)
+        .map_err(|err| StoreError::io(&tmp, err))?;
+    if let Err(err) = file
+        .write_all(bytes)
+        .and_then(|()| sync_file_barrier(&file))
+    {
+        drop(file);
+        let _ = fs::remove_file(&tmp);
+        return Err(StoreError::io(&tmp, err));
+    }
+    drop(file);
+
+    fs::rename(&tmp, path).map_err(|err| {
+        let _ = fs::remove_file(&tmp);
+        StoreError::io(path, err)
+    })?;
+    sync_dir(parent).map_err(|err| StoreError::io(parent, err))
 }

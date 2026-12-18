@@ -575,3 +575,77 @@ fn dynamic_completions_resolve_projections_and_packages() {
     assert!(manifest_matches.contains("alt-pack\tassets"));
     assert!(!manifest_matches.contains("kiban-rules"));
 }
+
+#[test]
+fn upward_config_dir_discovery_and_conflict_rejection() {
+    let env = TestEnv::new().expect("test env");
+    let (repo_url, sha) = env
+        .create_git_repo("nested-skill", &[("SKILL.md", "# Nested\n")])
+        .expect("git fixture");
+
+    fs::create_dir_all(env.project_dir.join(".git")).expect("create git marker");
+    fs::create_dir_all(env.project_dir.join(".config")).expect("create config dir");
+    fs::write(
+        env.project_dir.join(".config/pm.toml"),
+        formatdoc! {r#"
+            [packages.nested-skill]
+            source = "git:{repo_url}"
+            rev = "{sha}"
+            projection = "skills"
+        "#},
+    )
+    .expect("write .config/pm.toml");
+
+    let subdir = env.project_dir.join("crates/app");
+    fs::create_dir_all(&subdir).expect("create nested subdir");
+
+    let sync_out = Command::new(env!("CARGO_BIN_EXE_pm"))
+        .current_dir(&subdir)
+        .args(["sync", "--local", "--json"])
+        .env("PM_STORE_DIR", &env.store_dir)
+        .env("PM_STATE_DIR", &env.state_dir)
+        .env("XDG_CONFIG_HOME", &env.config_dir)
+        .output()
+        .expect("run nested pm sync");
+    let sync_json: Value =
+        serde_json::from_str(&assert_ok(&sync_out, "nested .config/pm.toml sync")).expect("json");
+    assert_eq!(sync_json["package_count"], 1);
+    assert!(
+        env.project_dir.join(".config/pm.lock").is_file(),
+        "lockfile sits beside .config/pm.toml"
+    );
+    assert!(
+        env.project_dir
+            .join(".pm/skills/nested-skill/SKILL.md")
+            .is_file(),
+        "--local mounts at project root above .config/"
+    );
+    assert!(
+        !env.project_dir.join(".config/.pm").exists(),
+        ".config must not receive .pm"
+    );
+
+    fs::write(env.project_dir.join("pm.toml"), "[packages]\n").expect("write conflicting root");
+    let conflict_out = Command::new(env!("CARGO_BIN_EXE_pm"))
+        .current_dir(&subdir)
+        .args(["lock"])
+        .env("PM_STORE_DIR", &env.store_dir)
+        .env("PM_STATE_DIR", &env.state_dir)
+        .env("XDG_CONFIG_HOME", &env.config_dir)
+        .output()
+        .expect("run conflicting lock");
+    assert_eq!(conflict_out.status.code(), Some(2));
+    assert!(String::from_utf8_lossy(&conflict_out.stderr).contains("multiple config files found"));
+
+    let empty_dir = env.temp.path().join("outside-project");
+    fs::create_dir_all(&empty_dir).expect("create empty dir");
+    let store_out = Command::new(env!("CARGO_BIN_EXE_pm"))
+        .current_dir(&empty_dir)
+        .args(["store", "status", "--json"])
+        .env("PM_STORE_DIR", &env.store_dir)
+        .env("PM_STATE_DIR", &env.state_dir)
+        .env("XDG_CONFIG_HOME", &env.config_dir)
+        .output()
+        .expect("run store status outside project");
+    let _ = assert_ok(&store_out, "store status outside project");
+}

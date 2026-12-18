@@ -6,6 +6,7 @@ use std::os::unix::fs::PermissionsExt as _;
 use std::path::{Path, PathBuf};
 
 use blake3::Hasher;
+use unixd_os::private::sync_dir;
 
 use crate::error::StoreError;
 use crate::paths::StorePaths;
@@ -216,8 +217,7 @@ pub fn remove_readonly_tree(root: &Path) -> Result<(), StoreError> {
 }
 
 pub(crate) fn fsync_dir(dir: &Path) -> Result<(), StoreError> {
-    let handle = File::open(dir).map_err(|err| StoreError::io(dir, err))?;
-    handle.sync_all().map_err(|err| StoreError::io(dir, err))
+    sync_dir(dir).map_err(|err| StoreError::io(dir, err))
 }
 
 fn normalized_file_mode(meta: &fs::Metadata) -> u32 {

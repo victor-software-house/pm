@@ -8,15 +8,18 @@ use std::path::{Path, PathBuf};
 
 use anyhow::Result;
 use pm_fetch::{FetchEngine, HttpTransport, ReqwestTransport, SourceFetcher};
-use pm_store::{FsStore, GcMode, TreeStore, active_env_vars, store_gc, store_status, verify_tree};
+use pm_store::{
+    FsStore, GcMode, StorePaths, TreeStore, active_env_vars, store_gc, store_status, verify_tree,
+};
 
 use crate::cli::{
     AddArgs, Cli, Command, EnvArgs, EnvShell, PathArgs, RemoveArgs, StoreArgs, StoreCommand,
     SyncArgs,
 };
 use crate::context::{
-    LockMode, OfflineMode, PlacementChoice, ProfileTarget, ProjectContext, load_lockfile,
-    load_manifest, load_optional_lockfile, runtime_error, usage_error,
+    LockMode, ManifestLookup, OfflineMode, PlacementChoice, ProfileTarget, ProjectContext,
+    discover_store_paths, load_lockfile, load_manifest, load_optional_lockfile, runtime_error,
+    usage_error,
 };
 use crate::manifest_edit::{
     StagedManifest, resolve_package_key, stage_add_package, stage_remove_package, write_text_atomic,
@@ -82,40 +85,40 @@ pub(crate) fn execute(cli: Cli) -> Result<Report> {
     match cli.command {
         Command::Completion(command) => Ok(Report::Script(command.script("pm")?)),
         Command::Lock => {
-            let ctx = ProjectContext::discover(target)?;
+            let ctx = ProjectContext::discover(target, ManifestLookup::RequireExisting)?;
             run_lock(&ctx).map(Report::Lock)
         }
         Command::Sync(args) => {
-            let ctx = ProjectContext::discover(target)?;
+            let ctx = ProjectContext::discover(target, ManifestLookup::RequireExisting)?;
             run_sync(&ctx, &args).map(Report::Sync)
         }
         Command::Add(args) => {
-            let ctx = ProjectContext::discover(target)?;
+            let ctx = ProjectContext::discover(target, ManifestLookup::DefaultInCwd)?;
             run_add(&ctx, &args).map(Report::Sync)
         }
         Command::Remove(args) => {
-            let ctx = ProjectContext::discover(target)?;
+            let ctx = ProjectContext::discover(target, ManifestLookup::RequireExisting)?;
             run_remove(&ctx, &args).map(Report::Sync)
         }
         Command::Env(args) => {
-            let ctx = ProjectContext::discover(target)?;
+            let ctx = ProjectContext::discover(target, ManifestLookup::RequireExisting)?;
             run_env(&ctx, &args).map(Report::Env)
         }
         Command::Path(args) => {
-            let ctx = ProjectContext::discover(target)?;
+            let ctx = ProjectContext::discover(target, ManifestLookup::RequireExisting)?;
             run_path(&ctx, &args).map(Report::Path)
         }
         Command::List => {
-            let ctx = ProjectContext::discover(target)?;
+            let ctx = ProjectContext::discover(target, ManifestLookup::RequireExisting)?;
             run_list(&ctx).map(Report::List)
         }
         Command::Verify => {
-            let ctx = ProjectContext::discover(target)?;
+            let ctx = ProjectContext::discover(target, ManifestLookup::RequireExisting)?;
             run_verify(&ctx).map(Report::Verify)
         }
         Command::Store(args) => {
-            let ctx = ProjectContext::discover(target)?;
-            run_store(&ctx, &args)
+            let paths = discover_store_paths()?;
+            run_store(&paths, &args)
         }
     }
 }
@@ -394,10 +397,10 @@ fn run_verify(ctx: &ProjectContext) -> Result<VerifyReport> {
     })
 }
 
-fn run_store(ctx: &ProjectContext, args: &StoreArgs) -> Result<Report> {
+fn run_store(paths: &StorePaths, args: &StoreArgs) -> Result<Report> {
     match &args.command {
         StoreCommand::Status => {
-            let status = store_status(&ctx.paths)
+            let status = store_status(paths)
                 .map_err(|err| runtime_error(format!("failed to scan store: {err}")))?;
             Ok(Report::StoreStatus(StoreStatusReport {
                 store_dir: status.store_dir.display().to_string(),
@@ -411,7 +414,7 @@ fn run_store(ctx: &ProjectContext, args: &StoreArgs) -> Result<Report> {
         }
         StoreCommand::Gc(gc_args) => {
             let mode = if gc_args.dry_run.dry_run { GcMode::DryRun } else { GcMode::Apply };
-            let report = store_gc(&ctx.paths, mode)
+            let report = store_gc(paths, mode)
                 .map_err(|err| runtime_error(format!("store gc failed: {err}")))?;
             Ok(Report::StoreGc(StoreGcReport {
                 dry_run: gc_args.dry_run.dry_run,

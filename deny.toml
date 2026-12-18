@@ -46,13 +46,16 @@ deny = [
     { crate = "unixd-os", wrappers = ["pm-store"], reason = "OS locking stays isolated in pm-store" },
 ]
 skip = [
-    { crate = "syn@2", reason = "zeroize_derive pulled by zip 9.9.0 still requires syn 2" },
-    { crate = "const-oid@0.9.6", reason = "sigstore 0.16 pulled by packslip 1.11.6 requires const-oid 0.9 while packslip uses 0.10" },
-    { crate = "der@0.7.10", reason = "sigstore 0.16 pulled by packslip 1.11.6 requires der 0.7 while x509-cert 0.3 uses 0.8" },
-    { crate = "der_derive@0.7.3", reason = "der 0.7 pulled by sigstore 0.16 requires der_derive 0.7 while der 0.8 uses 0.8" },
-    { crate = "spki@0.7.3", reason = "sigstore 0.16 pulled by packslip 1.11.6 requires spki 0.7 while x509-cert 0.3 uses 0.8" },
-    { crate = "untrusted@0.7.1", reason = "aws-lc-rs 1.19 requires untrusted 0.7 while rustls-webpki 0.103 requires 0.9" },
-    { crate = "x509-cert@0.2.5", reason = "sigstore 0.16 pulled by packslip 1.11.6 requires x509-cert 0.2 while packslip uses 0.3" },
+    { crate = "syn@2", reason = "curve25519-dalek-derive 0.1.1 and zeroize_derive pulled by packslip 1.12.1 and zip 9.10.0 still require syn 2" },
+    { crate = "const-oid@0.9.6", reason = "cms 0.2.3 pulled by sigstore-tsa 0.18.0 requires const-oid 0.9 while x509-cert 0.3 uses 0.10" },
+    { crate = "der@0.7.10", reason = "cms 0.2.3 pulled by sigstore-tsa 0.18.0 requires der 0.7 while x509-cert 0.3 uses 0.8" },
+    { crate = "der_derive@0.7.3", reason = "der 0.7 pulled by cms 0.2.3 requires der_derive 0.7 while der 0.8 uses 0.8" },
+    { crate = "spki@0.7.3", reason = "cms 0.2.3 pulled by sigstore-tsa 0.18.0 requires spki 0.7 while x509-cert 0.3 uses 0.8" },
+    { crate = "untrusted@0.7.1", reason = "aws-lc-rs 1.20 requires untrusted 0.7 while rustls-webpki 0.103 requires 0.9" },
+    { crate = "windows-link@0.2.1", reason = "jiff 1.1.1 and windows-sys 0.61.2 require windows-link 0.2 while newer windows-sys uses 0.101" },
+    { crate = "windows-link@0.100.0", reason = "jni 0.22.5 pulled by rustls-platform-verifier 0.7.1 requires windows-link 0.100 while windows-sys 0.101 uses 0.101" },
+    { crate = "windows-sys@0.61.2", reason = "tokio, rustix, mio, tempfile, and rustls-platform-verifier require windows-sys 0.61 while dirs-sys 0.5 and zip 9.10 use 0.101" },
+    { crate = "x509-cert@0.2.5", reason = "cms 0.2.3 pulled by sigstore-tsa 0.18.0 requires x509-cert 0.2 while sigstore 0.18 uses 0.3" },
 ]
 
 # Declarations repeated outside [workspace.dependencies], and unused entries.
