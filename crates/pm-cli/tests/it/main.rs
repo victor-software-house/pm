@@ -177,15 +177,18 @@ fn custom_projection_env_shells_path_and_optional_nushell_import() {
         && nu_check.status.success()
     {
         let nu_env_file = env.root.file("pm-env.nu", format!("{env_nu}\n"));
+        let nu_cfg_file = env.root.file("pm-config.nu", "");
         let nu_out = Command::new("nu")
-            .arg("-n")
+            .env("XDG_CONFIG_HOME", &env.config_dir)
             .arg("--env-config")
             .arg(&nu_env_file)
+            .arg("--config")
+            .arg(&nu_cfg_file)
             .arg("-c")
             .arg("use vsh; vsh hello")
             .output()
             .expect("run nu");
-        assert_eq!(assert_ok(&nu_out, "nu -n use vsh").trim(), "hi");
+        assert_eq!(assert_ok(&nu_out, "nu use vsh").trim(), "hi");
     }
 }
 

@@ -450,7 +450,7 @@ fn select_packages(manifest: &Manifest, requested: &[String]) -> Result<Vec<Stri
 fn check_upstream_versions(
     ctx: &ProjectContext,
     manifest: &Manifest,
-    lockfile: Option<&pm_core::Lockfile>,
+    lockfile: Option<&Lockfile>,
     selected: &[String],
     backend: &dyn WorkspaceBackend,
 ) -> Result<Vec<UpstreamCheck>> {
