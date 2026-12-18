@@ -288,7 +288,7 @@ fn oci_fetcher_runs_against_in_memory_transport_without_tcp() {
 }
 
 #[test]
-fn rewrites_bearer_token_url_with_regex_and_sends_explicit_basic_auth() {
+fn rewrites_bearer_token_url_without_leaking_origin_basic_auth() {
     use std::collections::BTreeMap;
     use std::fs;
 
@@ -319,14 +319,11 @@ fn rewrites_bearer_token_url_with_regex_and_sends_explicit_basic_auth() {
 
     let server = spawn_http_server(4, move |path, headers| {
         if path.starts_with("/token") {
-            let has_basic = headers
-                .get("authorization")
-                .is_some_and(|val| val == "Basic cm9ib3Q6c2VjcmV0");
-            if !has_basic {
+            if headers.contains_key("authorization") {
                 return MockResponse {
                     status: 403,
                     headers: Vec::new(),
-                    body: Vec::new(),
+                    body: b"origin basic auth leaked to mirror".to_vec(),
                 };
             }
             return MockResponse::ok_json(
@@ -382,11 +379,110 @@ fn rewrites_bearer_token_url_with_regex_and_sends_explicit_basic_auth() {
         mirror: &mirror,
         credentials: OciCredentials::Explicit(&cred),
     };
-    let fetched = fetch_oci(&http, &store, &req).expect("mirrored bearer token auth succeeds");
+    let fetched = fetch_oci(&http, &store, &req).expect("mirrored bearer fetch succeeds");
     assert_eq!(fetched.manifest_digest, manifest_digest);
     insta::assert_snapshot!(
         fs::read_to_string(fetched.stored.path.join("a.txt")).expect("read mirrored file"),
         @"mirrored ok"
+    );
+    verify_tree(&paths, &fetched.stored.tree_blake3).expect("store verifies");
+}
+
+#[test]
+fn sends_explicit_basic_auth_to_matching_unrewritten_registry_token_host() {
+    use std::fs;
+
+    let suite = ctl_fixture::suite!();
+    let root = suite.scenario("same-host-bearer");
+    let (paths, store) = crate::test_store_in(&root);
+    let http = ReqwestTransport::new().expect("reqwest transport");
+    let mirror = MirrorConfig::default();
+    let layer_tar = build_tar(&[("pack/a.txt", b"direct ok\n")]).expect("tar");
+    let layer_hex = sha256_hex(&layer_tar);
+    let layer_digest = format!("sha256:{layer_hex}");
+    let manifest_bytes = serde_json::to_vec(&json!({
+        "schemaVersion": 2,
+        "config": {
+            "mediaType": "application/vnd.oci.empty.v1+json",
+            "digest": "sha256:44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+            "size": 2
+        },
+        "layers": [{
+            "mediaType": "application/vnd.oci.image.layer.v1.tar",
+            "digest": layer_digest,
+            "size": layer_tar.len(),
+        }]
+    }))
+    .expect("manifest json");
+    let manifest_digest = format!("sha256:{}", sha256_hex(&manifest_bytes));
+    let manifest_path = format!("/v2/org/pack/manifests/{manifest_digest}");
+    let blob_path = format!("/v2/org/pack/blobs/{layer_digest}");
+
+    let server = spawn_http_server(4, move |path, headers| {
+        if path.starts_with("/token") {
+            let has_basic = headers
+                .get("authorization")
+                .is_some_and(|val| val == "Basic cm9ib3Q6c2VjcmV0");
+            if !has_basic {
+                return MockResponse {
+                    status: 403,
+                    headers: Vec::new(),
+                    body: Vec::new(),
+                };
+            }
+            return MockResponse::ok_json(
+                serde_json::to_vec(&json!({ "token": "tok-direct" })).unwrap_or_default(),
+            );
+        }
+        let authed = headers
+            .get("authorization")
+            .is_some_and(|val| val == "Bearer tok-direct");
+        if !authed && path == manifest_path {
+            let host = headers.get("host").map_or("", String::as_str);
+            return MockResponse {
+                status: 401,
+                headers: vec![(
+                    "WWW-Authenticate".to_owned(),
+                    format!(
+                        r#"Bearer realm="http://{host}/token",service="{host}",scope="repository:org/pack:pull""#
+                    ),
+                )],
+                body: Vec::new(),
+            };
+        }
+        if path == manifest_path {
+            return MockResponse::ok_json(manifest_bytes.clone());
+        }
+        if path == blob_path {
+            return MockResponse::ok(layer_tar.clone());
+        }
+        MockResponse::not_found()
+    })
+    .expect("spawn registry server");
+
+    let registry_host = server
+        .base_url
+        .strip_prefix("http://")
+        .expect("http scheme");
+    let reference = format!("{registry_host}/org/pack");
+    let cred = RegistryCredential::UsernamePassword {
+        username: "robot".to_owned(),
+        password: "secret".to_owned(),
+    };
+    let req = OciRequest {
+        reference: &reference,
+        digest: Some(&manifest_digest),
+        strip_prefix: StripPrefix::Auto,
+        pin_policy: PinPolicy::Locked,
+        transport: OciTransport::AllowHttpForLoopback,
+        mirror: &mirror,
+        credentials: OciCredentials::Explicit(&cred),
+    };
+    let fetched = fetch_oci(&http, &store, &req).expect("direct bearer auth succeeds");
+    assert_eq!(fetched.manifest_digest, manifest_digest);
+    insta::assert_snapshot!(
+        fs::read_to_string(fetched.stored.path.join("a.txt")).expect("read direct file"),
+        @"direct ok"
     );
     verify_tree(&paths, &fetched.stored.tree_blake3).expect("store verifies");
 }

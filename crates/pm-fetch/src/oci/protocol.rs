@@ -190,12 +190,12 @@ pub(super) fn get_with_oci_auth(
     let Some(challenge) = first.headers.get("www-authenticate") else {
         return Ok(first);
     };
-    let cred = lookup_credential(registry, credentials);
     if is_basic_challenge(challenge) {
-        if let Some(ref reg_cred) = cred
-            && is_safe_url(url, oci_transport)
+        if is_safe_url(url, oci_transport)
+            && let Some(target_host) = url_authority(url)
+            && let Some(reg_cred) = lookup_scoped_credential(registry, &target_host, credentials)
         {
-            let basic = encode_basic_header(reg_cred);
+            let basic = encode_basic_header(&reg_cred);
             return send_with_auth_header(transport, url, headers, &basic, max_bytes);
         }
         return Ok(first);
@@ -205,9 +205,23 @@ pub(super) fn get_with_oci_auth(
         return Ok(first);
     };
     let token_url = mirror.rewrite(&raw_token_url);
-    let token_bytes = if let Some(ref reg_cred) = cred
-        && is_safe_url(&token_url, oci_transport)
+    let token_cred = if is_safe_url(&token_url, oci_transport)
+        && let Some(token_host) = url_authority(&token_url)
     {
+        let registry_same = url_authority(url).is_some_and(|h| h.eq_ignore_ascii_case(registry));
+        let token_same = url_authority(&raw_token_url).as_deref() == Some(token_host.as_str());
+        if registry_same && token_same {
+            lookup_scoped_credential(registry, registry, credentials)
+        } else if matches!(credentials, OciCredentials::DockerConfig) {
+            lookup_docker_credential(&token_host)
+        } else {
+            None
+        }
+    } else {
+        None
+    };
+
+    let token_bytes = if let Some(ref reg_cred) = token_cred {
         let basic = encode_basic_header(reg_cred);
         transport.get_ok(
             &token_url,
@@ -233,19 +247,38 @@ pub(super) fn get_with_oci_auth(
     send_with_optional_auth(transport, url, headers, bearer_token.as_deref(), max_bytes)
 }
 
-fn lookup_credential(registry: &str, source: OciCredentials<'_>) -> Option<RegistryCredential> {
+fn url_authority(raw: &str) -> Option<String> {
+    let (_, rest) = raw.split_once("://")?;
+    let authority = rest.split(['/', '?', '#']).next()?;
+    let host_port = authority
+        .rsplit_once('@')
+        .map_or(authority, |(_, tail)| tail);
+    (!host_port.is_empty()).then(|| host_port.to_ascii_lowercase())
+}
+
+fn lookup_scoped_credential(
+    registry: &str,
+    target_host: &str,
+    source: OciCredentials<'_>,
+) -> Option<RegistryCredential> {
     match source {
         OciCredentials::None => None,
-        OciCredentials::Explicit(cred) => Some(cred.clone()),
-        OciCredentials::DockerConfig => match docker_credential::get_credential(registry) {
-            Ok(DockerCredential::UsernamePassword(username, password)) => {
-                Some(RegistryCredential::UsernamePassword { username, password })
-            }
-            Ok(DockerCredential::IdentityToken(token)) => {
-                Some(RegistryCredential::IdentityToken(token))
-            }
-            Err(_) => None,
-        },
+        OciCredentials::Explicit(cred) => target_host
+            .eq_ignore_ascii_case(registry)
+            .then(|| cred.clone()),
+        OciCredentials::DockerConfig => lookup_docker_credential(target_host),
+    }
+}
+
+fn lookup_docker_credential(host: &str) -> Option<RegistryCredential> {
+    match docker_credential::get_credential(host) {
+        Ok(DockerCredential::UsernamePassword(username, password)) => {
+            Some(RegistryCredential::UsernamePassword { username, password })
+        }
+        Ok(DockerCredential::IdentityToken(token)) => {
+            Some(RegistryCredential::IdentityToken(token))
+        }
+        Err(_) => None,
     }
 }
 

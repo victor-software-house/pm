@@ -67,3 +67,70 @@ fn scopes_auth_headers_strictly_by_https_host(
         .collect();
     assert_eq!(got, expected_owned);
 }
+
+#[test]
+fn strips_custom_sensitive_headers_on_cross_origin_redirect() {
+    use pm_fetch::{HttpTransport as _, ReqwestTransport};
+
+    use crate::{MockResponse, spawn_http_server};
+
+    let target_server = spawn_http_server(1, |_path, headers| {
+        for forbidden in [
+            "authorization",
+            "proxy-authorization",
+            "cookie",
+            "private-token",
+            "cf-access-client-id",
+            "cf-access-client-secret",
+        ] {
+            if headers.contains_key(forbidden) {
+                return MockResponse {
+                    status: 403,
+                    headers: Vec::new(),
+                    body: format!("leaked header: {forbidden}").into_bytes(),
+                };
+            }
+        }
+        MockResponse::ok(b"redirected ok".to_vec())
+    })
+    .expect("spawn target server");
+
+    let location = format!("{}/final", target_server.base_url);
+    let origin_server = spawn_http_server(1, move |_path, headers| {
+        let saw_private = headers
+            .get("private-token")
+            .is_some_and(|val| val == "gl-secret");
+        let saw_cf = headers
+            .get("cf-access-client-secret")
+            .is_some_and(|val| val == "cf-secret");
+        if !saw_private || !saw_cf {
+            return MockResponse {
+                status: 400,
+                headers: Vec::new(),
+                body: b"missing origin headers".to_vec(),
+            };
+        }
+        MockResponse {
+            status: 302,
+            headers: vec![("Location".to_owned(), location.clone())],
+            body: Vec::new(),
+        }
+    })
+    .expect("spawn origin server");
+
+    let http = ReqwestTransport::new().expect("reqwest transport");
+    let resp = http
+        .get(
+            &format!("{}/start", origin_server.base_url),
+            &[
+                ("Authorization", "Bearer tok"),
+                ("PRIVATE-TOKEN", "gl-secret"),
+                ("CF-Access-Client-Id", "cf-id"),
+                ("CF-Access-Client-Secret", "cf-secret"),
+            ],
+            1024,
+        )
+        .expect("redirect request succeeds");
+    assert_eq!(resp.status, 200);
+    assert_eq!(resp.body, b"redirected ok");
+}

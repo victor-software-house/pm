@@ -5,17 +5,19 @@
 //! Rejects traversal and `.git` entries, caps depth and bytes, and stores via
 //! [`TreeStore::ingest_directory`].
 
+use std::collections::BTreeSet;
 use std::ffi::OsStr;
 use std::fmt;
-use std::fs::{self, File};
+use std::fs::{self, OpenOptions};
 use std::io::Write as _;
 use std::num::NonZeroU32;
 use std::os::unix::ffi::OsStrExt as _;
 use std::os::unix::fs::{PermissionsExt as _, symlink};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicBool;
 
 use gix::bstr::ByteSlice as _;
+use gix::hash::oid as GixOid;
 use gix::objs::tree::EntryKind;
 use gix::progress::Discard;
 use gix::protocol::handshake::Ref as HandshakeRef;
@@ -162,7 +164,17 @@ pub fn fetch_git(
     let stage_tree = temp.path().join("tree");
     fs::create_dir(&stage_tree).map_err(|err| FetchError::io(&stage_tree, err))?;
     let mut written_bytes = 0_u64;
-    materialize_tree(&repo, &tree, &stage_tree, url, 0, &mut written_bytes)?;
+    let mut pending_symlinks = Vec::new();
+    materialize_tree(
+        &repo,
+        &tree,
+        &stage_tree,
+        url,
+        0,
+        &mut written_bytes,
+        &mut pending_symlinks,
+    )?;
+    write_pending_symlinks(url, &pending_symlinks)?;
 
     let stored = store.ingest_directory(&stage_tree)?;
     Ok(FetchedGit { stored, commit_sha })
@@ -188,7 +200,7 @@ fn resolve_remote_ref(url: &str, rev: &str) -> Result<String, FetchError> {
         format!("refs/heads/{rev}"),
         format!("refs/tags/{rev}"),
     ];
-    let mut matched: Option<ObjectId> = None;
+    let mut matches: BTreeSet<ObjectId> = BTreeSet::new();
     for remote_ref in &ref_map.remote_refs {
         let (name, target, peeled) = match remote_ref {
             HandshakeRef::Direct {
@@ -211,21 +223,31 @@ fn resolve_remote_ref(url: &str, rev: &str) -> Result<String, FetchError> {
                 target: _,
             } => continue,
         };
-        if candidates.iter().any(|cand| name == cand.as_bytes()) {
-            matched = peeled.or(target);
-            if matched.is_some() {
-                break;
-            }
+        if candidates.iter().any(|cand| name == cand.as_bytes())
+            && let Some(oid) = peeled.or(target)
+        {
+            matches.insert(oid);
         }
     }
 
-    matched
-        .map(|oid| oid.to_string())
-        .ok_or_else(|| FetchError::GitCommand {
+    match matches.len() {
+        0 => Err(FetchError::GitCommand {
             url: url.to_owned(),
             command: "ls-remote".to_owned(),
             reason: format!("remote ref '{rev}' not found"),
-        })
+        }),
+        1 => Ok(matches
+            .into_iter()
+            .next()
+            .map_or_else(String::new, |oid| oid.to_string())),
+        count => Err(FetchError::GitCommand {
+            url: url.to_owned(),
+            command: "ls-remote".to_owned(),
+            reason: format!(
+                "remote ref '{rev}' is ambiguous on remote (matched {count} commits); pass a full ref or commit SHA"
+            ),
+        }),
+    }
 }
 
 fn fetch_commit_into_bare(
@@ -286,6 +308,7 @@ fn materialize_tree(
     url: &str,
     depth: usize,
     written_bytes: &mut u64,
+    pending_symlinks: &mut Vec<(PathBuf, Vec<u8>)>,
 ) -> Result<(), FetchError> {
     if depth > MAX_TREE_DEPTH {
         return Err(FetchError::GitCommand {
@@ -295,6 +318,9 @@ fn materialize_tree(
         });
     }
 
+    let mut seen_exact: BTreeSet<Vec<u8>> = BTreeSet::new();
+    let mut seen_folded: BTreeSet<String> = BTreeSet::new();
+
     for entry_res in tree.iter() {
         let entry = entry_res.map_err(|err| git_err(url, "tree_entry", err))?;
         let raw_name = entry.filename().as_bytes();
@@ -303,6 +329,7 @@ fn materialize_tree(
             || raw_name == b".."
             || raw_name == b".git"
             || raw_name.contains(&b'/')
+            || raw_name.contains(&b'\\')
             || raw_name.contains(&0)
         {
             return Err(FetchError::GitCommand {
@@ -314,6 +341,17 @@ fn materialize_tree(
                 ),
             });
         }
+        let folded = entry.filename().to_str_lossy().to_ascii_lowercase();
+        if !seen_exact.insert(raw_name.to_vec()) || !seen_folded.insert(folded) {
+            return Err(FetchError::GitCommand {
+                url: url.to_owned(),
+                command: "materialize".to_owned(),
+                reason: format!(
+                    "duplicate or colliding git tree entry '{}'",
+                    entry.filename().to_str_lossy()
+                ),
+            });
+        }
         let target = dest.join(OsStr::from_bytes(raw_name));
         match entry.mode().kind() {
             EntryKind::Tree => {
@@ -321,41 +359,87 @@ fn materialize_tree(
                 let child = repo
                     .find_tree(entry.oid())
                     .map_err(|err| git_err(url, "find_tree", err))?;
-                materialize_tree(repo, &child, &target, url, depth + 1, written_bytes)?;
+                materialize_tree(
+                    repo,
+                    &child,
+                    &target,
+                    url,
+                    depth + 1,
+                    written_bytes,
+                    pending_symlinks,
+                )?;
             }
             EntryKind::Blob | EntryKind::BlobExecutable => {
-                let blob = repo
-                    .find_blob(entry.oid())
-                    .map_err(|err| git_err(url, "find_blob", err))?;
-                let next_total = written_bytes
-                    .saturating_add(u64::try_from(blob.data.len()).unwrap_or(u64::MAX));
-                if next_total > MAX_ARTIFACT_BYTES {
-                    return Err(FetchError::ResponseTooLarge {
-                        url: url.to_owned(),
-                        limit: MAX_ARTIFACT_BYTES,
-                    });
-                }
-                *written_bytes = next_total;
-                let mut file = File::create(&target).map_err(|err| FetchError::io(&target, err))?;
-                file.write_all(&blob.data)
-                    .map_err(|err| FetchError::io(&target, err))?;
                 let mode =
                     if entry.mode().kind() == EntryKind::BlobExecutable { 0o755 } else { 0o644 };
-                fs::set_permissions(&target, fs::Permissions::from_mode(mode))
-                    .map_err(|err| FetchError::io(&target, err))?;
+                write_blob_file(repo, entry.oid(), &target, url, mode, written_bytes)?;
             }
             EntryKind::Link => {
                 let blob = repo
                     .find_blob(entry.oid())
                     .map_err(|err| git_err(url, "find_blob", err))?;
-                let link_target = OsStr::from_bytes(&blob.data);
-                symlink(link_target, &target).map_err(|err| FetchError::io(&target, err))?;
+                if blob.data.contains(&0) {
+                    return Err(FetchError::GitCommand {
+                        url: url.to_owned(),
+                        command: "materialize".to_owned(),
+                        reason: format!(
+                            "git symlink '{}' contains NUL byte",
+                            entry.filename().to_str_lossy()
+                        ),
+                    });
+                }
+                pending_symlinks.push((target, blob.data.clone()));
             }
             EntryKind::Commit => {
                 // Skip submodule gitlink entries rather than fetching nested
                 // repos.
             }
         }
+    }
+    Ok(())
+}
+
+fn write_blob_file(
+    repo: &Repository,
+    oid: &GixOid,
+    target: &Path,
+    url: &str,
+    mode: u32,
+    written_bytes: &mut u64,
+) -> Result<(), FetchError> {
+    let blob = repo
+        .find_blob(oid)
+        .map_err(|err| git_err(url, "find_blob", err))?;
+    let next_total =
+        written_bytes.saturating_add(u64::try_from(blob.data.len()).unwrap_or(u64::MAX));
+    if next_total > MAX_ARTIFACT_BYTES {
+        return Err(FetchError::ResponseTooLarge {
+            url: url.to_owned(),
+            limit: MAX_ARTIFACT_BYTES,
+        });
+    }
+    *written_bytes = next_total;
+    let mut file = OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(target)
+        .map_err(|err| FetchError::io(target, err))?;
+    file.write_all(&blob.data)
+        .map_err(|err| FetchError::io(target, err))?;
+    file.set_permissions(fs::Permissions::from_mode(mode))
+        .map_err(|err| FetchError::io(target, err))
+}
+
+fn write_pending_symlinks(url: &str, links: &[(PathBuf, Vec<u8>)]) -> Result<(), FetchError> {
+    for (target, raw_link) in links {
+        if fs::symlink_metadata(target).is_ok() {
+            return Err(FetchError::GitCommand {
+                url: url.to_owned(),
+                command: "materialize".to_owned(),
+                reason: format!("symlink path '{}' already exists", target.display()),
+            });
+        }
+        symlink(OsStr::from_bytes(raw_link), target).map_err(|err| FetchError::io(target, err))?;
     }
     Ok(())
 }
@@ -367,3 +451,6 @@ fn git_err(url: &str, command: &str, err: impl fmt::Display) -> FetchError {
         reason: err.to_string(),
     }
 }
+
+#[cfg(test)]
+mod tests;

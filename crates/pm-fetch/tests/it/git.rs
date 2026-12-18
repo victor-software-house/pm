@@ -92,3 +92,44 @@ fn rejects_branch_under_locked_and_fetches_exact_sha_without_dot_git() {
     );
     verify_tree(&paths, &fetched.stored.tree_blake3).expect("git store tree verifies");
 }
+
+#[test]
+fn rejects_ambiguous_branch_and_tag_name_until_qualified() {
+    let suite = suite!();
+    let (_paths, store) = test_store_in(&suite.scenario("store"));
+    let mirror = MirrorConfig::default();
+
+    let repo = TestRepo::init_branch(suite.scenario("ambig-git"), "v1");
+    let tag_sha = repo.file("a.txt", "tag commit\n").commit("first");
+    repo.annotated_tag("v1", "tag v1");
+    let branch_sha = repo.file("a.txt", "branch commit\n").commit("second");
+    assert_ne!(tag_sha, branch_sha);
+    let repo_url = repo.path().display().to_string();
+
+    let err = fetch_git(&store, &repo_url, "v1", PinPolicy::AllowResolve, &mirror)
+        .expect_err("ambiguous branch/tag name must fail");
+    assert!(
+        err.to_string().contains("ambiguous"),
+        "unexpected error: {err}"
+    );
+
+    let by_branch = fetch_git(
+        &store,
+        &repo_url,
+        "refs/heads/v1",
+        PinPolicy::AllowResolve,
+        &mirror,
+    )
+    .expect("qualified branch resolves");
+    assert_eq!(by_branch.commit_sha, branch_sha);
+
+    let by_tag = fetch_git(
+        &store,
+        &repo_url,
+        "refs/tags/v1",
+        PinPolicy::AllowResolve,
+        &mirror,
+    )
+    .expect("qualified tag resolves");
+    assert_eq!(by_tag.commit_sha, tag_sha);
+}

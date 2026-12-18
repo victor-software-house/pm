@@ -15,8 +15,27 @@ use reqwest::redirect::Policy as RedirectPolicy;
 use crate::error::FetchError;
 use crate::transport::{HttpResponse, HttpTransport};
 
+const MAX_REDIRECTS: usize = 10;
+
 fn user_agent() -> String {
     format!("pm-fetch/{}", env!("CARGO_PKG_VERSION"))
+}
+
+fn is_sensitive_header(name: &str) -> bool {
+    name.eq_ignore_ascii_case("authorization")
+        || name.eq_ignore_ascii_case("proxy-authorization")
+        || name.eq_ignore_ascii_case("cookie")
+        || name.eq_ignore_ascii_case("private-token")
+        || name.eq_ignore_ascii_case("cf-access-client-id")
+        || name.eq_ignore_ascii_case("cf-access-client-secret")
+}
+
+fn url_origin(url: &Url) -> (String, Option<String>, Option<u16>) {
+    (
+        url.scheme().to_ascii_lowercase(),
+        url.host_str().map(str::to_ascii_lowercase),
+        url.port_or_known_default(),
+    )
 }
 
 /// Host-scoped authentication tokens for private releases and mirrors.
@@ -169,7 +188,7 @@ impl ReqwestTransport {
     /// Returns [`FetchError::Http`] if TLS or client setup fails.
     pub fn with_auth(auth: HttpAuthConfig) -> Result<Self, FetchError> {
         let client = Client::builder()
-            .redirect(RedirectPolicy::limited(10))
+            .redirect(RedirectPolicy::none())
             .connect_timeout(Duration::from_secs(15))
             .timeout(Duration::from_secs(120))
             .user_agent(user_agent())
@@ -189,57 +208,104 @@ impl HttpTransport for ReqwestTransport {
         headers: &[(&str, &str)],
         max_bytes: u64,
     ) -> Result<HttpResponse, FetchError> {
-        let mut req = self.client.get(url);
-        for (name, value) in headers {
-            req = req.header(*name, *value);
-        }
-        for (name, value) in self.auth.headers_for_url(url, headers) {
-            req = req.header(name, value);
-        }
-
-        let resp = req.send().map_err(|err| FetchError::Http {
+        let mut current_url = Url::parse(url).map_err(|err| FetchError::Http {
             url: url.to_owned(),
             reason: err.to_string(),
         })?;
+        let initial_origin = url_origin(&current_url);
 
-        let status = resp.status().as_u16();
-        let mut lower_headers = BTreeMap::new();
-        for (name, value) in resp.headers() {
-            if let Ok(val) = value.to_str() {
-                lower_headers.insert(name.as_str().to_ascii_lowercase(), val.to_owned());
+        for hop in 0..=MAX_REDIRECTS {
+            let same_origin = url_origin(&current_url) == initial_origin;
+            let forwarded: Vec<(&str, &str)> = headers
+                .iter()
+                .copied()
+                .filter(|(name, _)| same_origin || !is_sensitive_header(name))
+                .collect();
+
+            let mut req = self.client.get(current_url.clone());
+            for (name, value) in &forwarded {
+                req = req.header(*name, *value);
             }
-        }
+            for (name, value) in self.auth.headers_for_url(current_url.as_str(), &forwarded) {
+                req = req.header(name, value);
+            }
 
-        if let Some(len) = resp.content_length()
-            && len > max_bytes
-        {
-            return Err(FetchError::ResponseTooLarge {
-                url: url.to_owned(),
-                limit: max_bytes,
-            });
-        }
-
-        let mut body = Vec::new();
-        let mut limited = resp.take(max_bytes.saturating_add(1));
-        limited
-            .read_to_end(&mut body)
-            .map_err(|err| FetchError::Http {
-                url: url.to_owned(),
+            let resp = req.send().map_err(|err| FetchError::Http {
+                url: current_url.to_string(),
                 reason: err.to_string(),
             })?;
 
-        let actual = u64::try_from(body.len()).unwrap_or(u64::MAX);
-        if actual > max_bytes {
-            return Err(FetchError::ResponseTooLarge {
-                url: url.to_owned(),
-                limit: max_bytes,
+            let status = resp.status().as_u16();
+            if matches!(status, 301 | 302 | 303 | 307 | 308)
+                && let Some(loc_val) = resp.headers().get("location")
+            {
+                if hop == MAX_REDIRECTS {
+                    return Err(FetchError::Http {
+                        url: url.to_owned(),
+                        reason: format!("exceeded max redirects ({MAX_REDIRECTS})"),
+                    });
+                }
+                let loc = loc_val.to_str().map_err(|err| FetchError::Http {
+                    url: current_url.to_string(),
+                    reason: format!("invalid redirect Location header: {err}"),
+                })?;
+                let next = current_url.join(loc).map_err(|err| FetchError::Http {
+                    url: current_url.to_string(),
+                    reason: format!("invalid redirect target '{loc}': {err}"),
+                })?;
+                if current_url.scheme() == "https" && next.scheme() != "https" {
+                    return Err(FetchError::Http {
+                        url: current_url.to_string(),
+                        reason: "refusing HTTPS redirect downgrade".to_owned(),
+                    });
+                }
+                current_url = next;
+                continue;
+            }
+
+            let mut lower_headers = BTreeMap::new();
+            for (name, value) in resp.headers() {
+                if let Ok(val) = value.to_str() {
+                    lower_headers.insert(name.as_str().to_ascii_lowercase(), val.to_owned());
+                }
+            }
+
+            if let Some(len) = resp.content_length()
+                && len > max_bytes
+            {
+                return Err(FetchError::ResponseTooLarge {
+                    url: current_url.to_string(),
+                    limit: max_bytes,
+                });
+            }
+
+            let mut body = Vec::new();
+            let mut limited = resp.take(max_bytes.saturating_add(1));
+            limited
+                .read_to_end(&mut body)
+                .map_err(|err| FetchError::Http {
+                    url: current_url.to_string(),
+                    reason: err.to_string(),
+                })?;
+
+            let actual = u64::try_from(body.len()).unwrap_or(u64::MAX);
+            if actual > max_bytes {
+                return Err(FetchError::ResponseTooLarge {
+                    url: current_url.to_string(),
+                    limit: max_bytes,
+                });
+            }
+
+            return Ok(HttpResponse {
+                status,
+                headers: lower_headers,
+                body,
             });
         }
 
-        Ok(HttpResponse {
-            status,
-            headers: lower_headers,
-            body,
+        Err(FetchError::Http {
+            url: url.to_owned(),
+            reason: format!("exceeded max redirects ({MAX_REDIRECTS})"),
         })
     }
 }
