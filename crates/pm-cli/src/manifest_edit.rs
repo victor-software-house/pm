@@ -1,7 +1,7 @@
 //! Comment-preserving `pm.toml` edits using `toml_edit`.
 
+use std::fs;
 use std::path::Path;
-use std::{fs, process};
 
 use anyhow::Result;
 use pm_core::Manifest;
@@ -172,18 +172,6 @@ pub(crate) fn stage_remove_package(manifest_path: &Path, key: &str) -> Result<St
 }
 
 pub(crate) fn write_text_atomic(path: &Path, content: &str) -> Result<()> {
-    let parent = path.parent().unwrap_or_else(|| Path::new("."));
-    fs::create_dir_all(parent)
-        .map_err(|err| runtime_error(format!("failed to create {}: {err}", parent.display())))?;
-    let file_name = path
-        .file_name()
-        .and_then(|os| os.to_str())
-        .unwrap_or("pm.toml");
-    let tmp = parent.join(format!(".{file_name}.tmp.{}", process::id()));
-    fs::write(&tmp, content)
-        .map_err(|err| runtime_error(format!("failed to write {}: {err}", tmp.display())))?;
-    fs::rename(&tmp, path).map_err(|err| {
-        let _ = fs::remove_file(&tmp);
-        runtime_error(format!("failed to replace {}: {err}", path.display()))
-    })
+    pm_store::write_atomic_file(path, content.as_bytes())
+        .map_err(|err| runtime_error(format!("failed to write {}: {err}", path.display())))
 }

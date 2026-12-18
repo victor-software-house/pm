@@ -25,6 +25,7 @@ ctl-core = { workspace = true, features = [
   "app",
   "completion",
   "describe",
+  "input-toml",
   "skill",
   "usage",
 ] }

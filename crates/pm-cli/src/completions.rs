@@ -8,7 +8,7 @@ use std::{env, fs};
 use ctl_core::completion::{ArgValueCompleter, CompletionCandidate, candidate, value_completer};
 use pm_core::{Lockfile, Manifest, Projection, ProjectionRegistry};
 
-use crate::context::{ProfileTarget, ProjectContext};
+use crate::context::{ManifestLookup, ProfileTarget, ProjectContext};
 
 /// Lists preset and custom projection names.
 pub(crate) fn projection_completer() -> ArgValueCompleter {
@@ -69,7 +69,7 @@ fn projection_help(projection: &Projection) -> String {
 fn completion_context() -> Option<ProjectContext> {
     let args: Vec<OsString> = env::args_os().collect();
     let target = resolve_profile_target(&args);
-    ProjectContext::discover(target).ok()
+    ProjectContext::discover(target, ManifestLookup::RequireExisting).ok()
 }
 
 fn resolve_profile_target(args: &[OsString]) -> ProfileTarget {

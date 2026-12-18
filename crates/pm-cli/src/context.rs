@@ -6,6 +6,7 @@ use std::{env, fs};
 
 use anyhow::Result;
 use ctl_core::app::CommandError;
+use ctl_core::input::{ConfigSearch, Input, LocatedConfig};
 use pm_core::{LayoutMode, Lockfile, Manifest};
 use pm_store::{RootPlacement, StorePaths};
 
@@ -16,7 +17,7 @@ const USAGE_EXIT_CODE: NonZeroU8 = NonZeroU8::MIN.saturating_add(1);
 pub(crate) fn usage_error(message: impl Into<String>) -> anyhow::Error {
     anyhow::Error::new(
         CommandError::new(message)
-            .kind("usage")
+            .code("usage")
             .exit_code(USAGE_EXIT_CODE),
     )
 }
@@ -24,7 +25,7 @@ pub(crate) fn usage_error(message: impl Into<String>) -> anyhow::Error {
 /// Builds a runtime or verification error with exit code `1`.
 #[must_use]
 pub(crate) fn runtime_error(message: impl Into<String>) -> anyhow::Error {
-    anyhow::Error::new(CommandError::new(message).kind("runtime"))
+    anyhow::Error::new(CommandError::new(message).code("runtime"))
 }
 
 /// Whether network access is permitted.
@@ -62,10 +63,23 @@ pub(crate) enum PlacementChoice {
     ForceLocal,
 }
 
+/// Whether manifest discovery fails closed or defaults to `./pm.toml` when
+/// absent.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum ManifestLookup {
+    /// Fail when no `.config/pm.toml` or `pm.toml` exists inside the repository
+    /// boundary.
+    RequireExisting,
+    /// Allow falling back to `<cwd>/pm.toml` (for commands that create a
+    /// manifest).
+    DefaultInCwd,
+}
+
 /// Selects between a project manifest and the global profile.
 #[derive(Debug, Clone)]
 pub(crate) enum ProfileTarget {
-    /// Project manifest at an explicit path or `./pm.toml`.
+    /// Project manifest at an explicit path or discovered upward via
+    /// `ctl-core`.
     Project(Option<PathBuf>),
     /// Global profile under `$XDG_CONFIG_HOME/pm/`.
     Global,
@@ -80,11 +94,16 @@ pub(crate) struct ProjectContext {
     pub(crate) paths: StorePaths,
 }
 
+/// Resolves store paths for commands that operate directly on the shared store.
+pub(crate) fn discover_store_paths() -> Result<StorePaths> {
+    StorePaths::from_env()
+        .map_err(|err| runtime_error(format!("failed to resolve pm store paths: {err}")))
+}
+
 impl ProjectContext {
     /// Resolves store paths and manifest/lockfile paths from CLI flags and env.
-    pub(crate) fn discover(target: ProfileTarget) -> Result<Self> {
-        let paths = StorePaths::from_env()
-            .map_err(|err| runtime_error(format!("failed to resolve pm store paths: {err}")))?;
+    pub(crate) fn discover(target: ProfileTarget, lookup: ManifestLookup) -> Result<Self> {
+        let paths = discover_store_paths()?;
 
         match target {
             ProfileTarget::Global => {
@@ -99,21 +118,31 @@ impl ProjectContext {
                 })
             }
             ProfileTarget::Project(manifest_override) => {
-                let manifest_path = manifest_override.map_or_else(
-                    || {
-                        env::current_dir()
-                            .map(|dir| dir.join("pm.toml"))
-                            .map_err(|err| {
-                                runtime_error(format!("failed to read working directory: {err}"))
-                            })
-                    },
-                    Ok,
-                )?;
-                let project_root = manifest_path
+                let cwd = env::current_dir().map_err(|err| {
+                    runtime_error(format!("failed to read working directory: {err}"))
+                })?;
+                let (manifest_path, project_root) = match (manifest_override.as_deref(), lookup) {
+                    (Some(_), _) | (None, ManifestLookup::RequireExisting) => {
+                        Input::resolve_config(
+                            manifest_override.as_deref(),
+                            &cwd,
+                            "pm",
+                            ConfigSearch::project(),
+                        )
+                        .map_err(|err| usage_error(err.to_string()))?
+                        .into_parts()
+                    }
+                    (None, ManifestLookup::DefaultInCwd) => {
+                        Input::locate_config(&cwd, "pm", ConfigSearch::project())
+                            .map_err(|err| usage_error(err.to_string()))?
+                            .map_or_else(|| (cwd.join("pm.toml"), cwd), LocatedConfig::into_parts)
+                    }
+                };
+                let lock_dir = manifest_path
                     .parent()
-                    .filter(|parent| !parent.as_os_str().is_empty())
-                    .map_or_else(|| PathBuf::from("."), Path::to_path_buf);
-                let lock_path = project_root.join("pm.lock");
+                    .filter(|dir| !dir.as_os_str().is_empty())
+                    .unwrap_or(Path::new("."));
+                let lock_path = lock_dir.join("pm.lock");
                 Ok(Self {
                     manifest_path,
                     lock_path,
@@ -152,10 +181,12 @@ impl ProjectContext {
 
 /// Reads and validates `pm.toml`.
 pub(crate) fn load_manifest(path: &Path) -> Result<Manifest> {
-    let raw = fs::read_to_string(path)
-        .map_err(|err| usage_error(format!("failed to read {}: {err}", path.display())))?;
-    Manifest::parse(&raw)
-        .map_err(|err| usage_error(format!("invalid manifest {}: {err}", path.display())))
+    let input = Input::open(path).map_err(|err| usage_error(err.to_string()))?;
+    let manifest: Manifest = input.parse().map_err(|err| usage_error(err.to_string()))?;
+    manifest
+        .validate()
+        .map_err(|err| usage_error(format!("invalid manifest {}: {err}", path.display())))?;
+    Ok(manifest)
 }
 
 /// Reads and validates `pm.lock`, returning `None` if the file does not exist.

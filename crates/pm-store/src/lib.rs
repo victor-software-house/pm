@@ -42,7 +42,7 @@ pub use extract::{
 pub use gc::{GcMode, GcReport, StoreStatus, store_gc, store_status};
 pub use hash::{hash_tree, remove_readonly_tree, set_tree_readonly, tree_size_bytes, verify_tree};
 pub use layout::validate_layout;
-pub use paths::{StorePaths, manifest_hash, path_hash32};
+pub use paths::{StorePaths, manifest_hash, path_hash32, write_atomic_file};
 pub use project::{
     MaterializedLink, MaterializedRoot, ProjectionMount, RootPlacement, active_env_vars,
     materialize_root, resolve_root_path,
