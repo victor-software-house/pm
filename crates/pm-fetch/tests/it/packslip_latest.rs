@@ -4,8 +4,9 @@ use std::collections::BTreeMap;
 
 use ctl_fixture::suite;
 use jiff::Timestamp;
-use packslip::minisign::SecretKey;
+use packslip::minisign::{SecretKey, key_id_hex};
 use packslip::model::{RELEASES_PREDICATE_TYPE, STATEMENT_TYPE};
+use pm_core::{LockedSigner, PackageSource, ResolvedPackage, presets};
 use pm_fetch::{
     FetchError, LogPolicy, MirrorConfig, MirrorMode, PackslipOptions, PackslipRequest,
     TrustRootSource, fetch_packslip_from_bundle, sha256_hex, verify_and_resolve_release_list,
@@ -13,7 +14,7 @@ use pm_fetch::{
 use serde_json::{Value, json};
 
 use super::packslip_source::{build_archive_statement, key_identity_json, sample_key};
-use crate::{MockResponse, build_tar, sign_bundle, test_store_in};
+use crate::{InMemoryTransport, MockResponse, build_tar, sign_bundle, test_store_in};
 
 fn sample_release_list_statement(secret: &SecretKey, bundle_sha: &str) -> Value {
     let yanked_sha = "b".repeat(64);
@@ -247,10 +248,10 @@ fn packslip_latest_parses_forge_release_json(
     #[case] body: &str,
     #[case] expected_version: &str,
 ) {
-    let suite = ctl_fixture::suite!();
-    let (_paths, store) = crate::test_store_in(&suite.scenario("store"));
+    let suite = suite!();
+    let (_paths, store) = test_store_in(&suite.scenario("store"));
     let mirror = MirrorConfig::default();
-    let transport = crate::InMemoryTransport::new([(
+    let transport = InMemoryTransport::new([(
         expected_url.to_owned(),
         MockResponse::ok(body.as_bytes().to_vec()),
     )]);
@@ -267,9 +268,9 @@ fn packslip_latest_parses_forge_release_json(
         store: &store,
         options: &opts,
     };
-    let pkg = pm_core::ResolvedPackage {
+    let pkg = ResolvedPackage {
         key: "pkg".to_owned(),
-        source: pm_core::PackageSource::Packslip {
+        source: PackageSource::Packslip {
             project: project.to_owned(),
         },
         raw_source: format!("packslip:{project}"),
@@ -295,8 +296,8 @@ fn packslip_latest_parses_forge_release_json(
 
 #[test]
 fn packslip_latest_picks_highest_non_yanked_domain_version() {
-    let suite = ctl_fixture::suite!();
-    let (_paths, store) = crate::test_store_in(&suite.scenario("store"));
+    let suite = suite!();
+    let (_paths, store) = test_store_in(&suite.scenario("store"));
     let secret = sample_key(31);
     let pubkey_text = secret.public_key().to_file();
     let list_stmt = json!({
@@ -336,7 +337,7 @@ fn packslip_latest_picks_highest_non_yanked_domain_version() {
         }
     });
     let list_bundle = sign_bundle(&list_stmt, &secret).expect("sign release list");
-    let transport = crate::InMemoryTransport::new([(
+    let transport = InMemoryTransport::new([(
         "https://mise.jdx.dev/.well-known/packslip.json".to_owned(),
         MockResponse::ok(list_bundle.into_bytes()),
     )]);
@@ -354,9 +355,9 @@ fn packslip_latest_picks_highest_non_yanked_domain_version() {
         store: &store,
         options: &opts,
     };
-    let pkg = pm_core::ResolvedPackage {
+    let pkg = ResolvedPackage {
         key: "mise".to_owned(),
-        source: pm_core::PackageSource::Packslip {
+        source: PackageSource::Packslip {
             project: "mise.jdx.dev".to_owned(),
         },
         raw_source: "packslip:mise.jdx.dev".to_owned(),
@@ -396,10 +397,10 @@ fn is_newer_semver_rejects_downgrades(
 
 #[test]
 fn packslip_latest_rejects_mismatched_monorepo_subpath_tag() {
-    let suite = ctl_fixture::suite!();
-    let (_paths, store) = crate::test_store_in(&suite.scenario("store"));
+    let suite = suite!();
+    let (_paths, store) = test_store_in(&suite.scenario("store"));
     let mirror = MirrorConfig::default();
-    let transport = crate::InMemoryTransport::new([(
+    let transport = InMemoryTransport::new([(
         "https://api.github.com/repos/example/mono/releases?per_page=100".to_owned(),
         MockResponse::ok(br#"[{"tag_name":"other-lib-v3.0.0"}]"#.to_vec()),
     )]);
@@ -416,9 +417,9 @@ fn packslip_latest_rejects_mismatched_monorepo_subpath_tag() {
         store: &store,
         options: &opts,
     };
-    let pkg = pm_core::ResolvedPackage {
+    let pkg = ResolvedPackage {
         key: "nu-lib".to_owned(),
-        source: pm_core::PackageSource::Packslip {
+        source: PackageSource::Packslip {
             project: "github.com/example/mono/nu-lib".to_owned(),
         },
         raw_source: "packslip:github.com/example/mono/nu-lib".to_owned(),
@@ -447,8 +448,8 @@ fn packslip_latest_rejects_mismatched_monorepo_subpath_tag() {
 
 #[test]
 fn packslip_fetcher_discovers_forge_fallback_domain_list_and_errors() {
-    let suite = ctl_fixture::suite!();
-    let (_paths, store) = crate::test_store_in(&suite.scenario("store"));
+    let suite = suite!();
+    let (_paths, store) = test_store_in(&suite.scenario("store"));
     let secret = sample_key(42);
     let pubkey_text = secret.public_key().to_file();
     let archive = build_tar(&[("pkg-1.0.0/mod.nu", b"export def ok [] { 1 }\n")]).expect("tar");
@@ -463,7 +464,7 @@ fn packslip_fetcher_discovers_forge_fallback_domain_list_and_errors() {
         &secret,
     );
     let bundle = sign_bundle(&stmt, &secret).expect("sign bundle");
-    let transport = crate::InMemoryTransport::new([
+    let transport = InMemoryTransport::new([
         (
             "https://github.com/example/fb/releases/download/v1.0.0/packslip.sigstore.json"
                 .to_owned(),
@@ -502,9 +503,9 @@ fn packslip_fetcher_discovers_forge_fallback_domain_list_and_errors() {
         store: &store,
         options: &opts,
     };
-    let mut pkg = pm_core::ResolvedPackage {
+    let mut pkg = ResolvedPackage {
         key: "fb".to_owned(),
-        source: pm_core::PackageSource::Packslip {
+        source: PackageSource::Packslip {
             project: "github.com/example/fb".to_owned(),
         },
         raw_source: "packslip:github.com/example/fb".to_owned(),
@@ -525,7 +526,7 @@ fn packslip_fetcher_discovers_forge_fallback_domain_list_and_errors() {
     assert_eq!(fetched.locked.version, "1.0.0");
 
     // Non-404 status aborts immediately.
-    pkg.source = pm_core::PackageSource::Packslip {
+    pkg.source = PackageSource::Packslip {
         project: "github.com/example/err500".to_owned(),
     };
     let _ = pm_fetch::SourceFetcher::fetch(&pm_fetch::PackslipFetcher, &pkg, None, &ctx)
@@ -534,8 +535,8 @@ fn packslip_fetcher_discovers_forge_fallback_domain_list_and_errors() {
 
 #[test]
 fn packslip_fetcher_rejects_missing_version_wrong_scheme_and_mismatch() {
-    let suite = ctl_fixture::suite!();
-    let (_paths, store) = crate::test_store_in(&suite.scenario("store"));
+    let suite = suite!();
+    let (_paths, store) = test_store_in(&suite.scenario("store"));
     let secret = sample_key(43);
     let pubkey_text = secret.public_key().to_file();
     let archive = build_tar(&[("pkg-1.0.0/mod.nu", b"export def ok [] { 1 }\n")]).expect("tar");
@@ -550,7 +551,7 @@ fn packslip_fetcher_rejects_missing_version_wrong_scheme_and_mismatch() {
         &secret,
     );
     let bundle = sign_bundle(&stmt, &secret).expect("sign bundle");
-    let transport = crate::InMemoryTransport::new([]);
+    let transport = InMemoryTransport::new([]);
     let mirror = MirrorConfig::default();
     let opts = pm_fetch::FetchOptions {
         mirror: &mirror,
@@ -565,9 +566,9 @@ fn packslip_fetcher_rejects_missing_version_wrong_scheme_and_mismatch() {
         store: &store,
         options: &opts,
     };
-    let mut pkg = pm_core::ResolvedPackage {
+    let mut pkg = ResolvedPackage {
         key: "fb".to_owned(),
-        source: pm_core::PackageSource::Packslip {
+        source: PackageSource::Packslip {
             project: "github.com/example/fb".to_owned(),
         },
         raw_source: "packslip:github.com/example/fb".to_owned(),
@@ -585,7 +586,7 @@ fn packslip_fetcher_rejects_missing_version_wrong_scheme_and_mismatch() {
     };
     let _ = pm_fetch::SourceFetcher::fetch(&pm_fetch::PackslipFetcher, &pkg, None, &ctx)
         .expect_err("missing version fails");
-    pkg.source = pm_core::PackageSource::Git {
+    pkg.source = PackageSource::Git {
         url: "https://example.invalid/r.git".to_owned(),
     };
     let _ = pm_fetch::SourceFetcher::fetch(&pm_fetch::PackslipFetcher, &pkg, None, &ctx)
@@ -617,8 +618,8 @@ fn packslip_fetcher_rejects_missing_version_wrong_scheme_and_mismatch() {
 
 #[test]
 fn verify_release_list_and_bundle_reject_wrong_project_missing_version_and_rollback() {
-    let suite = ctl_fixture::suite!();
-    let (_paths, store) = crate::test_store_in(&suite.scenario("rl-reject"));
+    let suite = suite!();
+    let (_paths, store) = test_store_in(&suite.scenario("rl-reject"));
     let secret = sample_key(51);
     let pubkey_text = secret.public_key().to_file();
     let list_stmt = json!({
@@ -648,7 +649,7 @@ fn verify_release_list_and_bundle_reject_wrong_project_missing_version_and_rollb
         trust_root: TrustRootSource::Embedded,
     };
     let nu = presets::nu();
-    let now = jiff::Timestamp::from_second(1_800_000_000).expect("ts");
+    let now = Timestamp::from_second(1_800_000_000).expect("ts");
 
     let wrong_proj = PackslipRequest {
         project: "other.example.test",
@@ -673,7 +674,7 @@ fn verify_release_list_and_bundle_reject_wrong_project_missing_version_and_rollb
     let _ = verify_and_resolve_release_list(&missing_ver, &list_bundle, now, &opts)
         .expect_err("missing version fails");
 
-    let prev = pm_core::LockedSigner {
+    let prev = LockedSigner {
         scheme: "sigstore-key".to_owned(),
         issuer: None,
         key_id: "0000".to_owned(),
@@ -703,7 +704,7 @@ fn verify_release_list_and_bundle_reject_wrong_project_missing_version_and_rollb
         &secret,
     );
     let bundle = sign_bundle(&stmt, &secret).expect("sign bundle");
-    let transport = crate::InMemoryTransport::new([]);
+    let transport = InMemoryTransport::new([]);
     let _ = fetch_packslip_from_bundle(&transport, &store, &wrong_proj, &bundle, &opts)
         .expect_err("bundle wrong project fails");
 }
