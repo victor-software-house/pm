@@ -65,7 +65,8 @@ fn stages_add_all_fields_remove_and_errors() {
 
     let added = stage_add_package(&manifest, "demo", &args).expect("add ok");
     assert_eq!(added.manifest.packages["demo"].strip_prefix, Some(false));
-    let _ = stage_add_package(&manifest, "bad/key", &args).expect_err("bad key must fail");
+    let err = stage_add_package(&manifest, "bad/key", &args).expect_err("bad key must fail");
+    assert_eq!(err.to_string(), "invalid package key 'bad/key'");
 
     let mut pubkey_args = base_add("packslip:github.com/org/demo");
     pubkey_args.version = Some("1.0.0".to_owned());
@@ -75,10 +76,15 @@ fn stages_add_all_fields_remove_and_errors() {
     assert!(added_pubkey.manifest.packages["demo"].pubkey.is_some());
 
     let missing_tbl = root.file("empty.toml", "[settings]\n");
-    let _ = stage_remove_package(&missing_tbl, "demo").expect_err("missing table must fail");
+    let err = stage_remove_package(&missing_tbl, "demo").expect_err("missing table must fail");
+    assert_eq!(err.to_string(), "package 'demo' not found in pm.toml");
 
     let with_pkg = root.file("with.toml", &added.rendered);
-    let _ = stage_remove_package(&with_pkg, "nope").expect_err("missing package must fail");
+    let err = stage_remove_package(&with_pkg, "nope").expect_err("missing package must fail");
+    assert_eq!(
+        err.to_string(),
+        format!("package 'nope' not found in {}", with_pkg.display())
+    );
     let removed = stage_remove_package(&with_pkg, "demo").expect("remove ok");
     assert!(removed.manifest.packages.is_empty());
 }
@@ -105,17 +111,40 @@ fn updates_inline_table_package_versions_preserving_comments() {
     );
 
     updates.insert("missing".to_owned(), "2.0.0".to_owned());
-    let _ = stage_update_versions(&manifest, &updates).expect_err("missing package must fail");
+    let err = stage_update_versions(&manifest, &updates).expect_err("missing package must fail");
+    assert_eq!(err.to_string(), "package 'missing' not found in pm.toml");
 
     let bad_toml = root.file("bad.toml", "not valid = [");
-    let _ = stage_update_versions(&bad_toml, &updates).expect_err("bad toml fails");
-    let _ = stage_remove_package(&bad_toml, "demo").expect_err("bad toml remove fails");
+    let err = stage_update_versions(&bad_toml, &updates).expect_err("bad toml fails");
+    assert!(
+        err.to_string()
+            .starts_with(&format!("failed to parse {}", bad_toml.display())),
+        "{err}"
+    );
+    let err = stage_remove_package(&bad_toml, "demo").expect_err("bad toml remove fails");
+    assert!(
+        err.to_string()
+            .starts_with(&format!("failed to parse {}", bad_toml.display())),
+        "{err}"
+    );
 
     let non_table = root.file("nontbl.toml", "packages = 123\n");
-    let _ = stage_update_versions(&non_table, &updates).expect_err("non-table packages fails");
-    let _ = stage_remove_package(&non_table, "demo").expect_err("non-table remove fails");
+    let err = stage_update_versions(&non_table, &updates).expect_err("non-table packages fails");
+    assert_eq!(err.to_string(), "pm.toml key 'packages' is not a table");
+    let err = stage_remove_package(&non_table, "demo").expect_err("non-table remove fails");
+    assert_eq!(err.to_string(), "package 'demo' not found in pm.toml");
 
     let missing_file = root.join("nope.toml");
-    let _ = stage_update_versions(&missing_file, &updates).expect_err("missing file fails");
-    let _ = stage_remove_package(&missing_file, "demo").expect_err("missing file remove fails");
+    let err = stage_update_versions(&missing_file, &updates).expect_err("missing file fails");
+    assert!(
+        err.to_string()
+            .starts_with(&format!("failed to read {}", missing_file.display())),
+        "{err}"
+    );
+    let err = stage_remove_package(&missing_file, "demo").expect_err("missing file remove fails");
+    assert!(
+        err.to_string()
+            .starts_with(&format!("failed to read {}", missing_file.display())),
+        "{err}"
+    );
 }

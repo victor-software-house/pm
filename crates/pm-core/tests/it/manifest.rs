@@ -2,6 +2,7 @@
 
 use indoc::{formatdoc, indoc};
 use pm_core::{CoreError, EnvMode, LayoutMode, LayoutRule, Manifest, PackageSource, presets};
+use rstest::rstest;
 
 #[test]
 fn parses_builtin_and_custom_projections() {
@@ -101,30 +102,33 @@ fn rejects_unknown_projection() {
     ));
 }
 
-#[test]
-fn rejects_traversal_and_absolute_mounts() {
-    for bad_mount in ["../outside", "/abs/path", "nested/../escape", "a\\b", ""] {
-        let raw = formatdoc! {r#"
-            [packages.vsh_nu]
-            source = "packslip:github.com/example/nu-lib"
-            version = "0.1.0"
-            projection = "nu"
-            mount = '{bad_mount}'
-        "#};
-        let err = Manifest::parse(&raw).expect_err("unsafe mount must fail");
-        assert!(
-            matches!(
-                err,
-                CoreError::InvalidRelativePath {
-                    package: _,
-                    field: "mount",
-                    path: _,
-                    reason: _,
-                }
-            ),
-            "unexpected error for mount '{bad_mount}': {err}"
-        );
-    }
+#[rstest]
+#[case::parent("../outside")]
+#[case::absolute("/abs/path")]
+#[case::nested_parent("nested/../escape")]
+#[case::backslash("a\\b")]
+#[case::empty("")]
+fn rejects_traversal_and_absolute_mounts(#[case] bad_mount: &str) {
+    let raw = formatdoc! {r#"
+        [packages.vsh_nu]
+        source = "packslip:github.com/example/nu-lib"
+        version = "0.1.0"
+        projection = "nu"
+        mount = '{bad_mount}'
+    "#};
+    let err = Manifest::parse(&raw).expect_err("unsafe mount must fail");
+    assert!(
+        matches!(
+            err,
+            CoreError::InvalidRelativePath {
+                package: _,
+                field: "mount",
+                path: _,
+                reason: _,
+            }
+        ),
+        "unexpected error for mount '{bad_mount}': {err}"
+    );
 }
 
 #[test]

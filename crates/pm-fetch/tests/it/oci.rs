@@ -580,17 +580,37 @@ fn oci_fetcher_resolves_index_manifest_and_pinned_latest() {
     );
 }
 
+fn assert_oci_protocol(err: &FetchError) {
+    assert!(
+        matches!(
+            err,
+            FetchError::OciProtocol {
+                reference: _,
+                reason: _
+            }
+        ),
+        "{err}"
+    );
+}
+
+fn empty_layers_manifest() -> serde_json::Result<Vec<u8>> {
+    serde_json::to_vec(&json!({
+        "schemaVersion": 2,
+        "config": {
+            "mediaType": "application/vnd.oci.empty.v1+json",
+            "digest": "sha256:44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+            "size": 2,
+        },
+        "layers": [],
+    }))
+}
+
 #[test]
 fn oci_fetcher_rejects_zero_layers_and_wrong_scheme() {
     let suite = suite!();
     let (_paths, store) = test_store_in(&suite.scenario("oci-bad"));
     let mirror = MirrorConfig::default();
-    let bad_layers = serde_json::to_vec(&json!({
-        "schemaVersion": 2,
-        "config": { "mediaType": "application/vnd.oci.empty.v1+json", "digest": "sha256:44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a", "size": 2 },
-        "layers": []
-    }))
-    .expect("bad layers json");
+    let bad_layers = empty_layers_manifest().expect("bad layers json");
     let bad_digest = format!("sha256:{}", sha256_hex(&bad_layers));
     let transport = InMemoryTransport::new([(
         format!("https://ghcr.io/v2/org/empty/manifests/{bad_digest}"),
@@ -628,8 +648,9 @@ fn oci_fetcher_rejects_zero_layers_and_wrong_scheme() {
         dependencies: Vec::new(),
         requested_by: Vec::new(),
     };
-    let _ = pm_fetch::SourceFetcher::fetch(&pm_fetch::OciFetcher, &empty_pkg, None, &ctx)
+    let err = pm_fetch::SourceFetcher::fetch(&pm_fetch::OciFetcher, &empty_pkg, None, &ctx)
         .expect_err("zero layers rejected");
+    assert_oci_protocol(&err);
 
     let wrong_pkg = ResolvedPackage {
         source: PackageSource::Git {
@@ -637,8 +658,9 @@ fn oci_fetcher_rejects_zero_layers_and_wrong_scheme() {
         },
         ..empty_pkg
     };
-    let _ = pm_fetch::SourceFetcher::fetch(&pm_fetch::OciFetcher, &wrong_pkg, None, &ctx)
+    let err = pm_fetch::SourceFetcher::fetch(&pm_fetch::OciFetcher, &wrong_pkg, None, &ctx)
         .expect_err("wrong scheme rejected");
+    assert_oci_protocol(&err);
     assert!(format!("{ctx:?}").contains("FetchContext"));
     assert_eq!(
         pm_fetch::SourceFetcher::latest(
@@ -681,6 +703,7 @@ fn oci_fetcher_rejects_zero_layers_and_wrong_scheme() {
         },
         ..wrong_pkg
     };
-    let _ = pm_fetch::SourceFetcher::fetch(&pm_fetch::OciFetcher, &nested_pkg, None, &nested_ctx)
+    let err = pm_fetch::SourceFetcher::fetch(&pm_fetch::OciFetcher, &nested_pkg, None, &nested_ctx)
         .expect_err("empty index rejected");
+    assert_oci_protocol(&err);
 }

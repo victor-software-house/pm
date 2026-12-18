@@ -8,10 +8,10 @@ use flate2::Compression;
 use flate2::write::GzEncoder;
 use pm_core::{LayoutRule, presets};
 use pm_store::{
-    ArchiveFormat, FsStore, GcMode, ProjectionMount, RootPlacement, StorePaths, StripPrefix,
-    TreeStore as _, hash_tree, ingest_archive_bytes, ingest_archive_file, ingest_directory,
-    manifest_hash, materialize_root, remove_readonly_tree, store_gc, store_status, tree_size_bytes,
-    validate_layout, verify_tree, write_atomic_file,
+    ArchiveFormat, FsStore, GcMode, ProjectionMount, RootPlacement, StoreError, StorePaths,
+    StripPrefix, TreeStore as _, hash_tree, ingest_archive_bytes, ingest_archive_file,
+    ingest_directory, manifest_hash, materialize_root, remove_readonly_tree, store_gc,
+    store_status, tree_size_bytes, validate_layout, verify_tree, write_atomic_file,
 };
 use rstest::rstest;
 use tar::{Builder, Header};
@@ -81,6 +81,20 @@ fn validates_valid_layout_rules() {
     validate_layout(&good_dir, "m", &dir_with_skill).expect("dir with required");
 }
 
+fn assert_layout_violation(err: &StoreError) {
+    assert!(
+        matches!(
+            err,
+            StoreError::LayoutViolation {
+                mount: _,
+                path: _,
+                reason: _
+            }
+        ),
+        "{err}"
+    );
+}
+
 #[test]
 fn rejects_invalid_layout_rules() {
     let suite = suite!();
@@ -103,16 +117,25 @@ fn rejects_invalid_layout_rules() {
         required: vec!["SKILL.md".to_owned()],
     };
 
-    let _ = validate_layout(&link_path, "m", &LayoutRule::Any).expect_err("symlink rejected");
-    let _ = validate_layout(&good_dir, "m", &LayoutRule::File).expect_err("dir not file");
-    let _ = validate_layout(&plain_file, "m", &LayoutRule::Directory).expect_err("file not dir");
-    let _ = validate_layout(&other_file, "m", &file_or_entry).expect_err("bad ext");
-    let _ = validate_layout(&empty_dir, "m", &file_or_entry).expect_err("missing entry");
-    let _ = validate_layout(&link_path, "m", &file_or_entry).expect_err("symlink entry");
-    let _ = validate_layout(&plain_file, "m", &dir_with_skill).expect_err("file not dir-with");
-    let _ = validate_layout(&empty_dir, "m", &dir_with_skill).expect_err("missing required");
-    let _ =
+    let err = validate_layout(&link_path, "m", &LayoutRule::Any).expect_err("symlink rejected");
+    assert_layout_violation(&err);
+    let err = validate_layout(&good_dir, "m", &LayoutRule::File).expect_err("dir not file");
+    assert_layout_violation(&err);
+    let err = validate_layout(&plain_file, "m", &LayoutRule::Directory).expect_err("file not dir");
+    assert_layout_violation(&err);
+    let err = validate_layout(&other_file, "m", &file_or_entry).expect_err("bad ext");
+    assert_layout_violation(&err);
+    let err = validate_layout(&empty_dir, "m", &file_or_entry).expect_err("missing entry");
+    assert_layout_violation(&err);
+    let err = validate_layout(&link_path, "m", &file_or_entry).expect_err("symlink entry");
+    assert_layout_violation(&err);
+    let err = validate_layout(&plain_file, "m", &dir_with_skill).expect_err("file not dir-with");
+    assert_layout_violation(&err);
+    let err = validate_layout(&empty_dir, "m", &dir_with_skill).expect_err("missing required");
+    assert_layout_violation(&err);
+    let err =
         validate_layout(&dir_with_subdir, "m", &dir_with_skill).expect_err("required is subdir");
+    assert_layout_violation(&err);
 }
 
 #[rstest]
@@ -159,19 +182,35 @@ fn ingests_archives_from_file_and_directory(#[case] format: ArchiveFormat) {
     assert!(dir_stored.path.join("file.txt").is_file());
 
     // Bad archive bytes fail.
-    let _ = ingest_archive_bytes(&paths, b"not-gzip", ArchiveFormat::TarGz, StripPrefix::Auto)
+    let err = ingest_archive_bytes(&paths, b"not-gzip", ArchiveFormat::TarGz, StripPrefix::Auto)
         .expect_err("invalid gzip rejected");
-    let _ = ingest_archive_bytes(
+    assert!(
+        matches!(err, StoreError::InvalidArchive { reason: _ }),
+        "{err}"
+    );
+    let err = ingest_archive_bytes(
         &paths,
         b"not-zstd",
         ArchiveFormat::TarZst,
         StripPrefix::Auto,
     )
     .expect_err("invalid zstd rejected");
-    let _ = ingest_archive_bytes(&paths, b"not-xz", ArchiveFormat::TarXz, StripPrefix::Auto)
+    assert!(
+        matches!(err, StoreError::InvalidArchive { reason: _ }),
+        "{err}"
+    );
+    let err = ingest_archive_bytes(&paths, b"not-xz", ArchiveFormat::TarXz, StripPrefix::Auto)
         .expect_err("invalid xz rejected");
-    let _ = ingest_archive_bytes(&paths, b"not-zip", ArchiveFormat::Zip, StripPrefix::Auto)
+    assert!(
+        matches!(err, StoreError::InvalidArchive { reason: _ }),
+        "{err}"
+    );
+    let err = ingest_archive_bytes(&paths, b"not-zip", ArchiveFormat::Zip, StripPrefix::Auto)
         .expect_err("invalid zip rejected");
+    assert!(
+        matches!(err, StoreError::InvalidArchive { reason: _ }),
+        "{err}"
+    );
 }
 
 #[test]
@@ -275,7 +314,11 @@ fn handles_tar_symlinks_exec_modes_hash_helpers_and_store_paths() {
         verify_tree(&paths, &stripped.tree_blake3).expect("verify ok"),
         stripped.path
     );
-    let _ = verify_tree(&paths, &"0".repeat(64)).expect_err("missing tree fails");
+    let err = verify_tree(&paths, &"0".repeat(64)).expect_err("missing tree fails");
+    assert!(
+        matches!(err, StoreError::TreeNotFound { tree_blake3: _ }),
+        "{err}"
+    );
 
     let copy_dst = root.join("copy");
     assert!(paths.tree_path(&stripped.tree_blake3).is_dir());
@@ -330,8 +373,18 @@ fn zip_rejects_traversal_and_preserves_exec_entry() {
         zw.write_all(b"bad\n").expect("write bad");
         zw.finish().expect("finish bad");
     }
-    let _ = ingest_archive_bytes(&paths, bad.get_ref(), ArchiveFormat::Zip, StripPrefix::Keep)
+    let err = ingest_archive_bytes(&paths, bad.get_ref(), ArchiveFormat::Zip, StripPrefix::Keep)
         .expect_err("zip traversal rejected");
+    assert!(
+        matches!(
+            err,
+            StoreError::UnsafeArchiveEntry {
+                entry: _,
+                reason: _
+            }
+        ),
+        "{err}"
+    );
 }
 
 #[test]
@@ -350,7 +403,17 @@ fn ingest_directory_copies_nested_symlink_and_rejects_escape() {
     let bad = root.dir("bad");
     root.file("bad/a.txt", "a\n");
     symlink("../../outside", bad.join("escape.txt")).expect("escaping symlink");
-    let _ = ingest_directory(&paths, &bad).expect_err("escaping symlink rejected");
+    let err = ingest_directory(&paths, &bad).expect_err("escaping symlink rejected");
+    assert!(
+        matches!(
+            err,
+            StoreError::UnsafeArchiveEntry {
+                entry: _,
+                reason: _
+            }
+        ),
+        "{err}"
+    );
 
     // Check trait ingest, missing delete, and missing hash.
     let store = FsStore::new(paths.clone());
@@ -370,7 +433,7 @@ fn ingest_directory_copies_nested_symlink_and_rejects_escape() {
     let esc_dir = root.dir("esc-layout");
     root.file("outside.md", "secret\n");
     symlink(root.join("outside.md"), esc_dir.join("SKILL.md")).expect("escape link");
-    let _ = validate_layout(
+    let err = validate_layout(
         &esc_dir,
         "esc",
         &LayoutRule::DirectoryWith {
@@ -378,4 +441,15 @@ fn ingest_directory_copies_nested_symlink_and_rejects_escape() {
         },
     )
     .expect_err("escaping required file rejected");
+    assert!(
+        matches!(
+            err,
+            StoreError::LayoutViolation {
+                mount: _,
+                path: _,
+                reason: _
+            }
+        ),
+        "{err}"
+    );
 }

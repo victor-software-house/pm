@@ -159,12 +159,20 @@ fn locks_hydrates_and_rejects_offline_drift_and_hash_mismatch() {
 
     // Offline lock fails.
     let fail_backend = StubBackend::new(ctx.paths.clone(), StubMode::Fail);
-    let _ = lock_workspace(&ctx, &manifest, OfflineMode::Offline, &fail_backend)
+    let err = lock_workspace(&ctx, &manifest, OfflineMode::Offline, &fail_backend)
         .expect_err("offline lock refused");
+    assert_eq!(
+        err.to_string(),
+        "pm lock requires network access unless using pm sync --locked --offline"
+    );
 
     // Fetch error surfaces cleanly.
-    let _ = lock_workspace(&ctx, &manifest, OfflineMode::Online, &fail_backend)
+    let err = lock_workspace(&ctx, &manifest, OfflineMode::Online, &fail_backend)
         .expect_err("fetch failure propagated");
+    assert_eq!(
+        err.to_string(),
+        "HTTP 500 for 'git:https://github.com/org/alpha.git'"
+    );
 
     // Online sync locks, writes pm.lock, and creates symlink root.
     let ok_backend = StubBackend::new(ctx.paths.clone(), StubMode::OkCreated);
@@ -193,7 +201,7 @@ fn locks_hydrates_and_rejects_offline_drift_and_hash_mismatch() {
         projection = "assets"
     "#, "b".repeat(40)};
     let drifted = Manifest::parse(&drifted_body).expect("drifted parses");
-    let _ = sync_workspace(
+    let err = sync_workspace(
         &ctx,
         &drifted,
         LockMode::Locked,
@@ -202,6 +210,7 @@ fn locks_hydrates_and_rejects_offline_drift_and_hash_mismatch() {
         &ok_backend,
     )
     .expect_err("drift rejected");
+    assert!(err.to_string().contains("alpha"), "{err}");
 }
 
 #[test]
@@ -246,7 +255,7 @@ fn handles_missing_store_tree_offline_and_mismatch_on_hydrate() {
     );
 
     let backend_wrong = StubBackend::new(ctx.paths.clone(), StubMode::WrongHash);
-    let _ = sync_workspace(
+    let err = sync_workspace(
         &ctx,
         &manifest,
         LockMode::Locked,
@@ -255,8 +264,12 @@ fn handles_missing_store_tree_offline_and_mismatch_on_hydrate() {
         &backend_wrong,
     )
     .expect_err("offline missing tree fails");
+    assert_eq!(
+        err.to_string(),
+        "offline sync cannot fetch missing store trees for packages: alpha"
+    );
 
-    let _ = sync_workspace(
+    let err = sync_workspace(
         &ctx,
         &manifest,
         LockMode::Locked,
@@ -265,6 +278,11 @@ fn handles_missing_store_tree_offline_and_mismatch_on_hydrate() {
         &backend_wrong,
     )
     .expect_err("hydrated tree hash mismatch fails");
+    assert!(
+        err.to_string()
+            .starts_with("package 'alpha' hash mismatch: pm.lock expects "),
+        "{err}"
+    );
 
     // Unknown projection fails mount build and resolved_package_from_lock.
     let mut bad_entry = entry.clone();
@@ -273,9 +291,17 @@ fn handles_missing_store_tree_offline_and_mismatch_on_hydrate() {
     bad_lock
         .packages
         .insert("alpha".to_owned(), bad_entry.clone());
-    let _ = build_projection_mounts(&bad_lock, &reg).expect_err("unknown projection rejected");
-    let _ = resolved_package_from_lock("alpha", &bad_entry, &manifest, &reg)
+    let err = build_projection_mounts(&bad_lock, &reg).expect_err("unknown projection rejected");
+    assert_eq!(
+        err.to_string(),
+        "locked package 'alpha' references unknown projection 'unknown'"
+    );
+    let err = resolved_package_from_lock("alpha", &bad_entry, &manifest, &reg)
         .expect_err("unknown projection rejected");
+    assert_eq!(
+        err.to_string(),
+        "package 'alpha' references unknown projection 'unknown'"
+    );
 
     // Packslip and OCI lock entries map version/rev correctly.
     let mut ps_entry = entry.clone();

@@ -5,9 +5,11 @@ prefix: PM
 style:
   timezone: "-03:00"
   section_order: [queue, horizon, archive]
-active: PM-002
+active: null
 
-queue:
+queue: []
+horizon: []
+archive:
   - id: PM-002
     title: Adopt ctl-fixture and declarative Rust test checks
     scope: crates/*/tests, .copier-answers.yml
@@ -15,11 +17,11 @@ queue:
       pm enables rust_declarative_tests and stages test fixtures via ctl-fixture
       instead of imperative TempDir and fs::write calls once ctl-core 0.8.0-rc.8 publishes
       ctl-fixture.
-    blocked_by: []
-    acceptance:
-      - 'copier update enables rust_declarative_tests: true and lint:patterns passes with zero imperative test FS violations'
-horizon: []
-archive:
+    completed: 2026-12-18T20:22:13
+    evidence:
+      - Enabled rust_declarative_tests at template v0.0.240 and cleared all 109 lint:patterns findings with zero errors.
+    disposition: completed
+
   - id: PM-001
     title: Implement signed, locked non-binary asset manager (pm-core, pm-store, pm-fetch, pm-cli)
     scope: crates/pm-core, crates/pm-store, crates/pm-fetch, crates/pm-cli

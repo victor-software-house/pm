@@ -1,5 +1,5 @@
 # Changes here will be overwritten by Copier; edit with `copier update --data`.
-_commit: v0.0.239
+_commit: v0.0.240
 _src_path: https://github.com/victor-software-house/templates.git
 build_os: linux
 cargo_min_publish_age: 3 days
@@ -88,11 +88,18 @@ rust_coverage: true
 rust_coverage_min_diff: 85
 rust_coverage_min_lines: 80
 rust_coverage_min_regions: 75
-rust_declarative_tests: false
+rust_declarative_tests: true
 rust_embedded_text_max_lines: 20
 rust_fixture_globs:
 - tests/fixtures/**
 - crates/*/tests/fixtures/**
+rust_fixture_support_globs:
+- '**/test_support/**'
+- '**/*-test-support/**'
+- '**/tests/it/common.rs'
+- '**/tests/it/common/**'
+- '**/fixture.rs'
+- '**/ctl-fixture/**'
 rust_inline_snapshot_max_lines: 10
 rust_inline_test_max_lines: 40
 rust_insta: true

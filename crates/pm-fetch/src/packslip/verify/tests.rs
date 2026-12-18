@@ -14,7 +14,7 @@ use super::{
     strip_workflow_ref, verify_and_resolve_release_list, verify_optional_fingerprint,
     verify_release_bundle,
 };
-use crate::{LogPolicy, MirrorConfig, PackslipOptions, PackslipRequest};
+use crate::{FetchError, LogPolicy, MirrorConfig, PackslipOptions, PackslipRequest};
 
 #[derive(Clone, Copy)]
 enum WorkflowPin {
@@ -90,6 +90,19 @@ fn rejects_signer_continuity_downgrades(
     );
 }
 
+fn assert_signer_policy(err: &FetchError) {
+    assert!(
+        matches!(
+            err,
+            FetchError::SignerPolicy {
+                project: _,
+                reason: _
+            }
+        ),
+        "{err}"
+    );
+}
+
 #[test]
 fn rejects_fingerprint_and_issuer_changes_and_allows_identical_oidc() {
     let prev = signer(
@@ -100,21 +113,25 @@ fn rejects_fingerprint_and_issuer_changes_and_allows_identical_oidc() {
     );
     let mut bad_fp = prev.clone();
     bad_fp.fingerprint = Some("ps1_bbbbbbbbbbbbbbbbbbbbbbbbbb".to_owned());
-    let _ = check_signer_continuity("github.com/org/pkg", &prev, &bad_fp, None)
+    let err = check_signer_continuity("github.com/org/pkg", &prev, &bad_fp, None)
         .expect_err("fingerprint change must fail");
+    assert_signer_policy(&err);
 
     let mut bad_iss = prev.clone();
     bad_iss.issuer = Some("https://other.issuer.example".to_owned());
-    let _ = check_signer_continuity("github.com/org/pkg", &prev, &bad_iss, None)
+    let err = check_signer_continuity("github.com/org/pkg", &prev, &bad_iss, None)
         .expect_err("issuer change must fail");
+    assert_signer_policy(&err);
 
     check_signer_continuity("github.com/org/pkg", &prev, &prev, None).expect("same signer ok");
 
     // Bad fingerprint text and custom root JSON.
-    let _ = verify_optional_fingerprint("github.com/org/pkg", Some("bad"), None, None)
+    let err = verify_optional_fingerprint("github.com/org/pkg", Some("bad"), None, None)
         .expect_err("bad fingerprint must fail");
-    let _ = load_trusted_root(TrustRootSource::CustomJson("{not-json"))
+    assert_signer_policy(&err);
+    let err = load_trusted_root(TrustRootSource::CustomJson("{not-json"))
         .expect_err("bad trust root json must fail");
+    assert!(matches!(err, FetchError::TrustRoot { reason: _ }), "{err}");
 
     // Check domain policy with and without a pin.
     let nu = presets::nu();
@@ -130,7 +147,8 @@ fn rejects_fingerprint_and_issuer_changes_and_allows_identical_oidc() {
         pubkey: None,
         previous_signer: None,
     };
-    let _ = domain_oidc_policy(&req_unpinned).expect_err("unpinned domain oidc must fail");
+    let err = domain_oidc_policy(&req_unpinned).expect_err("unpinned domain oidc must fail");
+    assert_signer_policy(&err);
 
     let req_pinned = PackslipRequest {
         previous_signer: Some(&prev),
@@ -152,19 +170,21 @@ fn rejects_fingerprint_and_issuer_changes_and_allows_identical_oidc() {
     let Err(_) = verify_release_bundle(&req_bad_key, "{}", &opts) else {
         panic!("bad minisign pubkey must fail");
     };
-    let _ = verify_and_resolve_release_list(&req_bad_key, "{}", Timestamp::now(), &opts)
+    let err = verify_and_resolve_release_list(&req_bad_key, "{}", Timestamp::now(), &opts)
         .expect_err("bad pubkey release list fails");
+    assert_signer_policy(&err);
 
     #[cfg(feature = "tuf-root")]
     {
         let suite = suite!();
         let root = suite.scenario("tuf-offline");
         let cache = root.join("tuf/root.json");
-        let _ = load_trusted_root(TrustRootSource::TufCached {
+        let err = load_trusted_root(TrustRootSource::TufCached {
             cache_path: &cache,
             mode: TufMode::Offline,
         })
         .expect_err("missing offline tuf cache fails");
+        assert!(matches!(err, FetchError::TrustRoot { reason: _ }), "{err}");
     }
 
     // Check key case, forge pin, ref strip, and labels.

@@ -58,7 +58,14 @@ fn rejects_duplicate_and_symlink_blob_entries_without_overwrite() {
         &mut pending_sym,
     )
     .expect_err("duplicate symlink and blob entry must fail");
-    assert!(sym_err.to_string().contains("duplicate git tree entry"));
+    assert!(
+        matches!(
+            sym_err,
+            crate::FetchError::GitCommand { url: _, command: _, ref reason }
+                if reason == "duplicate git tree entry 'x'"
+        ),
+        "{sym_err}"
+    );
     assert_eq!(root.read("sentinel.txt"), "untouched\n");
 
     // Distinct case names (`Foo` and `foo`) are fine on case-sensitive disks.
@@ -94,16 +101,31 @@ fn rejects_duplicate_and_symlink_blob_entries_without_overwrite() {
     );
     if let Err(err) = case_res {
         assert!(
-            !err.to_string().contains("duplicate git tree entry"),
+            !matches!(
+                err,
+                crate::FetchError::GitCommand { url: _, command: _, ref reason }
+                    if reason.starts_with("duplicate git tree entry")
+            ),
             "case-variant names must not trigger duplicate-entry check: {err}"
         );
     }
+}
 
-    // Deferred symlink creation refuses to replace an existing file.
-    let existing = root.file("stage-sym/existing", "keep\n");
+#[test]
+fn deferred_symlink_refuses_existing_path() {
+    let suite = suite!();
+    let root = suite.scenario("git-symlink-existing");
+    let existing = root.file("existing", "keep\n");
+    let expected_reason = format!("symlink path '{}' already exists", existing.display());
     let defer_err = write_pending_symlinks("local", &[(existing, b"target".to_vec())])
         .expect_err("deferred symlink must refuse existing path");
-    assert!(defer_err.to_string().contains("already exists"));
+    assert!(
+        matches!(
+            defer_err,
+            crate::FetchError::GitCommand { url: _, command: _, ref reason } if reason == &expected_reason
+        ),
+        "{defer_err}"
+    );
 }
 
 #[test]

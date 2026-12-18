@@ -30,7 +30,7 @@ CARGO_COMMENT_MIN_LINES = 20
 GENERATED_PATHS = []
 FIXTURE_PATHS = ["tests/fixtures/**", "crates/*/tests/fixtures/**"]
 PERF_MANIFEST = "bench/Cargo.toml"
-CHECK_FIXTURE_SUFFIX = False
+CHECK_FIXTURE_SUFFIX = True
 BASELINE_FILE = Path("structure-baseline.toml")
 
 INLINE_TEST_MOD_RULE = r"""

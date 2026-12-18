@@ -105,15 +105,17 @@ fn parses_auth_helpers_and_rejects_unsafe_bearer_realm() {
     );
 
     let tok_cred = RegistryCredential::IdentityToken("tok".to_owned());
-    let dbg = format!("{tok_cred:?}");
-    assert!(dbg.contains("<redacted>"));
+    assert_eq!(format!("{tok_cred:?}"), r#"IdentityToken("<redacted>")"#);
     assert!(encode_basic_header(&tok_cred).starts_with("Basic "));
 
     let user_cred = RegistryCredential::UsernamePassword {
         username: "u".to_owned(),
         password: "p".to_owned(),
     };
-    assert!(format!("{user_cred:?}").contains("<redacted>"));
+    assert_eq!(
+        format!("{user_cred:?}"),
+        r#"UsernamePassword { username: "u", password: "<redacted>" }"#
+    );
     assert!(encode_basic_header(&user_cred).starts_with("Basic "));
     assert_eq!(
         url_authority("http://localhost:5000/v2/a"),
