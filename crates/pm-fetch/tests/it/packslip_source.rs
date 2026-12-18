@@ -716,7 +716,7 @@ fn mirror_config_applies_regex_url_replacements_before_prefixes(
 #[case::github_subpath_release(
     "github.com/example/mono/nu-lib",
     "https://api.github.com/repos/example/mono/releases?per_page=100",
-    r#"[{"tag_name":"other-lib-v9.0.0"},{"tag_name":"nu-lib-v2.0.1"},{"tag_name":"nu-lib-v1.9.0"},{"tag_name":"nu-lib-v3.0.0-rc.1","prerelease":true},{"tag_name":"nu-lib-v4.0.0","draft":true}]"#,
+    r#"[{"tag_name":"other-lib-v9.0.0"},{"tag_name":"nu-lib-extra-v9.9.9"},{"tag_name":"nu-lib-v2.0.1"},{"tag_name":"nu-lib-v1.9.0"},{"tag_name":"nu-lib-v3.0.0-rc.1","prerelease":true},{"tag_name":"nu-lib-v4.0.0","draft":true}]"#,
     "2.0.1"
 )]
 #[case::gitlab_release(

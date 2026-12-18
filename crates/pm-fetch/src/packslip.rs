@@ -413,7 +413,9 @@ fn discover_github_subpath_latest(
             if release.draft || release.prerelease {
                 continue;
             }
-            if let Ok(version) = normalize_release_tag(req.project, &release.tag_name) {
+            if let Ok(version) = normalize_release_tag(req.project, &release.tag_name)
+                && parse_semver(&version).is_some()
+            {
                 versions.push(version);
             }
         }
