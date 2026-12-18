@@ -1,8 +1,5 @@
 ---
-"pm-core": "patch"
-"pm-store": "patch"
-"pm-fetch": "patch"
-"pm-cli": "patch"
+"pm": patch
 ---
 
 Use `oci-spec`, `docker_credential`, and `gix` instead of custom OCI types and the `git` CLI.

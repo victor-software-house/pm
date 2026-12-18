@@ -1,8 +1,5 @@
 ---
-pm-core: patch
-pm-store: patch
-pm-fetch: patch
-pm-cli: patch
+"pm": patch
 ---
 
 Add `EnvMode` (`set`, `append`, `prepend`) to projections and drop the hardcoded `NU_LIB_DIRS` check.
