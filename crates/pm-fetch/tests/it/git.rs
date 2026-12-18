@@ -1,62 +1,56 @@
-//! Integration tests for pinned full-SHA Git fetching.
+//! Integration tests for pure-Rust pinned full-SHA and ref resolution via
+//! `gix`.
 
-use std::fs;
-use std::process::Command;
-
+use ctl_fixture::{TestRepo, suite};
 use pm_core::{PackageSource, ResolvedPackage, presets};
 use pm_fetch::{
-    FetchContext, FetchError, FetchOptions, LogPolicy, MirrorConfig, OciTransport, PinPolicy,
-    TrustRootSource, fetch_git, fetch_package,
+    FetchContext, FetchError, FetchOptions, LogPolicy, MirrorConfig, OciCredentials, OciTransport,
+    PinPolicy, TrustRootSource, fetch_git, fetch_package,
 };
 use pm_store::verify_tree;
-use tempfile::TempDir;
 
-use crate::{InMemoryTransport, test_store};
+use crate::{InMemoryTransport, test_store_in};
 
 #[test]
 fn rejects_branch_under_locked_and_fetches_exact_sha_without_dot_git() {
-    let temp = TempDir::new().expect("temp dir");
-    let (paths, store) = test_store(&temp);
+    let suite = suite!();
+    let store_root = suite.scenario("store");
+    let (paths, store) = test_store_in(&store_root);
     let mirror = MirrorConfig::default();
 
-    let repo_dir = temp.path().join("sample-git");
-    fs::create_dir_all(&repo_dir).expect("create repo");
-    fs::write(repo_dir.join("mod.nu"), "export def ping [] { 'pong' }\n").expect("write file");
-
-    let run = |args: &[&str]| {
-        let out = Command::new("git")
-            .current_dir(&repo_dir)
-            .args(args)
-            .output()
-            .expect("run git");
-        assert!(
-            out.status.success(),
-            "git {:?} failed: {}",
-            args,
-            String::from_utf8_lossy(&out.stderr)
-        );
-        String::from_utf8_lossy(&out.stdout).trim().to_owned()
-    };
-
-    run(&["init", "--quiet", "--initial-branch=main"]);
-    run(&["config", "user.email", "test@example.com"]);
-    run(&["config", "user.name", "Test"]);
-    run(&["add", "."]);
-    run(&["commit", "--quiet", "-m", "initial commit"]);
-    let commit_sha = run(&["rev-parse", "HEAD"]);
-    let repo_url = repo_dir.display().to_string();
+    let repo = TestRepo::init_branch(suite.scenario("sample-git"), "main");
+    let commit_sha = repo
+        .file("mod.nu", "export def ping [] { 'pong' }\n")
+        .commit("initial commit");
+    repo.annotated_tag("v1.0.0", "release v1.0.0");
+    let repo_url = repo.path().display().to_string();
 
     // Branch ref rejected under --locked.
     let err = fetch_git(&store, &repo_url, "main", PinPolicy::Locked, &mirror)
         .expect_err("branch ref must fail under --locked");
     assert!(matches!(err, FetchError::GitUnpinned { url: _, rev: _ }));
 
-    // Unlocked mode resolves branch to 40-hex commit SHA via bare archive.
-    let resolved = fetch_git(&store, &repo_url, "main", PinPolicy::AllowResolve, &mirror)
+    // Unlocked mode resolves branch and annotated tag to peeled 40-hex commit
+    // SHA.
+    let resolved_branch = fetch_git(&store, &repo_url, "main", PinPolicy::AllowResolve, &mirror)
         .expect("unlocked branch resolves");
-    assert_eq!(resolved.commit_sha, commit_sha);
-    assert!(resolved.stored.path.join("mod.nu").is_file());
-    assert!(!resolved.stored.path.join(".git").exists());
+    assert_eq!(resolved_branch.commit_sha, commit_sha);
+    assert!(resolved_branch.stored.path.join("mod.nu").is_file());
+    assert!(!resolved_branch.stored.path.join(".git").exists());
+
+    let resolved_tag = fetch_git(
+        &store,
+        &repo_url,
+        "v1.0.0",
+        PinPolicy::AllowResolve,
+        &mirror,
+    )
+    .expect("unlocked annotated tag resolves to peeled commit");
+    assert_eq!(resolved_tag.commit_sha, commit_sha);
+    assert_eq!(
+        resolved_tag.stored.tree_blake3,
+        resolved_branch.stored.tree_blake3
+    );
 
     // Exact 40-hex commit SHA passes through FetchEngine with zero HTTP.
     let transport = InMemoryTransport::new([]);
@@ -66,6 +60,7 @@ fn rejects_branch_under_locked_and_fetches_exact_sha_without_dot_git() {
         log_policy: LogPolicy::AllowUnloggedForTests,
         trust_root: TrustRootSource::Embedded,
         oci_transport: OciTransport::HttpsOnly,
+        oci_credentials: OciCredentials::None,
     };
     let ctx = FetchContext {
         transport: &transport,
@@ -91,6 +86,9 @@ fn rejects_branch_under_locked_and_fetches_exact_sha_without_dot_git() {
     };
     let fetched = fetch_package(&ctx, &pkg, None).expect("full SHA succeeds via FetchEngine");
     assert_eq!(fetched.locked.version, commit_sha);
-    assert_eq!(fetched.stored.tree_blake3, resolved.stored.tree_blake3);
+    assert_eq!(
+        fetched.stored.tree_blake3,
+        resolved_branch.stored.tree_blake3
+    );
     verify_tree(&paths, &fetched.stored.tree_blake3).expect("git store tree verifies");
 }

@@ -2,6 +2,7 @@
 
 use std::collections::BTreeMap;
 
+use regex_lite::Regex;
 use serde::{Deserialize, Serialize};
 
 use crate::error::CoreError;
@@ -29,6 +30,9 @@ pub struct Settings {
     /// Upstream prefix to mirror prefix map.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub mirrors: BTreeMap<String, String>,
+    /// Literal prefix or `regex:<pattern>` URL replacement rules.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub url_replacements: BTreeMap<String, String>,
 }
 
 /// One package entry under `[packages.<key>]` in `pm.toml`.
@@ -145,6 +149,29 @@ impl Manifest {
                     to: to.clone(),
                     reason: "mirror prefix and target must not be empty".to_owned(),
                 });
+            }
+        }
+        for (pattern, replacement) in &self.settings.url_replacements {
+            if pattern.trim().is_empty() {
+                return Err(CoreError::InvalidMirror {
+                    from: pattern.clone(),
+                    to: replacement.clone(),
+                    reason: "url_replacements key must not be empty".to_owned(),
+                });
+            }
+            if let Some(raw_regex) = pattern.strip_prefix("regex:") {
+                if raw_regex.trim().is_empty() {
+                    return Err(CoreError::InvalidMirror {
+                        from: pattern.clone(),
+                        to: replacement.clone(),
+                        reason: "regex url_replacements pattern must not be empty".to_owned(),
+                    });
+                }
+                Regex::new(raw_regex).map_err(|err| CoreError::InvalidMirror {
+                    from: pattern.clone(),
+                    to: replacement.clone(),
+                    reason: format!("invalid url_replacements regex: {err}"),
+                })?;
             }
         }
 

@@ -257,3 +257,50 @@ fn validates_packslip_fingerprint_and_pubkey_pins() {
         }
     ));
 }
+
+#[rstest::rstest]
+#[case::literal_prefix(r#""https://github.com/org/" = "https://mirror.example/gh/""#)]
+#[case::regex_capture(r#"'regex:^https://ghcr\.io/(v2/org/.*)$' = "https://mirror.example/$1""#)]
+fn accepts_valid_url_replacements(#[case] entry: &str) {
+    let raw = formatdoc! {r"
+        [settings.url_replacements]
+        {entry}
+    "};
+    let manifest = Manifest::parse(&raw).expect("valid url_replacements parses");
+    assert_eq!(manifest.settings.url_replacements.len(), 1);
+}
+
+#[rstest::rstest]
+#[case::empty_key(
+    r#""" = "https://mirror.example/""#,
+    "invalid mirror mapping '' -> 'https://mirror.example/': url_replacements key must not be empty"
+)]
+#[case::empty_regex(
+    r#""regex:   " = "https://mirror.example/""#,
+    "invalid mirror mapping 'regex:   ' -> 'https://mirror.example/': regex url_replacements pattern must not be empty"
+)]
+#[case::invalid_regex(
+    r#""regex:[unclosed" = "https://mirror.example/""#,
+    "invalid mirror mapping 'regex:[unclosed' -> 'https://mirror.example/': invalid url_replacements regex: non-empty character class has no closing bracket"
+)]
+fn rejects_invalid_url_replacements(#[case] entry: &str, #[case] expected: &str) {
+    let raw = formatdoc! {r"
+        [settings.url_replacements]
+        {entry}
+    "};
+    let err = Manifest::parse(&raw).expect_err("invalid url_replacements must fail");
+    assert_eq!(err.to_string(), expected);
+}
+
+#[test]
+fn snapshots_empty_url_replacement_error() {
+    let raw = indoc! {r#"
+        [settings.url_replacements]
+        "" = "https://mirror.example/"
+    "#};
+    let err = Manifest::parse(raw).expect_err("empty key must fail");
+    insta::assert_snapshot!(
+        err.to_string(),
+        @"invalid mirror mapping '' -> 'https://mirror.example/': url_replacements key must not be empty"
+    );
+}

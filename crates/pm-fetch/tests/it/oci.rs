@@ -2,8 +2,9 @@
 
 use pm_core::{PackageSource, ResolvedPackage, presets};
 use pm_fetch::{
-    FetchContext, FetchError, FetchOptions, LogPolicy, MirrorConfig, OciRequest, OciTransport,
-    PinPolicy, ReqwestTransport, TrustRootSource, fetch_oci, fetch_package, sha256_hex,
+    FetchContext, FetchError, FetchOptions, LogPolicy, MirrorConfig, MirrorMode, OciCredentials,
+    OciRequest, OciTransport, PinPolicy, RegistryCredential, ReqwestTransport, TrustRootSource,
+    fetch_oci, fetch_package, sha256_hex,
 };
 use pm_store::{StripPrefix, verify_tree};
 use serde_json::json;
@@ -26,6 +27,11 @@ fn fetches_verified_oci_artifact_with_bearer_auth_and_rejects_unpinned_or_tamper
     let manifest_bytes = serde_json::to_vec(&json!({
         "schemaVersion": 2,
         "mediaType": "application/vnd.oci.image.manifest.v1+json",
+        "config": {
+            "mediaType": "application/vnd.oci.empty.v1+json",
+            "digest": "sha256:44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+            "size": 2
+        },
         "layers": [{
             "mediaType": "application/vnd.oci.image.layer.v1.tar",
             "digest": layer_digest,
@@ -89,6 +95,7 @@ fn fetches_verified_oci_artifact_with_bearer_auth_and_rejects_unpinned_or_tamper
         pin_policy: PinPolicy::Locked,
         transport: OciTransport::AllowHttpForLoopback,
         mirror: &mirror,
+        credentials: OciCredentials::None,
     };
     let unpinned_err =
         fetch_oci(&http, &store, &unpinned_req).expect_err("unpinned oci must fail under locked");
@@ -129,6 +136,11 @@ fn rejects_tampered_oci_manifest_and_blob_digests() {
     let expected_blob_digest = format!("sha256:{}", "c".repeat(64));
     let manifest_bytes = serde_json::to_vec(&json!({
         "schemaVersion": 2,
+        "config": {
+            "mediaType": "application/vnd.oci.empty.v1+json",
+            "digest": "sha256:44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+            "size": 2
+        },
         "layers": [{
             "mediaType": "application/vnd.oci.image.layer.v1.tar",
             "digest": expected_blob_digest,
@@ -164,6 +176,7 @@ fn rejects_tampered_oci_manifest_and_blob_digests() {
         pin_policy: PinPolicy::Locked,
         transport: OciTransport::AllowHttpForLoopback,
         mirror: &mirror,
+        credentials: OciCredentials::None,
     };
     let manifest_err = fetch_oci(&http, &store, &bad_manifest_req)
         .expect_err("tampered manifest digest must fail");
@@ -207,6 +220,11 @@ fn oci_fetcher_runs_against_in_memory_transport_without_tcp() {
     let layer_digest = format!("sha256:{layer_hex}");
     let manifest_bytes = serde_json::to_vec(&json!({
         "schemaVersion": 2,
+        "config": {
+            "mediaType": "application/vnd.oci.empty.v1+json",
+            "digest": "sha256:44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+            "size": 2
+        },
         "layers": [{
             "mediaType": "application/vnd.oci.image.layer.v1.tar",
             "digest": layer_digest,
@@ -233,6 +251,7 @@ fn oci_fetcher_runs_against_in_memory_transport_without_tcp() {
         log_policy: LogPolicy::AllowUnloggedForTests,
         trust_root: TrustRootSource::Embedded,
         oci_transport: OciTransport::HttpsOnly,
+        oci_credentials: OciCredentials::None,
     };
     let ctx = FetchContext {
         transport: &transport,
@@ -265,5 +284,109 @@ fn oci_fetcher_runs_against_in_memory_transport_without_tcp() {
         Some(manifest_digest.as_str())
     );
     assert!(fetched.stored.path.join("mod.nu").is_file());
+    verify_tree(&paths, &fetched.stored.tree_blake3).expect("store verifies");
+}
+
+#[test]
+fn rewrites_bearer_token_url_with_regex_and_sends_explicit_basic_auth() {
+    use std::collections::BTreeMap;
+    use std::fs;
+
+    let suite = ctl_fixture::suite!();
+    let root = suite.scenario("mirror-bearer");
+    let (paths, store) = crate::test_store_in(&root);
+    let http = ReqwestTransport::new().expect("reqwest transport");
+    let layer_tar = build_tar(&[("pack/a.txt", b"mirrored ok\n")]).expect("tar");
+    let layer_hex = sha256_hex(&layer_tar);
+    let layer_digest = format!("sha256:{layer_hex}");
+    let manifest_bytes = serde_json::to_vec(&json!({
+        "schemaVersion": 2,
+        "config": {
+            "mediaType": "application/vnd.oci.empty.v1+json",
+            "digest": "sha256:44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+            "size": 2
+        },
+        "layers": [{
+            "mediaType": "application/vnd.oci.image.layer.v1.tar",
+            "digest": layer_digest,
+            "size": layer_tar.len(),
+        }]
+    }))
+    .expect("manifest json");
+    let manifest_digest = format!("sha256:{}", sha256_hex(&manifest_bytes));
+    let manifest_path = format!("/v2/org/pack/manifests/{manifest_digest}");
+    let blob_path = format!("/v2/org/pack/blobs/{layer_digest}");
+
+    let server = spawn_http_server(4, move |path, headers| {
+        if path.starts_with("/token") {
+            let has_basic = headers
+                .get("authorization")
+                .is_some_and(|val| val == "Basic cm9ib3Q6c2VjcmV0");
+            if !has_basic {
+                return MockResponse {
+                    status: 403,
+                    headers: Vec::new(),
+                    body: Vec::new(),
+                };
+            }
+            return MockResponse::ok_json(
+                serde_json::to_vec(&json!({ "token": "tok-mirrored" })).unwrap_or_default(),
+            );
+        }
+
+        let authed = headers
+            .get("authorization")
+            .is_some_and(|val| val == "Bearer tok-mirrored");
+        if !authed && path == manifest_path {
+            return MockResponse {
+                status: 401,
+                headers: vec![(
+                    "WWW-Authenticate".to_owned(),
+                    r#"Bearer realm="https://ghcr.io/token",service="ghcr.io",scope="repository:org/pack:pull""#
+                        .to_owned(),
+                )],
+                body: Vec::new(),
+            };
+        }
+        if path == manifest_path {
+            return MockResponse::ok_json(manifest_bytes.clone());
+        }
+        if path == blob_path {
+            return MockResponse::ok(layer_tar.clone());
+        }
+        MockResponse {
+            status: 404,
+            headers: Vec::new(),
+            body: Vec::new(),
+        }
+    })
+    .expect("spawn mirror server");
+
+    let mut replacements = BTreeMap::new();
+    replacements.insert(
+        r"regex:^https://ghcr\.io/(token\?.*|v2/org/.*)$".to_owned(),
+        format!("{}/$1", server.base_url),
+    );
+    let mirror =
+        MirrorConfig::with_replacements(BTreeMap::new(), &replacements, None, MirrorMode::Enabled);
+    let cred = RegistryCredential::UsernamePassword {
+        username: "robot".to_owned(),
+        password: "secret".to_owned(),
+    };
+    let req = OciRequest {
+        reference: "ghcr.io/org/pack",
+        digest: Some(&manifest_digest),
+        strip_prefix: StripPrefix::Auto,
+        pin_policy: PinPolicy::Locked,
+        transport: OciTransport::AllowHttpForLoopback,
+        mirror: &mirror,
+        credentials: OciCredentials::Explicit(&cred),
+    };
+    let fetched = fetch_oci(&http, &store, &req).expect("mirrored bearer token auth succeeds");
+    assert_eq!(fetched.manifest_digest, manifest_digest);
+    insta::assert_snapshot!(
+        fs::read_to_string(fetched.stored.path.join("a.txt")).expect("read mirrored file"),
+        @"mirrored ok"
+    );
     verify_tree(&paths, &fetched.stored.tree_blake3).expect("store verifies");
 }

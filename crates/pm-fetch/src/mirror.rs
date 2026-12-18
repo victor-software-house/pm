@@ -1,32 +1,44 @@
-//! URL mirror rules from `pm.toml` and env vars (`PM_MIRROR_URL`,
-//! `PM_NO_MIRROR`).
+//! URL mirror and replacement rules from `pm.toml` and env vars
+//! (`PM_MIRROR_URL`, `PM_URL_REPLACEMENTS`, `PM_NO_MIRROR`).
 
 use std::collections::BTreeMap;
 use std::env;
 
+use regex_lite::Regex;
+
+const REGEX_PREFIX: &str = "regex:";
+
 /// Controls whether URL mirror rewrites apply.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum MirrorMode {
-    /// Apply prefix and `PM_MIRROR_URL` rewrites.
+    /// Apply regex, prefix, and `PM_MIRROR_URL` rewrites.
     #[default]
     Enabled,
     /// Bypass all mirror rewrites (`PM_NO_MIRROR=1`).
     Disabled,
 }
 
-/// Mirror rules applied to HTTP URLs.
+#[derive(Debug, Clone)]
+struct RegexRule {
+    pattern: Regex,
+    replacement: String,
+}
+
+/// Mirror and URL replacement rules applied to HTTP and registry URLs.
 ///
-/// Mirrors change only the download URL.
+/// Rewrites change only the transport URL.
 /// Hash and signer checks still run on the pinned origin.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Default)]
 pub struct MirrorConfig {
+    regex_rules: Vec<RegexRule>,
     prefixes: BTreeMap<String, String>,
     env_mirror_url: Option<String>,
     mode: MirrorMode,
 }
 
 impl MirrorConfig {
-    /// Builds a [`MirrorConfig`] from explicit rules and a [`MirrorMode`].
+    /// Builds a [`MirrorConfig`] from literal prefix rules and a
+    /// [`MirrorMode`].
     #[must_use]
     pub fn new(
         prefixes: BTreeMap<String, String>,
@@ -37,6 +49,46 @@ impl MirrorConfig {
             .map(|raw| raw.trim().trim_end_matches('/').to_owned())
             .filter(|val| !val.is_empty());
         Self {
+            regex_rules: Vec::new(),
+            prefixes,
+            env_mirror_url: cleaned_env,
+            mode,
+        }
+    }
+
+    /// Builds a [`MirrorConfig`] combining literal prefixes, `regex:<pattern>`
+    /// replacements, and `env_mirror_url`.
+    ///
+    /// Invalid regex entries are skipped rather than panicking; callers that
+    /// parse manifests validate them up front via `Manifest::validate`.
+    #[must_use]
+    pub fn with_replacements(
+        mirrors: BTreeMap<String, String>,
+        url_replacements: &BTreeMap<String, String>,
+        env_mirror_url: Option<String>,
+        mode: MirrorMode,
+    ) -> Self {
+        let mut prefixes = mirrors;
+        let mut regex_rules = Vec::new();
+        for (key, replacement) in url_replacements {
+            if let Some(raw_pattern) = key.strip_prefix(REGEX_PREFIX) {
+                if !raw_pattern.trim().is_empty()
+                    && let Ok(pattern) = Regex::new(raw_pattern)
+                {
+                    regex_rules.push(RegexRule {
+                        pattern,
+                        replacement: replacement.clone(),
+                    });
+                }
+            } else if !key.is_empty() {
+                prefixes.insert(key.clone(), replacement.clone());
+            }
+        }
+        let cleaned_env = env_mirror_url
+            .map(|raw| raw.trim().trim_end_matches('/').to_owned())
+            .filter(|val| !val.is_empty());
+        Self {
+            regex_rules,
             prefixes,
             env_mirror_url: cleaned_env,
             mode,
@@ -45,21 +97,50 @@ impl MirrorConfig {
 
     /// Builds a [`MirrorConfig`] from `[settings.mirrors]` and env vars.
     #[must_use]
-    pub fn from_env(prefixes: BTreeMap<String, String>) -> Self {
+    pub fn from_env(prefixes: &BTreeMap<String, String>) -> Self {
+        Self::from_settings_and_env(prefixes, &BTreeMap::new())
+    }
+
+    /// Builds a [`MirrorConfig`] from `[settings.mirrors]`,
+    /// `[settings.url_replacements]`, and env vars (`PM_NO_MIRROR`,
+    /// `PM_MIRROR_URL`, `PM_URL_REPLACEMENTS`).
+    #[must_use]
+    pub fn from_settings_and_env(
+        mirrors: &BTreeMap<String, String>,
+        manifest_replacements: &BTreeMap<String, String>,
+    ) -> Self {
         let mode = if env::var("PM_NO_MIRROR").is_ok_and(|val| is_truthy_env(&val)) {
             MirrorMode::Disabled
         } else {
             MirrorMode::Enabled
         };
+        let mut merged = manifest_replacements.clone();
+        if let Ok(raw_json) = env::var("PM_URL_REPLACEMENTS")
+            && let Ok(env_map) = serde_json::from_str::<BTreeMap<String, String>>(&raw_json)
+        {
+            for (key, value) in env_map {
+                merged.insert(key, value);
+            }
+        }
         let env_mirror_url = env::var("PM_MIRROR_URL").ok();
-        Self::new(prefixes, env_mirror_url, mode)
+        Self::with_replacements(mirrors.clone(), &merged, env_mirror_url, mode)
     }
 
-    /// Rewrites `url` with the longest matching prefix or `PM_MIRROR_URL`.
+    /// Rewrites `url` by precedence: first matching `regex:` rule, longest
+    /// matching literal prefix, then `PM_MIRROR_URL`.
     #[must_use]
     pub fn rewrite(&self, url: &str) -> String {
         if self.mode == MirrorMode::Disabled {
             return url.to_owned();
+        }
+
+        for rule in &self.regex_rules {
+            if rule.pattern.is_match(url) {
+                return rule
+                    .pattern
+                    .replace(url, rule.replacement.as_str())
+                    .into_owned();
+            }
         }
 
         let longest = self

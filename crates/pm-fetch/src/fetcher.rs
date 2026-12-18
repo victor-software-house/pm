@@ -16,7 +16,7 @@ use crate::error::FetchError;
 use crate::git::GitFetcher;
 use crate::mirror::MirrorConfig;
 #[cfg(feature = "oci")]
-use crate::oci::{OciFetcher, OciTransport};
+use crate::oci::{OciCredentials, OciFetcher, OciTransport};
 #[cfg(feature = "packslip")]
 use crate::packslip::{LogPolicy, PackslipFetcher, TrustRootSource};
 use crate::transport::HttpTransport;
@@ -47,6 +47,9 @@ pub struct FetchOptions<'a> {
     /// Transport scheme policy for OCI registries.
     #[cfg(feature = "oci")]
     pub oci_transport: OciTransport,
+    /// Credential source for private OCI registries.
+    #[cfg(feature = "oci")]
+    pub oci_credentials: OciCredentials<'a>,
 }
 
 /// Injectable dependencies passed to every [`SourceFetcher`].

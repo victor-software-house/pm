@@ -15,12 +15,15 @@ all-features = true
 rustdoc-args = ["--cfg", "docsrs", "--cap-lints", "warn"]
 
 [dependencies]
+regex-lite.workspace = true
 serde.workspace = true
 thiserror.workspace = true
 toml.workspace = true
 
 [dev-dependencies]
 indoc.workspace = true
+insta.workspace = true
+rstest.workspace = true
 
 [[test]]
 name = "it"

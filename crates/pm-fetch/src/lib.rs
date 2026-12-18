@@ -62,10 +62,12 @@ pub use crate::fetcher::{
 #[cfg(feature = "git")]
 pub use crate::git::{FetchedGit, GitFetcher, fetch_git};
 #[cfg(feature = "http")]
-pub use crate::http::ReqwestTransport;
+pub use crate::http::{HttpAuthConfig, ReqwestTransport};
 pub use crate::mirror::{MirrorConfig, MirrorMode};
 #[cfg(feature = "oci")]
-pub use crate::oci::{FetchedOci, OciFetcher, OciRequest, OciTransport, fetch_oci};
+pub use crate::oci::{
+    FetchedOci, OciCredentials, OciFetcher, OciRequest, OciTransport, RegistryCredential, fetch_oci,
+};
 #[cfg(feature = "tuf-root")]
 pub use crate::packslip::TufMode;
 #[cfg(feature = "packslip")]

@@ -16,10 +16,15 @@ rustdoc-args = ["--cfg", "docsrs", "--cap-lints", "warn"]
 
 [features]
 default = ["git", "http", "oci", "packslip", "tuf-root"]
-git = ["dep:tempfile"]
+git = ["dep:gix", "dep:tempfile"]
 http = ["dep:reqwest"]
-oci = ["dep:serde", "dep:serde_json"]
-packslip = ["dep:jiff", "dep:packslip", "dep:serde_json", "dep:sigstore-trust-root"]
+oci = [
+  "dep:base64",
+  "dep:docker_credential",
+  "dep:oci-spec",
+  "dep:serde",
+]
+packslip = ["dep:jiff", "dep:packslip", "dep:sigstore-trust-root"]
 tuf-root = [
   "dep:tokio",
   "packslip",
@@ -28,19 +33,29 @@ tuf-root = [
 ]
 
 [dependencies]
+base64 = { workspace = true, optional = true }
+docker_credential = { workspace = true, optional = true }
+gix = { workspace = true, optional = true }
 hex.workspace = true
 jiff = { workspace = true, optional = true }
+oci-spec = { workspace = true, optional = true }
 packslip = { workspace = true, optional = true }
 pm-core.workspace = true
 pm-store.workspace = true
+regex-lite.workspace = true
 reqwest = { workspace = true, optional = true }
 serde = { workspace = true, optional = true }
-serde_json = { workspace = true, optional = true }
+serde_json.workspace = true
 sha2.workspace = true
 sigstore-trust-root = { workspace = true, optional = true }
 tempfile = { workspace = true, optional = true }
 thiserror.workspace = true
 tokio = { workspace = true, optional = true }
+
+[dev-dependencies]
+ctl-fixture = { workspace = true, features = ["git"] }
+insta.workspace = true
+rstest.workspace = true
 
 [[test]]
 name = "it"

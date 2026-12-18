@@ -62,7 +62,7 @@ impl WorkspaceBackend for LiveBackend {
             let transport: &dyn HttpTransport = client;
             return Ok(transport);
         }
-        let built = ReqwestTransport::new()
+        let built = ReqwestTransport::from_env()
             .map_err(|err| runtime_error(format!("failed to initialize HTTP client: {err}")))?;
         let _ = self.transport.set(built);
         let client = self

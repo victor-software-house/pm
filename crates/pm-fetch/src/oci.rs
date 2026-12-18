@@ -1,21 +1,67 @@
-//! Verified OCI Distribution Spec v1.1 artifact fetcher.
+//! Verified Open Container Initiative (OCI) artifact fetcher.
 //!
-//! Protocol logic depends only on [`HttpTransport`] and [`TreeStore`], with
-//! zero dependency on a concrete HTTP client or filesystem layout.
+//! Protocol logic uses only [`HttpTransport`] and [`TreeStore`].
+//! It does not depend on any HTTP client or disk layout.
 
 mod protocol;
 
+use std::fmt;
+
+use oci_spec::image::Descriptor;
 use pm_core::{LockedPackage, PackageSource, ResolvedPackage, is_valid_sha256_digest};
 use pm_store::{StoredTree, StripPrefix, TreeStore};
 
 use self::protocol::{
-    OciDescriptor, OciManifestOrIndex, detect_oci_layer_format, fetch_verified_manifest,
-    get_with_oci_auth, parse_oci_reference, registry_base_url, select_index_entry,
+    ParsedManifest, detect_oci_layer_format, fetch_verified_manifest, get_with_oci_auth,
+    parse_oci_manifest_or_index, parse_oci_reference, registry_base_url, select_index_entry,
 };
 use crate::error::FetchError;
 use crate::fetcher::{FetchContext, FetchedPackage, PinPolicy, SourceFetcher};
 use crate::mirror::MirrorConfig;
 use crate::transport::{HttpTransport, MAX_ARTIFACT_BYTES, verify_sha256};
+
+/// Explicit credentials for authenticating to an OCI registry.
+#[derive(Clone, PartialEq, Eq)]
+pub enum RegistryCredential {
+    /// Basic username and password credential.
+    UsernamePassword {
+        /// Registry username.
+        username: String,
+        /// Registry password or access token.
+        password: String,
+    },
+    /// Identity token sent as Basic auth with empty username.
+    IdentityToken(String),
+}
+
+impl fmt::Debug for RegistryCredential {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::UsernamePassword {
+                username,
+                password: _,
+            } => f
+                .debug_struct("UsernamePassword")
+                .field("username", username)
+                .field("password", &"<redacted>")
+                .finish(),
+            Self::IdentityToken(_) => f.debug_tuple("IdentityToken").field(&"<redacted>").finish(),
+        }
+    }
+}
+
+/// Source of credentials for private OCI registries.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum OciCredentials<'a> {
+    /// Send anonymous requests only (default for hermetic tests).
+    #[default]
+    None,
+    /// Look up registry credentials through `docker_credential`
+    /// (`~/.docker/config.json`).
+    DockerConfig,
+    /// Use an explicit credential for the target registry.
+    Explicit(&'a RegistryCredential),
+}
 
 /// Concrete [`SourceFetcher`] for `oci:` sources.
 #[derive(Debug, Default, Clone, Copy)]
@@ -42,6 +88,7 @@ impl SourceFetcher for OciFetcher {
             pin_policy: ctx.options.pin_policy,
             transport: ctx.options.oci_transport,
             mirror: ctx.options.mirror,
+            credentials: ctx.options.oci_credentials,
         };
         let fetched = fetch_oci(ctx.transport, ctx.store, &req)?;
         let canonical_source = PackageSource::Oci {
@@ -96,8 +143,10 @@ pub struct OciRequest<'a> {
     pub pin_policy: PinPolicy,
     /// Transport scheme policy.
     pub transport: OciTransport,
-    /// Mirror rewrite rules applied to registry URLs.
+    /// Mirror rewrite rules applied to registry and token URLs.
     pub mirror: &'a MirrorConfig,
+    /// Credential source for private registries.
+    pub credentials: OciCredentials<'a>,
 }
 
 /// Result of fetching and verifying an OCI artifact.
@@ -151,56 +200,61 @@ pub fn fetch_oci(
     let (manifest_bytes, manifest_digest) = fetch_verified_manifest(
         transport,
         &base_url,
+        parsed.registry,
         parsed.repo,
         manifest_ref,
         req.digest,
         req.mirror,
         req.transport,
+        req.credentials,
         &mut bearer_token,
     )?;
 
-    let mut parsed_manifest: OciManifestOrIndex =
-        serde_json::from_slice(&manifest_bytes).map_err(|err| FetchError::OciProtocol {
-            reference: req.reference.to_owned(),
-            reason: format!("manifest JSON parse failed: {err}"),
-        })?;
-
-    if parsed_manifest.layers.is_empty() && !parsed_manifest.manifests.is_empty() {
-        let entry = select_index_entry(&parsed_manifest.manifests).ok_or_else(|| {
-            FetchError::OciProtocol {
-                reference: req.reference.to_owned(),
-                reason: "OCI index contains no usable manifest entry".to_owned(),
+    let manifest = match parse_oci_manifest_or_index(&manifest_bytes, req.reference)? {
+        ParsedManifest::Manifest(manifest) => manifest,
+        ParsedManifest::Index(index) => {
+            let entry =
+                select_index_entry(index.manifests()).ok_or_else(|| FetchError::OciProtocol {
+                    reference: req.reference.to_owned(),
+                    reason: "OCI index contains no usable manifest entry".to_owned(),
+                })?;
+            let entry_digest = entry.digest().to_string();
+            if !is_valid_sha256_digest(&entry_digest) {
+                return Err(FetchError::OciProtocol {
+                    reference: req.reference.to_owned(),
+                    reason: format!("OCI index entry digest '{entry_digest}' is invalid"),
+                });
             }
-        })?;
-        if !is_valid_sha256_digest(&entry.digest) {
-            return Err(FetchError::OciProtocol {
-                reference: req.reference.to_owned(),
-                reason: format!("OCI index entry digest '{}' is invalid", entry.digest),
-            });
+            let (child_bytes, _) = fetch_verified_manifest(
+                transport,
+                &base_url,
+                parsed.registry,
+                parsed.repo,
+                &entry_digest,
+                Some(&entry_digest),
+                req.mirror,
+                req.transport,
+                req.credentials,
+                &mut bearer_token,
+            )?;
+            match parse_oci_manifest_or_index(&child_bytes, req.reference)? {
+                ParsedManifest::Manifest(child) => child,
+                ParsedManifest::Index(_) => {
+                    return Err(FetchError::OciProtocol {
+                        reference: req.reference.to_owned(),
+                        reason: "nested OCI index is not supported".to_owned(),
+                    });
+                }
+            }
         }
-        let (child_bytes, _) = fetch_verified_manifest(
-            transport,
-            &base_url,
-            parsed.repo,
-            &entry.digest,
-            Some(&entry.digest),
-            req.mirror,
-            req.transport,
-            &mut bearer_token,
-        )?;
-        parsed_manifest =
-            serde_json::from_slice(&child_bytes).map_err(|err| FetchError::OciProtocol {
-                reference: req.reference.to_owned(),
-                reason: format!("child OCI manifest JSON parse failed: {err}"),
-            })?;
-    }
+    };
 
-    let [layer] = parsed_manifest.layers.as_slice() else {
+    let [layer] = manifest.layers().as_slice() else {
         return Err(FetchError::OciProtocol {
             reference: req.reference.to_owned(),
             reason: format!(
                 "expected 1 artifact payload layer, found {}",
-                parsed_manifest.layers.len()
+                manifest.layers().len()
             ),
         });
     };
@@ -210,6 +264,7 @@ pub fn fetch_oci(
         store,
         req,
         &base_url,
+        parsed.registry,
         parsed.repo,
         layer,
         &mut bearer_token,
@@ -222,33 +277,41 @@ pub fn fetch_oci(
     })
 }
 
+#[expect(
+    clippy::too_many_arguments,
+    reason = "layer fetch needs transport, store, request, registry, repo, descriptor, and shared bearer token"
+)]
 fn fetch_and_ingest_oci_layer(
     transport: &dyn HttpTransport,
     store: &dyn TreeStore,
     req: &OciRequest<'_>,
     base_url: &str,
+    registry: &str,
     repo: &str,
-    layer: &OciDescriptor,
+    layer: &Descriptor,
     bearer_token: &mut Option<String>,
 ) -> Result<(StoredTree, String), FetchError> {
-    let expected_hex = layer
-        .digest
+    let layer_digest = layer.digest().to_string();
+    let expected_hex = layer_digest
         .strip_prefix("sha256:")
-        .filter(|_| is_valid_sha256_digest(&layer.digest))
+        .filter(|_| is_valid_sha256_digest(&layer_digest))
         .ok_or_else(|| FetchError::OciProtocol {
             reference: req.reference.to_owned(),
-            reason: format!("unsupported layer digest '{}'", layer.digest),
+            reason: format!("unsupported layer digest '{layer_digest}'"),
         })?;
 
     let blob_url = req
         .mirror
-        .rewrite(&format!("{base_url}/v2/{repo}/blobs/{}", layer.digest));
+        .rewrite(&format!("{base_url}/v2/{repo}/blobs/{layer_digest}"));
     let blob_resp = get_with_oci_auth(
         transport,
         &blob_url,
+        registry,
         &[],
         MAX_ARTIFACT_BYTES,
+        req.mirror,
         req.transport,
+        req.credentials,
         bearer_token,
     )?;
     if !(200..300).contains(&blob_resp.status) {
@@ -259,12 +322,12 @@ fn fetch_and_ingest_oci_layer(
     }
 
     let blob_bytes = blob_resp.body;
-    verify_sha256(&layer.digest, &blob_bytes, expected_hex)?;
+    verify_sha256(&layer_digest, &blob_bytes, expected_hex)?;
     let actual_size = u64::try_from(blob_bytes.len()).unwrap_or(u64::MAX);
-    if actual_size != layer.size {
+    if actual_size != layer.size() {
         return Err(FetchError::SizeMismatch {
-            subject: layer.digest.clone(),
-            expected: layer.size,
+            subject: layer_digest,
+            expected: layer.size(),
             found: actual_size,
         });
     }
