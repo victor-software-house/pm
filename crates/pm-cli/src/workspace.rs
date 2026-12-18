@@ -432,3 +432,6 @@ fn read_nested_manifest(
     let parsed = Manifest::parse(&raw)?;
     Ok(Some(parsed))
 }
+
+#[cfg(test)]
+mod tests;

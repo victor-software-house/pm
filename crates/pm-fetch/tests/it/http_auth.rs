@@ -134,3 +134,93 @@ fn strips_custom_sensitive_headers_on_cross_origin_redirect() {
     assert_eq!(resp.status, 200);
     assert_eq!(resp.body, b"redirected ok");
 }
+
+#[test]
+fn redacts_http_auth_debug_and_rejects_redirect_loops() {
+    use pm_fetch::{HttpTransport as _, ReqwestTransport};
+
+    use crate::{MockResponse, spawn_http_server};
+
+    let auth = sample_auth();
+    let dbg = format!("{auth:?}");
+    assert!(!dbg.contains("gh-tok"));
+    assert!(!dbg.contains("gl-tok"));
+    assert!(!dbg.contains("mir-tok"));
+    assert!(!dbg.contains("cf-secret"));
+
+    let loop_server = spawn_http_server(11, |path, _headers| MockResponse {
+        status: 302,
+        headers: vec![("Location".to_owned(), path.to_owned())],
+        body: Vec::new(),
+    })
+    .expect("spawn loop server");
+
+    let http = ReqwestTransport::with_auth(auth).expect("with_auth");
+    let err = http
+        .get(&format!("{}/loop", loop_server.base_url), &[], 1024)
+        .expect_err("redirect loop must fail");
+    assert!(err.to_string().contains("max redirects"));
+}
+
+#[test]
+fn rejects_oversized_response_and_handles_disabled_mirror() {
+    use std::collections::BTreeMap;
+
+    use pm_fetch::{HttpTransport as _, MirrorConfig, MirrorMode, ReqwestTransport};
+
+    use crate::{MockResponse, spawn_http_server};
+
+    let big_server = spawn_http_server(2, |_path, _headers| MockResponse::ok(vec![b'x'; 2048]))
+        .expect("spawn big server");
+    let http = ReqwestTransport::new().expect("reqwest transport");
+    let _ = http
+        .get(&format!("{}/big", big_server.base_url), &[], 64)
+        .expect_err("oversized body rejected");
+
+    let mut prefixes = BTreeMap::new();
+    prefixes.insert(
+        "https://example.invalid/".to_owned(),
+        "https://mirror.invalid/".to_owned(),
+    );
+    let disabled = MirrorConfig::new(prefixes, None, MirrorMode::Disabled);
+    assert_eq!(
+        disabled.rewrite("https://example.invalid/a"),
+        "https://example.invalid/a"
+    );
+
+    let mut rules = BTreeMap::new();
+    rules.insert("regex:[invalid".to_owned(), "https://m.invalid/".to_owned());
+    rules.insert("regex:   ".to_owned(), "https://m.invalid/".to_owned());
+    rules.insert(
+        "https://exact.invalid".to_owned(),
+        "https://m.invalid".to_owned(),
+    );
+    let cfg = MirrorConfig::with_replacements(
+        BTreeMap::new(),
+        &rules,
+        Some("https://fallback.invalid/".to_owned()),
+        MirrorMode::Enabled,
+    );
+    assert_eq!(cfg.rewrite("https://exact.invalid"), "https://m.invalid");
+    assert_eq!(
+        cfg.rewrite("https://exact.invalid/sub"),
+        "https://m.invalid/sub"
+    );
+    assert_eq!(
+        cfg.rewrite("https://other.invalid/pkg.tar"),
+        "https://fallback.invalid/other.invalid/pkg.tar"
+    );
+    assert_eq!(
+        cfg.rewrite("http://other.invalid/pkg.tar"),
+        "https://fallback.invalid/other.invalid/pkg.tar"
+    );
+    assert_eq!(
+        cfg.rewrite("https://exact.invalid?q=1"),
+        "https://m.invalid/?q=1"
+    );
+    let _ =
+        pm_fetch::verify_sha512("f", b"abc", &"0".repeat(128)).expect_err("sha512 mismatch fails");
+    let _ = http
+        .get_ok(&format!("{}/big", big_server.base_url), &[], 64)
+        .expect_err("get_ok rejects oversized");
+}

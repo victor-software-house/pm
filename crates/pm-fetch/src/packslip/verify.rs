@@ -482,3 +482,6 @@ const fn attestor_label(attestor: Attestor) -> &'static str {
         Attestor::Repackager => "repackager",
     }
 }
+
+#[cfg(test)]
+mod tests;

@@ -48,8 +48,8 @@ mimalloc.workspace = true
 
 [dev-dependencies]
 ctl-fixture = { workspace = true, features = ["git"] }
+insta.workspace = true
 rstest.workspace = true
-tempfile.workspace = true
 
 [[test]]
 name = "it"

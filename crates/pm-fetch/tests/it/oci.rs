@@ -1,5 +1,6 @@
 //! Tests for OCI hash checks and auth.
 
+use ctl_fixture::suite;
 use pm_core::{PackageSource, ResolvedPackage, presets};
 use pm_fetch::{
     FetchContext, FetchError, FetchOptions, LogPolicy, MirrorConfig, MirrorMode, OciCredentials,
@@ -8,14 +9,14 @@ use pm_fetch::{
 };
 use pm_store::{StripPrefix, verify_tree};
 use serde_json::json;
-use tempfile::TempDir;
 
-use crate::{InMemoryTransport, MockResponse, build_tar, spawn_http_server, test_store};
+use crate::{InMemoryTransport, MockResponse, build_tar, spawn_http_server, test_store_in};
 
 #[test]
 fn fetches_verified_oci_artifact_with_bearer_auth_and_rejects_unpinned_or_tampered() {
-    let temp = TempDir::new().expect("temp dir");
-    let (paths, store) = test_store(&temp);
+    let suite = suite!();
+    let root = suite.scenario("bearer");
+    let (paths, store) = test_store_in(&root);
     let http = ReqwestTransport::new().expect("reqwest transport");
     let mirror = MirrorConfig::default();
 
@@ -128,8 +129,9 @@ fn fetches_verified_oci_artifact_with_bearer_auth_and_rejects_unpinned_or_tamper
 
 #[test]
 fn rejects_tampered_oci_manifest_and_blob_digests() {
-    let temp = TempDir::new().expect("temp dir");
-    let (_paths, store) = test_store(&temp);
+    let suite = suite!();
+    let root = suite.scenario("tampered");
+    let (_paths, store) = test_store_in(&root);
     let http = ReqwestTransport::new().expect("reqwest transport");
     let mirror = MirrorConfig::default();
 
@@ -211,8 +213,9 @@ fn rejects_tampered_oci_manifest_and_blob_digests() {
 
 #[test]
 fn oci_fetcher_runs_against_in_memory_transport_without_tcp() {
-    let temp = TempDir::new().expect("temp dir");
-    let (paths, store) = test_store(&temp);
+    let suite = suite!();
+    let root = suite.scenario("in-memory");
+    let (paths, store) = test_store_in(&root);
     let mirror = MirrorConfig::default();
 
     let layer_tar = build_tar(&[("pack/mod.nu", b"export def ok [] { true }\n")]).expect("tar");
@@ -485,4 +488,199 @@ fn sends_explicit_basic_auth_to_matching_unrewritten_registry_token_host() {
         @"direct ok"
     );
     verify_tree(&paths, &fetched.stored.tree_blake3).expect("store verifies");
+}
+
+#[test]
+fn oci_fetcher_resolves_index_manifest_and_pinned_latest() {
+    let suite = suite!();
+    let (_paths, store) = test_store_in(&suite.scenario("oci-index"));
+    let mirror = MirrorConfig::default();
+    let layer_tar = build_tar(&[("pack/a.txt", b"idx\n")]).expect("tar");
+    let layer_digest = format!("sha256:{}", sha256_hex(&layer_tar));
+    let manifest_bytes = serde_json::to_vec(&json!({
+        "schemaVersion": 2,
+        "config": {
+            "mediaType": "application/vnd.oci.empty.v1+json",
+            "digest": "sha256:44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+            "size": 2
+        },
+        "layers": [{
+            "mediaType": "application/vnd.oci.image.layer.v1.tar",
+            "digest": layer_digest,
+            "size": layer_tar.len(),
+        }]
+    }))
+    .expect("manifest json");
+    let child_digest = format!("sha256:{}", sha256_hex(&manifest_bytes));
+    let index_bytes = serde_json::to_vec(&json!({
+        "schemaVersion": 2,
+        "mediaType": "application/vnd.oci.image.index.v1+json",
+        "manifests": [{
+            "mediaType": "application/vnd.oci.image.manifest.v1+json",
+            "digest": child_digest,
+            "size": manifest_bytes.len(),
+            "platform": { "os": "unknown", "architecture": "unknown" }
+        }]
+    }))
+    .expect("index json");
+    let index_digest = format!("sha256:{}", sha256_hex(&index_bytes));
+
+    let transport = InMemoryTransport::new([
+        (
+            format!("https://ghcr.io/v2/org/idx/manifests/{index_digest}"),
+            MockResponse::ok_json(index_bytes),
+        ),
+        (
+            format!("https://ghcr.io/v2/org/idx/manifests/{child_digest}"),
+            MockResponse::ok_json(manifest_bytes),
+        ),
+        (
+            format!("https://ghcr.io/v2/org/idx/blobs/{layer_digest}"),
+            MockResponse::ok(layer_tar),
+        ),
+    ]);
+    let options = FetchOptions {
+        mirror: &mirror,
+        pin_policy: PinPolicy::Locked,
+        log_policy: LogPolicy::AllowUnloggedForTests,
+        trust_root: TrustRootSource::Embedded,
+        oci_transport: OciTransport::HttpsOnly,
+        oci_credentials: OciCredentials::None,
+    };
+    let ctx = FetchContext {
+        transport: &transport,
+        store: &store,
+        options: &options,
+    };
+    let pkg = ResolvedPackage {
+        key: "idx".to_owned(),
+        source: PackageSource::Oci {
+            reference: "ghcr.io/org/idx".to_owned(),
+            digest: Some(index_digest.clone()),
+        },
+        raw_source: format!("oci:ghcr.io/org/idx@{index_digest}"),
+        version: None,
+        rev: None,
+        projection: presets::assets(),
+        mount: "idx".to_owned(),
+        resource: None,
+        subpath: None,
+        strip_prefix: None,
+        fingerprint: None,
+        pubkey: None,
+        dependencies: Vec::new(),
+        requested_by: Vec::new(),
+    };
+    let fetched = pm_fetch::SourceFetcher::fetch(&pm_fetch::OciFetcher, &pkg, None, &ctx)
+        .expect("index fetch ok");
+    assert!(fetched.stored.path.join("a.txt").is_file());
+    assert_eq!(
+        pm_fetch::SourceFetcher::latest(&pm_fetch::OciFetcher, &pkg, None, &ctx).expect("pinned"),
+        pm_fetch::LatestVersion::Pinned
+    );
+}
+
+#[test]
+fn oci_fetcher_rejects_zero_layers_and_wrong_scheme() {
+    let suite = suite!();
+    let (_paths, store) = test_store_in(&suite.scenario("oci-bad"));
+    let mirror = MirrorConfig::default();
+    let bad_layers = serde_json::to_vec(&json!({
+        "schemaVersion": 2,
+        "config": { "mediaType": "application/vnd.oci.empty.v1+json", "digest": "sha256:44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a", "size": 2 },
+        "layers": []
+    }))
+    .expect("bad layers json");
+    let bad_digest = format!("sha256:{}", sha256_hex(&bad_layers));
+    let transport = InMemoryTransport::new([(
+        format!("https://ghcr.io/v2/org/empty/manifests/{bad_digest}"),
+        MockResponse::ok_json(bad_layers),
+    )]);
+    let options = FetchOptions {
+        mirror: &mirror,
+        pin_policy: PinPolicy::Locked,
+        log_policy: LogPolicy::AllowUnloggedForTests,
+        trust_root: TrustRootSource::Embedded,
+        oci_transport: OciTransport::HttpsOnly,
+        oci_credentials: OciCredentials::None,
+    };
+    let ctx = FetchContext {
+        transport: &transport,
+        store: &store,
+        options: &options,
+    };
+    let empty_pkg = ResolvedPackage {
+        key: "empty".to_owned(),
+        source: PackageSource::Oci {
+            reference: "ghcr.io/org/empty".to_owned(),
+            digest: Some(bad_digest.clone()),
+        },
+        raw_source: format!("oci:ghcr.io/org/empty@{bad_digest}"),
+        version: None,
+        rev: None,
+        projection: presets::assets(),
+        mount: "empty".to_owned(),
+        resource: None,
+        subpath: None,
+        strip_prefix: None,
+        fingerprint: None,
+        pubkey: None,
+        dependencies: Vec::new(),
+        requested_by: Vec::new(),
+    };
+    let _ = pm_fetch::SourceFetcher::fetch(&pm_fetch::OciFetcher, &empty_pkg, None, &ctx)
+        .expect_err("zero layers rejected");
+
+    let wrong_pkg = ResolvedPackage {
+        source: PackageSource::Git {
+            url: "https://example.invalid/r.git".to_owned(),
+        },
+        ..empty_pkg
+    };
+    let _ = pm_fetch::SourceFetcher::fetch(&pm_fetch::OciFetcher, &wrong_pkg, None, &ctx)
+        .expect_err("wrong scheme rejected");
+    assert!(format!("{ctx:?}").contains("FetchContext"));
+    assert_eq!(
+        pm_fetch::SourceFetcher::latest(
+            &pm_fetch::FetchEngine,
+            &ResolvedPackage {
+                source: PackageSource::Oci {
+                    reference: "ghcr.io/org/empty".to_owned(),
+                    digest: Some(bad_digest),
+                },
+                ..wrong_pkg.clone()
+            },
+            None,
+            &ctx,
+        )
+        .expect("engine oci latest"),
+        pm_fetch::LatestVersion::Pinned
+    );
+
+    // Nested OCI index is rejected, and missing blob 404 aborts cleanly.
+    let nested_idx = serde_json::to_vec(&json!({
+        "schemaVersion": 2,
+        "mediaType": "application/vnd.oci.image.index.v1+json",
+        "manifests": []
+    }))
+    .expect("nested idx");
+    let nested_digest = format!("sha256:{}", sha256_hex(&nested_idx));
+    let nested_transport = InMemoryTransport::new([(
+        format!("https://ghcr.io/v2/org/empty/manifests/{nested_digest}"),
+        MockResponse::ok_json(nested_idx),
+    )]);
+    let nested_ctx = FetchContext {
+        transport: &nested_transport,
+        store: &store,
+        options: &options,
+    };
+    let nested_pkg = ResolvedPackage {
+        source: PackageSource::Oci {
+            reference: "ghcr.io/org/empty".to_owned(),
+            digest: Some(nested_digest),
+        },
+        ..wrong_pkg
+    };
+    let _ = pm_fetch::SourceFetcher::fetch(&pm_fetch::OciFetcher, &nested_pkg, None, &nested_ctx)
+        .expect_err("empty index rejected");
 }

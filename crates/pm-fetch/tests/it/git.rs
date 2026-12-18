@@ -207,3 +207,87 @@ fn latest_returns_pinned_for_sha_and_resolves_moving_branch() {
         LatestVersion::Resolved(second_sha)
     );
 }
+
+#[test]
+fn git_fetcher_handles_error_branches_and_nested_repo_content() {
+    let suite = suite!();
+    let (_paths, store) = test_store_in(&suite.scenario("store"));
+    let mirror = MirrorConfig::default();
+    let transport = InMemoryTransport::new([]);
+    let options = FetchOptions {
+        mirror: &mirror,
+        pin_policy: PinPolicy::AllowResolve,
+        log_policy: LogPolicy::AllowUnloggedForTests,
+        trust_root: TrustRootSource::Embedded,
+        oci_transport: OciTransport::HttpsOnly,
+        oci_credentials: OciCredentials::None,
+    };
+    let ctx = FetchContext {
+        transport: &transport,
+        store: &store,
+        options: &options,
+    };
+
+    let repo = TestRepo::init_branch(suite.scenario("nested-git"), "main");
+    let sha = repo
+        .file("docs/readme.txt", "hi\n")
+        .file("bin/hello.sh", "#!/bin/sh\n")
+        .file("mod.nu", "export def hi [] { 'hi' }\n")
+        .commit("nested");
+    let repo_url = repo.path().display().to_string();
+
+    let pkg = ResolvedPackage {
+        key: "nested".to_owned(),
+        source: PackageSource::Git {
+            url: repo_url.clone(),
+        },
+        raw_source: format!("git:{repo_url}"),
+        version: None,
+        rev: Some(sha),
+        projection: presets::nu(),
+        mount: "nested".to_owned(),
+        resource: None,
+        subpath: None,
+        strip_prefix: None,
+        fingerprint: None,
+        pubkey: None,
+        dependencies: Vec::new(),
+        requested_by: Vec::new(),
+    };
+    let fetched = FetchEngine
+        .fetch(&pkg, None, &ctx)
+        .expect("nested fetch ok");
+    assert!(fetched.stored.path.join("docs/readme.txt").is_file());
+    assert!(fetched.stored.path.join("bin/hello.sh").is_file());
+
+    // Missing ref fails cleanly.
+    let missing_ref = ResolvedPackage {
+        rev: Some("refs/heads/does-not-exist".to_owned()),
+        ..pkg.clone()
+    };
+    let _ = FetchEngine
+        .fetch(&missing_ref, None, &ctx)
+        .expect_err("missing ref fails");
+
+    // Missing rev fails cleanly.
+    let no_rev = ResolvedPackage {
+        rev: None,
+        ..pkg.clone()
+    };
+    let _ = FetchEngine
+        .fetch(&no_rev, None, &ctx)
+        .expect_err("missing rev fails");
+
+    // Wrong scheme fails cleanly.
+    let wrong = ResolvedPackage {
+        source: PackageSource::Packslip {
+            project: "github.com/org/pkg".to_owned(),
+        },
+        raw_source: "packslip:github.com/org/pkg".to_owned(),
+        ..pkg
+    };
+    let _ = pm_fetch::SourceFetcher::fetch(&pm_fetch::GitFetcher, &wrong, None, &ctx)
+        .expect_err("wrong scheme fails");
+    let _ = pm_fetch::SourceFetcher::latest(&pm_fetch::GitFetcher, &wrong, None, &ctx)
+        .expect_err("wrong scheme latest fails");
+}

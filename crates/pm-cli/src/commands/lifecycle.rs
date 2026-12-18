@@ -364,7 +364,7 @@ pub(crate) fn run_update(ctx: &ProjectContext, args: &UpdateArgs) -> Result<Upda
     };
 
     if version_updates.is_empty() {
-        let sync_manifest = pin_unselected_git_refs(&manifest, lockfile.as_ref(), &selected);
+        let sync_manifest = pin_unselected_packages(&manifest, lockfile.as_ref(), &selected);
         let outcome = sync_workspace(
             ctx,
             &sync_manifest,
@@ -377,7 +377,7 @@ pub(crate) fn run_update(ctx: &ProjectContext, args: &UpdateArgs) -> Result<Upda
     } else {
         let staged = stage_update_versions(&ctx.manifest_path, &version_updates)?;
         let sync_staged = StagedManifest {
-            manifest: pin_unselected_git_refs(&staged.manifest, lockfile.as_ref(), &selected),
+            manifest: pin_unselected_packages(&staged.manifest, lockfile.as_ref(), &selected),
             rendered: staged.rendered,
         };
         let _ = commit_manifest_change(ctx, &sync_staged, placement)?;
@@ -406,7 +406,7 @@ struct UpstreamCheck {
     is_outdated: bool,
 }
 
-fn pin_unselected_git_refs(
+fn pin_unselected_packages(
     manifest: &Manifest,
     lockfile: Option<&Lockfile>,
     selected: &[String],
@@ -419,10 +419,15 @@ fn pin_unselected_git_refs(
         if selected.iter().any(|item| item == key) {
             continue;
         }
-        if spec.source.starts_with("git:")
-            && let Some(locked) = lock.packages.get(key)
-        {
+        let Some(locked) = lock.packages.get(key) else {
+            continue;
+        };
+        if spec.source.starts_with("git:") {
             spec.rev = Some(locked.version.clone());
+        } else if spec.source.starts_with("oci:") {
+            spec.source.clone_from(&locked.source);
+        } else if spec.version.is_none() {
+            spec.version = Some(locked.version.clone());
         }
     }
     pinned
@@ -547,3 +552,6 @@ fn check_upstream_versions(
     }
     Ok(out)
 }
+
+#[cfg(test)]
+mod tests;

@@ -401,3 +401,6 @@ pub(super) fn detect_oci_layer_format(layer: &Descriptor, bytes: &[u8]) -> Archi
         .map_or("", String::as_str);
     ArchiveFormat::detect(title, bytes)
 }
+
+#[cfg(test)]
+mod tests;

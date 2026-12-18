@@ -371,9 +371,60 @@ fn forge_bundle_candidates(project: &str, version: &str) -> Vec<String> {
     Vec::new()
 }
 
+const MAX_RELEASE_PAGES: usize = 5;
+
 #[derive(Debug, Deserialize)]
 struct ForgeLatestRelease {
     tag_name: String,
+    #[serde(default)]
+    draft: bool,
+    #[serde(default)]
+    prerelease: bool,
+}
+
+fn discover_github_subpath_latest(
+    transport: &dyn HttpTransport,
+    req: &PackslipRequest<'_>,
+    opts: &PackslipOptions<'_>,
+    owner: &str,
+    repo: &str,
+    subpath: &str,
+) -> Result<String, FetchError> {
+    let mut versions = Vec::new();
+    for page in 1..=MAX_RELEASE_PAGES {
+        let raw_url = if page == 1 {
+            format!("https://api.github.com/repos/{owner}/{repo}/releases?per_page=100")
+        } else {
+            format!("https://api.github.com/repos/{owner}/{repo}/releases?per_page=100&page={page}")
+        };
+        let url = opts.mirror.rewrite(&raw_url);
+        let bytes = transport.get_ok(
+            &url,
+            &[("Accept", "application/vnd.github+json")],
+            MAX_METADATA_BYTES,
+        )?;
+        let releases: Vec<ForgeLatestRelease> =
+            serde_json::from_slice(&bytes).map_err(|err| FetchError::ReleaseList {
+                project: req.project.to_owned(),
+                reason: format!("invalid GitHub releases JSON: {err}"),
+            })?;
+        let page_len = releases.len();
+        for release in releases {
+            if release.draft || release.prerelease {
+                continue;
+            }
+            if let Ok(version) = normalize_release_tag(req.project, &release.tag_name) {
+                versions.push(version);
+            }
+        }
+        if page_len < 100 || !versions.is_empty() {
+            break;
+        }
+    }
+    pick_highest_semver(&versions).ok_or_else(|| FetchError::ReleaseList {
+        project: req.project.to_owned(),
+        reason: format!("no release tag found for subpath '{subpath}'"),
+    })
 }
 
 fn discover_latest_version(
@@ -382,6 +433,9 @@ fn discover_latest_version(
     opts: &PackslipOptions<'_>,
 ) -> Result<String, FetchError> {
     if let Some((_, owner, repo)) = repository(req.project) {
+        if let Some(subpath) = repository_subpath(req.project) {
+            return discover_github_subpath_latest(transport, req, opts, owner, repo, subpath);
+        }
         let raw_url = format!("https://api.github.com/repos/{owner}/{repo}/releases/latest");
         let url = opts.mirror.rewrite(&raw_url);
         let bytes = transport.get_ok(
@@ -537,3 +591,6 @@ fn compare_pre(left: Option<&[&str]>, right: Option<&[&str]>) -> Ordering {
         }
     }
 }
+
+#[cfg(test)]
+mod tests;
