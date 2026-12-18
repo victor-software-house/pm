@@ -896,3 +896,68 @@ fn packslip_latest_picks_highest_non_yanked_domain_version() {
         pm_fetch::LatestVersion::Resolved("1.10.0".to_owned())
     );
 }
+
+#[rstest::rstest]
+#[case::upgrade("1.10.0", "1.2.0", true)]
+#[case::equal("1.2.0", "1.2.0", false)]
+#[case::downgrade("1.1.0", "1.2.0", false)]
+#[case::stable_beats_prerelease("2.0.0", "2.0.0-rc.1", true)]
+#[case::prerelease_loses_to_stable("2.0.0-rc.1", "2.0.0", false)]
+fn is_newer_semver_rejects_downgrades(
+    #[case] candidate: &str,
+    #[case] current: &str,
+    #[case] expected: bool,
+) {
+    assert_eq!(pm_fetch::is_newer_semver(candidate, current), expected);
+}
+
+#[test]
+fn packslip_latest_rejects_mismatched_monorepo_subpath_tag() {
+    let suite = ctl_fixture::suite!();
+    let (_paths, store) = crate::test_store_in(&suite.scenario("store"));
+    let mirror = MirrorConfig::default();
+    let transport = crate::InMemoryTransport::new([(
+        "https://api.github.com/repos/example/mono/releases/latest".to_owned(),
+        MockResponse::ok(br#"{"tag_name":"other-lib-v3.0.0"}"#.to_vec()),
+    )]);
+    let opts = pm_fetch::FetchOptions {
+        mirror: &mirror,
+        pin_policy: pm_fetch::PinPolicy::AllowResolve,
+        log_policy: LogPolicy::AllowUnloggedForTests,
+        trust_root: TrustRootSource::Embedded,
+        oci_transport: pm_fetch::OciTransport::HttpsOnly,
+        oci_credentials: pm_fetch::OciCredentials::None,
+    };
+    let ctx = pm_fetch::FetchContext {
+        transport: &transport,
+        store: &store,
+        options: &opts,
+    };
+    let pkg = pm_core::ResolvedPackage {
+        key: "nu-lib".to_owned(),
+        source: pm_core::PackageSource::Packslip {
+            project: "github.com/example/mono/nu-lib".to_owned(),
+        },
+        raw_source: "packslip:github.com/example/mono/nu-lib".to_owned(),
+        version: Some("1.0.0".to_owned()),
+        rev: None,
+        projection: presets::nu(),
+        mount: "nu-lib".to_owned(),
+        resource: None,
+        subpath: None,
+        strip_prefix: None,
+        fingerprint: None,
+        pubkey: None,
+        dependencies: Vec::new(),
+        requested_by: Vec::new(),
+    };
+    let err = pm_fetch::SourceFetcher::latest(&pm_fetch::PackslipFetcher, &pkg, None, &ctx)
+        .expect_err("other subpackage tag must be rejected");
+    assert!(matches!(
+        err,
+        FetchError::ReleaseList {
+            project: _,
+            reason: _,
+        }
+    ));
+}

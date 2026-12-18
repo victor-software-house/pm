@@ -428,11 +428,20 @@ fn discover_latest_version(
 
 fn normalize_release_tag(project: &str, tag: &str) -> Result<String, FetchError> {
     let trimmed = tag.trim();
-    let without_subpath = repository_subpath(project).map_or(trimmed, |subpath| {
-        trimmed
-            .strip_prefix(&format!("{subpath}-"))
-            .unwrap_or(trimmed)
-    });
+    let without_subpath = match repository_subpath(project) {
+        Some(subpath) => {
+            let prefix = format!("{subpath}-");
+            trimmed
+                .strip_prefix(&prefix)
+                .ok_or_else(|| FetchError::ReleaseList {
+                    project: project.to_owned(),
+                    reason: format!(
+                        "latest release tag '{tag}' does not belong to subpath '{subpath}'"
+                    ),
+                })?
+        }
+        None => trimmed,
+    };
     let version = without_subpath.strip_prefix('v').unwrap_or(without_subpath);
     if version.is_empty() {
         return Err(FetchError::ReleaseList {
@@ -453,6 +462,12 @@ fn encode_url_path_component(raw: &str) -> String {
         }
     }
     out
+}
+
+/// Returns `true` when `candidate` is a strictly newer `SemVer` than `current`.
+#[must_use]
+pub fn is_newer_semver(candidate: &str, current: &str) -> bool {
+    compare_semver(candidate, current) == Ordering::Greater
 }
 
 fn pick_highest_semver(versions: &[String]) -> Option<String> {

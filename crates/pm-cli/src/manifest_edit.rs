@@ -51,6 +51,7 @@ pub(crate) fn resolve_package_key(args: &AddArgs) -> String {
 }
 
 /// Validated in-memory `pm.toml` edit staged until workspace sync succeeds.
+#[derive(Debug)]
 pub(crate) struct StagedManifest {
     pub(crate) manifest: Manifest,
     pub(crate) rendered: String,
@@ -192,13 +193,13 @@ pub(crate) fn stage_update_versions(
 
     let packages = doc
         .get_mut("packages")
-        .and_then(Item::as_table_mut)
+        .and_then(Item::as_table_like_mut)
         .ok_or_else(|| usage_error("pm.toml key 'packages' is not a table"))?;
 
     for (key, new_version) in versions {
         let pkg = packages
             .get_mut(key)
-            .and_then(Item::as_table_mut)
+            .and_then(Item::as_table_like_mut)
             .ok_or_else(|| usage_error(format!("package '{key}' not found in pm.toml")))?;
         pkg.insert("version", value(new_version.as_str()));
     }
@@ -217,3 +218,6 @@ pub(crate) fn write_text_atomic(path: &Path, content: &str) -> Result<()> {
     pm_store::write_atomic_file(path, content.as_bytes())
         .map_err(|err| runtime_error(format!("failed to write {}: {err}", path.display())))
 }
+
+#[cfg(test)]
+mod tests;

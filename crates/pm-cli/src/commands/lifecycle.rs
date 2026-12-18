@@ -6,10 +6,10 @@ use std::{env, fs};
 
 use anyhow::Result;
 use indoc::formatdoc;
-use pm_core::{Manifest, PackageSource, ResolvedPackage};
+use pm_core::{Lockfile, Manifest, PackageSource, ResolvedPackage};
 use pm_fetch::{
     FetchContext, FetchOptions, LatestVersion, LogPolicy, MirrorConfig, OciCredentials,
-    OciTransport, PinPolicy, TrustRootSource, TufMode,
+    OciTransport, PinPolicy, TrustRootSource, TufMode, is_newer_semver,
 };
 use pm_store::resolve_root_path;
 
@@ -19,7 +19,7 @@ use crate::context::{
     LockMode, OfflineMode, PlacementChoice, ProfileTarget, ProjectContext, discover_store_paths,
     load_lockfile, load_manifest, load_optional_lockfile, runtime_error, usage_error,
 };
-use crate::manifest_edit::{stage_update_versions, write_text_atomic};
+use crate::manifest_edit::{StagedManifest, stage_update_versions, write_text_atomic};
 use crate::presentation::{
     InitReport, OutdatedReport, OutdatedRow, SyncCheckReport, UpdateReport, UpdateRow,
 };
@@ -364,9 +364,10 @@ pub(crate) fn run_update(ctx: &ProjectContext, args: &UpdateArgs) -> Result<Upda
     };
 
     if version_updates.is_empty() {
+        let sync_manifest = pin_unselected_git_refs(&manifest, lockfile.as_ref(), &selected);
         let outcome = sync_workspace(
             ctx,
-            &manifest,
+            &sync_manifest,
             LockMode::Unlocked,
             offline,
             placement,
@@ -375,7 +376,11 @@ pub(crate) fn run_update(ctx: &ProjectContext, args: &UpdateArgs) -> Result<Upda
         let _ = sync_report(&outcome);
     } else {
         let staged = stage_update_versions(&ctx.manifest_path, &version_updates)?;
-        let _ = commit_manifest_change(ctx, &staged, placement)?;
+        let sync_staged = StagedManifest {
+            manifest: pin_unselected_git_refs(&staged.manifest, lockfile.as_ref(), &selected),
+            rendered: staged.rendered,
+        };
+        let _ = commit_manifest_change(ctx, &sync_staged, placement)?;
     }
 
     Ok(UpdateReport {
@@ -399,6 +404,28 @@ struct UpstreamCheck {
     latest: String,
     is_pinned: bool,
     is_outdated: bool,
+}
+
+fn pin_unselected_git_refs(
+    manifest: &Manifest,
+    lockfile: Option<&Lockfile>,
+    selected: &[String],
+) -> Manifest {
+    let Some(lock) = lockfile else {
+        return manifest.clone();
+    };
+    let mut pinned = manifest.clone();
+    for (key, spec) in &mut pinned.packages {
+        if selected.iter().any(|item| item == key) {
+            continue;
+        }
+        if spec.source.starts_with("git:")
+            && let Some(locked) = lock.packages.get(key)
+        {
+            spec.rev = Some(locked.version.clone());
+        }
+    }
+    pinned
 }
 
 fn select_packages(manifest: &Manifest, requested: &[String]) -> Result<Vec<String>> {
@@ -501,7 +528,11 @@ fn check_upstream_versions(
         let (latest, is_pinned, is_outdated) = match result {
             LatestVersion::Pinned => (current.clone(), true, false),
             LatestVersion::Resolved(latest_ver) => {
-                let outdated = latest_ver != current;
+                let outdated = match source_scheme {
+                    SourceScheme::Packslip => is_newer_semver(&latest_ver, &current),
+                    SourceScheme::Git => latest_ver != current,
+                    SourceScheme::Oci => false,
+                };
                 (latest_ver, false, outdated)
             }
         };

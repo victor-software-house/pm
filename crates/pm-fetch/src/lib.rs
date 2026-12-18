@@ -74,7 +74,7 @@ pub use crate::packslip::TufMode;
 pub use crate::packslip::{
     FetchedPackslip, LogPolicy, PackslipFetcher, PackslipOptions, PackslipRequest,
     ResolvedReleaseBundle, TrustRootSource, fetch_packslip, fetch_packslip_from_bundle,
-    verify_and_resolve_release_list,
+    is_newer_semver, verify_and_resolve_release_list,
 };
 pub use crate::transport::{
     HttpResponse, HttpTransport, MAX_ARTIFACT_BYTES, MAX_METADATA_BYTES, sha256_hex, sha512_hex,

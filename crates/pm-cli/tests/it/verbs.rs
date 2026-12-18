@@ -285,3 +285,47 @@ fn outdated_and_update_track_mutable_git_branch() {
     let clean = run_pm(&root, &proj, &["outdated", "--check"]);
     assert!(clean.status.success());
 }
+
+#[test]
+fn update_filter_keeps_unselected_git_branch_pinned() {
+    let suite = suite!();
+    let root = suite.scenario("update-filter");
+    let proj = root.dir("proj");
+
+    let alpha = TestRepo::init_branch(suite.scenario("alpha"), "main");
+    let _alpha_v1 = alpha.file("mod.nu", "export def a [] { 1 }\n").commit("a1");
+    let beta = TestRepo::init_branch(suite.scenario("beta"), "main");
+    let beta_v1 = beta.file("mod.nu", "export def b [] { 1 }\n").commit("b1");
+
+    root.file(
+        "proj/pm.toml",
+        formatdoc! {r#"
+            [packages.alpha]
+            source = "git:{}"
+            rev = "main"
+            projection = "nu"
+
+            [packages.beta]
+            source = "git:{}"
+            rev = "main"
+            projection = "nu"
+        "#, alpha.path().display(), beta.path().display()},
+    );
+
+    assert!(run_pm(&root, &proj, &["sync", "--local"]).status.success());
+
+    let alpha_v2 = alpha.file("mod.nu", "export def a [] { 2 }\n").commit("a2");
+    let _beta_v2 = beta.file("mod.nu", "export def b [] { 2 }\n").commit("b2");
+
+    let out = run_pm(&root, &proj, &["update", "alpha", "--local"]);
+    assert!(
+        out.status.success(),
+        "pm update alpha failed: {}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+
+    let lock = fs::read_to_string(proj.join("pm.lock")).expect("read pm.lock");
+    let parsed = pm_core::Lockfile::parse(&lock).expect("parse pm.lock");
+    assert_eq!(parsed.packages["alpha"].version, alpha_v2);
+    assert_eq!(parsed.packages["beta"].version, beta_v1);
+}

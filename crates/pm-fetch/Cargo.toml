@@ -24,7 +24,7 @@ oci = [
   "dep:oci-spec",
   "dep:serde",
 ]
-packslip = ["dep:jiff", "dep:packslip", "dep:sigstore-trust-root"]
+packslip = ["dep:jiff", "dep:packslip", "dep:serde", "dep:sigstore-trust-root"]
 tuf-root = [
   "dep:tokio",
   "packslip",
