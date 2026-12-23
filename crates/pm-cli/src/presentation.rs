@@ -2,7 +2,7 @@
 
 use std::collections::BTreeMap;
 
-use ctl_core::prelude::{Document, Fields, Notice, NoticeLevel, Outcome, Present, Table};
+use ctl_core::prelude::{Column, Document, Fields, Notice, NoticeLevel, Outcome, Present, Table};
 use ctl_core::shell::Script;
 use serde::Serialize;
 
@@ -133,7 +133,12 @@ impl Present for OutdatedReport {
         if self.packages.is_empty() {
             return Document::new().paragraph("No packages declared.");
         }
-        let mut table = Table::new(["package", "current", "latest", "status"]).id_column(0);
+        let mut table = Table::new([
+            Column::id("package"),
+            Column::text("current"),
+            Column::text("latest"),
+            Column::text("status"),
+        ]);
         for row in &self.packages {
             table = table.row([
                 row.package.clone(),
@@ -181,7 +186,12 @@ impl Present for UpdateReport {
                 .row("updated", self.updated_count.to_string()),
         );
         if !self.packages.is_empty() {
-            let mut table = Table::new(["package", "from", "to", "status"]).id_column(0);
+            let mut table = Table::new([
+                Column::id("package"),
+                Column::text("from"),
+                Column::text("to"),
+                Column::text("status"),
+            ]);
             for row in &self.packages {
                 table = table.row([
                     row.package.clone(),
@@ -233,7 +243,7 @@ impl Present for SyncReport {
                 .row("fetched", self.fetched_count.to_string()),
         );
         if !self.env_vars.is_empty() {
-            let mut table = Table::new(["var", "path"]).id_column(0);
+            let mut table = Table::new([Column::id("var"), Column::text("path")]);
             for (var, path) in &self.env_vars {
                 table = table.row([var.clone(), path.clone()]);
             }
@@ -293,8 +303,13 @@ impl Present for ListReport {
         if self.packages.is_empty() {
             return Document::new().paragraph("No packages declared.");
         }
-        let mut table =
-            Table::new(["package", "projection", "mount", "version", "store"]).id_column(0);
+        let mut table = Table::new([
+            Column::id("package"),
+            Column::text("projection"),
+            Column::text("mount"),
+            Column::text("version"),
+            Column::text("store"),
+        ]);
         for row in &self.packages {
             table = table.row([
                 row.package.clone(),
@@ -327,7 +342,11 @@ pub(crate) struct VerifyReport {
 
 impl Present for VerifyReport {
     fn present(&self) -> Document {
-        let mut table = Table::new(["package", "status", "detail"]).id_column(0);
+        let mut table = Table::new([
+            Column::id("package"),
+            Column::text("status"),
+            Column::text("detail"),
+        ]);
         for row in &self.packages {
             table = table.row([
                 row.package.clone(),
@@ -404,7 +423,7 @@ impl Present for StoreGcReport {
                 .row("live_trees", self.live_trees.to_string()),
         );
         if !self.removed_trees.is_empty() {
-            let mut table = Table::new(["tree_blake3"]).id_column(0);
+            let mut table = Table::new([Column::id("tree_blake3")]);
             for hash in &self.removed_trees {
                 table = table.row([hash.clone()]);
             }

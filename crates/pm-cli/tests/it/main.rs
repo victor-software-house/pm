@@ -444,10 +444,24 @@ fn describe_and_skill_surface() {
         "pm skill second",
     );
     assert_eq!(skill_first, skill_second);
-    assert!(skill_first.starts_with(indoc! {"
+    assert_eq!(skill_first.lines().next(), Some("# pm"));
+
+    let stub = assert_ok(
+        &env.pm(&["skill", "--stub"]).expect("run pm skill --stub"),
+        "pm skill --stub",
+    );
+    assert!(stub.starts_with(indoc! {"
         ---
         name: pm
     "}));
+    assert!(stub.lines().any(|line| line == "## Live guide"));
+
+    let topic = assert_ok(
+        &env.pm(&["skill", "projections"])
+            .expect("run pm skill projections"),
+        "pm skill projections",
+    );
+    assert!(topic.lines().any(|line| line == "# pm skill: projections"));
 }
 
 #[test]
