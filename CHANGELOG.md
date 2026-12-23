@@ -1,5 +1,12 @@
 # Changelog
 
+## pm [0.0.3](https://github.com/victor-software-house/pm/compare/v0.0.2...v0.0.3) - 2026-12-23
+
+### Breaking
+
+- Move `pm` to `ctl-core` `0.9.0-rc.9` with structured docs and native `pm skill` topics (`projections`, `store`).
+  Pack `share/skills/pm/SKILL.md` in release tarballs via `packslip`, and drop `skills/pm/SKILL.md` ([`8d4a4aa`](https://github.com/victor-software-house/pm/commit/8d4a4aab9d7715143ca05d1540e48275623fe5cc)).
+
 ## pm [0.0.2](https://github.com/victor-software-house/pm/compare/v0.0.1...v0.0.2) - 2026-12-18
 
 - Add `EnvMode` (`set`, `append`, `prepend`) to projections and drop the hardcoded `NU_LIB_DIRS` check ([`902e9b4`](https://github.com/victor-software-house/pm/commit/902e9b416329a8fe9e9f24eda57bc56a47c41cec)).
