@@ -47,6 +47,10 @@ attest = true
 path = "share/usage/{bin}.kdl"
 run = ["{binary}", "--usage-spec"]
 
+[[assets.generated]]
+path = "share/skills/pm/SKILL.md"
+run = ["{binary}", "skill", "--stub"]
+
 [assets.darwin-arm64.packslip]
 requires = { os_min = "11.0" }
 

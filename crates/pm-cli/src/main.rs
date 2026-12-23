@@ -6,9 +6,9 @@ mod completions;
 mod context;
 mod manifest_edit;
 mod presentation;
+mod skill;
 mod workspace;
 
-use ctl_core::catalog::skill::SkillProse;
 use ctl_core::catalog::{CommandHints, CommandMeta, ErrorKindDoc};
 use ctl_core::prelude::*;
 use ctl_core::shell;
@@ -21,33 +21,11 @@ use crate::cli::{Cli, Command};
 #[global_allocator]
 static GLOBAL: MiMalloc = MiMalloc;
 
-fn skill_prose() -> SkillProse {
-    SkillProse::new()
-        .trigger(
-            "Use when installing, locking, verifying, or projecting non-binary assets with pm.toml and pm.lock.",
-        )
-        .constraint(
-            "Commit pm.lock beside pm.toml and run `pm sync --locked` in automated checks.",
-        )
-        .constraint(
-            "Verify every packslip, OCI, and git dependency against an immutable digest before materializing roots.",
-        )
-        .workflow(
-            "Run `pm add <source> --projection <preset>` to declare, lock, and materialize a package.",
-        )
-        .workflow(
-            "Run `pm sync --locked --offline` to materialize verified roots from the local store with no network access.",
-        )
-        .workflow(
-            "Run `pm env --shell nu` or `pm path --projection <name>` to wire active projection paths into a tool.",
-        )
-}
-
 fn build_app() -> App<Cli> {
     let app = App::<Cli>::new("pm")
         .mounted_as("pm")
         .completion()
-        .with_skill_prose(skill_prose())
+        .skill(skill::doc())
         .view(|cli| match &cli.command {
             Command::Completion(_) | Command::Env(_) | Command::Path(_) => {
                 shell::view(cli.output.format)
@@ -177,5 +155,8 @@ mod tests {
             catalog.command(&["store", "gc"]).is_some(),
             "store gc in catalog"
         );
+        build_app()
+            .verify_skill()
+            .expect("pm SkillDoc passes contract");
     }
 }

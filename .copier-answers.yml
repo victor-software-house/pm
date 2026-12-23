@@ -1,5 +1,5 @@
 # Changes here will be overwritten by Copier; edit with `copier update --data`.
-_commit: v0.0.240
+_commit: v0.0.245
 _src_path: https://github.com/victor-software-house/templates.git
 build_os: linux
 cargo_min_publish_age: 3 days
@@ -39,7 +39,8 @@ deny_bans:
 deny_ignore: []
 deny_licenses: []
 feature_sets: []
-generated_paths: []
+generated_paths:
+- skills/pm/SKILL.md
 github_owner: victor-software-house
 layer: whole
 layout: workspace
@@ -115,7 +116,7 @@ rust_structure_test_max_lines: 800
 rust_structure_test_warn_lines: 500
 rust_structure_warn_dir_files: 8
 rust_structure_warn_lines: 500
-rust_version: 1.100.0
+rust_version: 1.100.1
 test_profiles: []
 tokio: false
 verify_tasks: []
