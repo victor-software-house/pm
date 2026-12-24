@@ -1,5 +1,10 @@
 # Changelog
 
+## pm [0.0.4](https://github.com/victor-software-house/pm/compare/v0.0.3...v0.0.4) - 2026-12-24
+
+- Upgrade `ctl-core` to `0.9.0-rc.13`.
+  Align skill tables and add CLI surface snapshots ([`b30a267`](https://github.com/victor-software-house/pm/commit/b30a267da829f4f2cfe6f75d1f512d0dbeb2ee81)).
+
 ## pm [0.0.3](https://github.com/victor-software-house/pm/compare/v0.0.2...v0.0.3) - 2026-12-23
 
 ### Breaking
