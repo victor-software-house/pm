@@ -1,9 +1,9 @@
-//! Progressive three-tier `SKILL.md` declaration for `pm`.
+//! Skill doc and command metadata for `pm`.
 
 use ctl_core::catalog::{CommandHints, CommandMeta, ErrorKindDoc};
 use ctl_core::prelude::*;
 
-/// Builds the three-tier progressive skill document served by `pm skill`.
+/// Builds the skill doc for `pm skill`.
 pub(crate) fn doc() -> SkillDoc {
     skill! {
         description: "Install, lock, verify, and project signed non-binary asset packs from pm.toml and pm.lock. Use when managing Nushell libraries, kiban rule packs, agent skills, or static assets.",
