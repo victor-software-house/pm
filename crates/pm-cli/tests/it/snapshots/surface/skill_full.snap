@@ -1,0 +1,235 @@
+---
+source: crates/pm-cli/tests/it/surface.rs
+assertion_line: 7
+expression: __ctl_rendered
+---
+# pm
+
+Install, lock, verify, and project signed non-binary asset packs from pm.toml and pm.lock. Use when managing Nushell libraries, kiban rule packs, agent skills, or static assets.
+
+## Rules
+
+- Commit `pm.lock` beside `pm.toml` and run `pm sync --locked` in automated checks.
+- Pass `--offline` with `--locked` to materialize verified roots from the local store with no network access.
+- Verify every packslip, OCI, and git dependency against an immutable digest before materializing roots.
+- Pass `pm --global` (`-g`) to operate on the user profile in `$XDG_CONFIG_HOME/pm/`.
+
+## Commands
+
+| Command           | Summary                                                                                   | Hints                             |
+| ----------------- | ----------------------------------------------------------------------------------------- | --------------------------------- |
+| `pm init`         | Create a starter `pm.toml` manifest                                                       | idempotent                        |
+| `pm lock`         | Resolve `pm.toml` and nested manifests, verify signatures and hashes, and write `pm.lock` | open-world                        |
+| `pm sync`         | Fill the store and rebuild symlink roots                                                  | idempotent, open-world            |
+| `pm add`          | Add a package to `pm.toml`, lock it, and sync roots                                       | open-world                        |
+| `pm remove`       | Remove a package from `pm.toml`, re-lock, and rebuild roots                               | destructive                       |
+| `pm outdated`     | Check upstream for newer package versions or commits                                      | read-only, idempotent, open-world |
+| `pm update`       | Update packages to newer upstream versions or commits                                     | open-world                        |
+| `pm env`          | Print `env_var` exports for active projections                                            | read-only, idempotent             |
+| `pm path`         | Print the active root, a projection directory, or a mounted package path                  | read-only, idempotent             |
+| `pm list`         | Show locked packages, projections, mounts, versions, and store state                      | read-only, idempotent             |
+| `pm verify`       | Re-hash store trees and verify them against `pm.lock`                                     | read-only, idempotent             |
+| `pm store status` | Show store disk usage and root counts                                                     | read-only, idempotent             |
+| `pm store gc`     | Delete unreferenced store trees and stale root links                                      | destructive, idempotent           |
+| `pm completion`   | Print the script that loads shell completion for this command                             | none                              |
+
+Run `pm describe <command> --json` or `pm <command> --help` for exact flags, defaults, and input schemas.
+
+### Inputs
+
+#### `pm init`
+
+| Key          | Type      | Required | Details                                                                      |
+| ------------ | --------- | -------- | ---------------------------------------------------------------------------- |
+| `config-dir` | `boolean` | no       | Write the manifest at `.config/pm.toml` instead of `pm.toml`; default: false |
+| `force`      | `boolean` | no       | Overwrite an existing manifest file; default: false                          |
+| `global`     | `boolean` | no       | Target the global profile under `$XDG_CONFIG_HOME/pm/`; default: false       |
+| `local`      | `boolean` | no       | Set `layout = "local"` in the generated manifest; default: false             |
+| `manifest`   | `string`  | no       | Explicit path to `pm.toml`                                                   |
+| `quiet`      | `boolean` | no       | Suppress successful pretty output; default: false                            |
+
+#### `pm lock`
+
+| Key        | Type      | Required | Details                                                                |
+| ---------- | --------- | -------- | ---------------------------------------------------------------------- |
+| `global`   | `boolean` | no       | Target the global profile under `$XDG_CONFIG_HOME/pm/`; default: false |
+| `manifest` | `string`  | no       | Explicit path to `pm.toml`                                             |
+| `quiet`    | `boolean` | no       | Suppress successful pretty output; default: false                      |
+
+#### `pm sync`
+
+| Key        | Type      | Required | Details                                                                                   |
+| ---------- | --------- | -------- | ----------------------------------------------------------------------------------------- |
+| `check`    | `boolean` | no       | Check lockfile, store trees, and symlinks without writing or network; default: false      |
+| `global`   | `boolean` | no       | Target the global profile under `$XDG_CONFIG_HOME/pm/`; default: false                    |
+| `local`    | `boolean` | no       | Materialize symlinks under `&lt;project-root>/.pm/` instead of state dir; default: false  |
+| `locked`   | `boolean` | no       | Require `pm.lock` to match `pm.toml` with zero drift and fail if unpinned; default: false |
+| `manifest` | `string`  | no       | Explicit path to `pm.toml`                                                                |
+| `offline`  | `boolean` | no       | Disable network access and read only the local store; default: false                      |
+| `quiet`    | `boolean` | no       | Suppress successful pretty output; default: false                                         |
+
+#### `pm add`
+
+| Key               | Type      | Required | Details                                                                          |
+| ----------------- | --------- | -------- | -------------------------------------------------------------------------------- |
+| `fingerprint`     | `string`  | no       | Keyless signer fingerprint pre-pin (`ps1_...`)                                   |
+| `global`          | `boolean` | no       | Target the global profile under `$XDG_CONFIG_HOME/pm/`; default: false           |
+| `local`           | `boolean` | no       | Materialize symlinks under `&lt;project-root>/.pm/` after adding; default: false |
+| `manifest`        | `string`  | no       | Explicit path to `pm.toml`                                                       |
+| `mount`           | `string`  | no       | Mount path under `&lt;root>/&lt;projection.dir>/`                                |
+| `name`            | `string`  | no       | Manifest key under `[packages.&lt;name>]` (inferred when omitted)                |
+| `no-strip-prefix` | `boolean` | no       | Keep the top-level archive folder instead of stripping it; default: false        |
+| `projection`      | `string`  | yes      | Target projection name (preset or `[projections.&lt;name>]`)                     |
+| `pubkey`          | `string`  | no       | Minisign public key pre-pin for `sigstore-key` bundles                           |
+| `quiet`           | `boolean` | no       | Suppress successful pretty output; default: false                                |
+| `resource`        | `string`  | no       | Explicit resource identity inside a `packslip:` bundle                           |
+| `rev`             | `string`  | no       | Git commit SHA or ref (for `git:` sources)                                       |
+| `source`          | `string`  | yes      | Upstream source (`packslip:...`, `oci:...`, or `git:...`)                        |
+| `subpath`         | `string`  | no       | Subpath inside the extracted store tree                                          |
+| `version`         | `string`  | no       | Pinned release version (required for `packslip:`)                                |
+
+#### `pm remove`
+
+| Key        | Type      | Required | Details                                                                            |
+| ---------- | --------- | -------- | ---------------------------------------------------------------------------------- |
+| `global`   | `boolean` | no       | Target the global profile under `$XDG_CONFIG_HOME/pm/`; default: false             |
+| `local`    | `boolean` | no       | Materialize symlinks under `&lt;project-root>/.pm/` after removing; default: false |
+| `manifest` | `string`  | no       | Explicit path to `pm.toml`                                                         |
+| `name`     | `string`  | yes      | Package key under `[packages.&lt;name>]` to remove                                 |
+| `quiet`    | `boolean` | no       | Suppress successful pretty output; default: false                                  |
+
+#### `pm outdated`
+
+| Key        | Type      | Required | Details                                                                |
+| ---------- | --------- | -------- | ---------------------------------------------------------------------- |
+| `check`    | `boolean` | no       | Exit non-zero if any checked package is outdated; default: false       |
+| `global`   | `boolean` | no       | Target the global profile under `$XDG_CONFIG_HOME/pm/`; default: false |
+| `manifest` | `string`  | no       | Explicit path to `pm.toml`                                             |
+| `packages` | `array`   | no       | Package keys to check (checks all declared packages when omitted)      |
+| `quiet`    | `boolean` | no       | Suppress successful pretty output; default: false                      |
+
+#### `pm update`
+
+| Key        | Type      | Required | Details                                                                            |
+| ---------- | --------- | -------- | ---------------------------------------------------------------------------------- |
+| `dry-run`  | `boolean` | no       | Validate and print the plan. Write nothing; default: false                         |
+| `global`   | `boolean` | no       | Target the global profile under `$XDG_CONFIG_HOME/pm/`; default: false             |
+| `local`    | `boolean` | no       | Materialize symlinks under `&lt;project-root>/.pm/` after updating; default: false |
+| `manifest` | `string`  | no       | Explicit path to `pm.toml`                                                         |
+| `packages` | `array`   | no       | Package keys to update (updates all declared packages when omitted)                |
+| `quiet`    | `boolean` | no       | Suppress successful pretty output; default: false                                  |
+
+#### `pm env`
+
+| Key         | Type      | Required | Details                                                                                 |
+| ----------- | --------- | -------- | --------------------------------------------------------------------------------------- |
+| `global`    | `boolean` | no       | Target the global profile under `$XDG_CONFIG_HOME/pm/`; default: false                  |
+| `local`     | `boolean` | no       | Use `&lt;project-root>/.pm/` instead of state dir; default: false                       |
+| `manifest`  | `string`  | no       | Explicit path to `pm.toml`                                                              |
+| `no-global` | `boolean` | no       | Do not merge bindings from the global profile; default: false                           |
+| `quiet`     | `boolean` | no       | Suppress successful pretty output; default: false                                       |
+| `shell`     | `string`  | no       | Target shell or JSON format (`nu`, `fish`, `sh`, or `json`); values: nu, fish, sh, json |
+
+#### `pm path`
+
+| Key          | Type      | Required | Details                                                                |
+| ------------ | --------- | -------- | ---------------------------------------------------------------------- |
+| `global`     | `boolean` | no       | Target the global profile under `$XDG_CONFIG_HOME/pm/`; default: false |
+| `local`      | `boolean` | no       | Use `&lt;project-root>/.pm/` instead of state dir; default: false      |
+| `manifest`   | `string`  | no       | Explicit path to `pm.toml`                                             |
+| `name`       | `string`  | no       | Locked package key whose mounted path to print                         |
+| `projection` | `string`  | no       | Print the directory for a specific projection                          |
+| `quiet`      | `boolean` | no       | Suppress successful pretty output; default: false                      |
+
+#### `pm list`
+
+| Key        | Type      | Required | Details                                                                |
+| ---------- | --------- | -------- | ---------------------------------------------------------------------- |
+| `global`   | `boolean` | no       | Target the global profile under `$XDG_CONFIG_HOME/pm/`; default: false |
+| `manifest` | `string`  | no       | Explicit path to `pm.toml`                                             |
+| `quiet`    | `boolean` | no       | Suppress successful pretty output; default: false                      |
+
+#### `pm verify`
+
+| Key        | Type      | Required | Details                                                                |
+| ---------- | --------- | -------- | ---------------------------------------------------------------------- |
+| `global`   | `boolean` | no       | Target the global profile under `$XDG_CONFIG_HOME/pm/`; default: false |
+| `manifest` | `string`  | no       | Explicit path to `pm.toml`                                             |
+| `quiet`    | `boolean` | no       | Suppress successful pretty output; default: false                      |
+
+#### `pm store status`
+
+| Key        | Type      | Required | Details                                                                |
+| ---------- | --------- | -------- | ---------------------------------------------------------------------- |
+| `global`   | `boolean` | no       | Target the global profile under `$XDG_CONFIG_HOME/pm/`; default: false |
+| `manifest` | `string`  | no       | Explicit path to `pm.toml`                                             |
+| `quiet`    | `boolean` | no       | Suppress successful pretty output; default: false                      |
+
+#### `pm store gc`
+
+| Key        | Type      | Required | Details                                                                |
+| ---------- | --------- | -------- | ---------------------------------------------------------------------- |
+| `dry-run`  | `boolean` | no       | Validate and print the plan. Write nothing; default: false             |
+| `global`   | `boolean` | no       | Target the global profile under `$XDG_CONFIG_HOME/pm/`; default: false |
+| `manifest` | `string`  | no       | Explicit path to `pm.toml`                                             |
+| `quiet`    | `boolean` | no       | Suppress successful pretty output; default: false                      |
+
+#### `pm completion`
+
+| Key        | Type      | Required | Details                                                                                                            |
+| ---------- | --------- | -------- | ------------------------------------------------------------------------------------------------------------------ |
+| `global`   | `boolean` | no       | Target the global profile under `$XDG_CONFIG_HOME/pm/`; default: false                                             |
+| `manifest` | `string`  | no       | Explicit path to `pm.toml`                                                                                         |
+| `quiet`    | `boolean` | no       | Suppress successful pretty output; default: false                                                                  |
+| `shell`    | `string`  | yes      | Shell to load completion into: bash, zsh, fish, powershell, or elvish; values: bash, zsh, fish, powershell, elvish |
+
+## Examples
+
+| Task                                                   | Command                                 |
+| ------------------------------------------------------ | --------------------------------------- |
+| Add, lock, and materialize a package into a projection | `pm add <source> --projection <preset>` |
+| Sync verified roots offline in CI                      | `pm sync --locked --offline`            |
+| Export projection environment variables for Nushell    | `pm env --shell nu`                     |
+| Print a mounted pack path or projection directory      | `pm path --projection <name>`           |
+
+## Output, input, and environment
+
+- Pass `--json` (or `--format json`) for machine-readable output; JSON never contains ANSI escape codes.
+- Environment bindings: `PM_COLOR`, `PM_FORMAT`, `PM_GLOBAL`, `PM_JSON`, `PM_MANIFEST`, `PM_QUIET`, `PM_STREAM` (command-line flags always win).
+
+## Error kinds
+
+| Kind      | Exit code | Description                                 |
+| --------- | --------: | ------------------------------------------- |
+| `runtime` |         1 | Verification, fetch, lock, or store failure |
+| `usage`   |         2 | Invalid CLI arguments or pm.toml manifest   |
+
+## Topics
+
+| Topic         | Command                | Summary                                                                        |
+| ------------- | ---------------------- | ------------------------------------------------------------------------------ |
+| `projections` | `pm skill projections` | Built-in presets (nu, kiban, skills, assets) and environment variables         |
+| `store`       | `pm skill store`       | Local content-addressed store inspection, verification, and garbage collection |
+
+## Topic: projections
+
+Built-in presets (nu, kiban, skills, assets) and environment variables
+
+| Preset   | Directory | Environment variable |
+| -------- | --------- | -------------------- |
+| `nu`     | `nu`      | `NU_LIB_DIRS`        |
+| `kiban`  | `kiban`   | `KIBAN_PACKS_DIR`    |
+| `skills` | `skills`  | `PM_SKILLS_DIR`      |
+| `assets` | `assets`  | `PM_ASSETS_DIR`      |
+
+Use `pm env --shell sh|nu|json` to print exports for every active projection, or `pm path --projection <name>` for a single directory.
+
+## Topic: store
+
+Local content-addressed store inspection, verification, and garbage collection
+
+- Run `pm verify` to re-hash every materialized store tree against `pm.lock`.
+- Run `pm store status` to inspect store disk usage and active root counts.
+- Run `pm store gc --dry-run` before `pm store gc` to prune unused store trees and dead root links.
+
+[pm:skill] end of guide v<VERSION>

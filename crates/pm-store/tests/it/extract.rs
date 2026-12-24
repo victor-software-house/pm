@@ -1,10 +1,11 @@
 //! Tests for safe archive extract, read-only modes, locks, and hash checks.
 
-use std::io::{self, Cursor, Write as _};
+use std::fs::{self, Permissions};
+use std::io::{self, Cursor, Error as IoError, Write as _};
 use std::os::unix::fs::PermissionsExt as _;
 use std::path::Path;
 use std::sync::Arc;
-use std::{fs, thread};
+use std::thread;
 
 use ctl_fixture::{Root, suite};
 use flate2::Compression;
@@ -27,9 +28,9 @@ fn test_store(root: &Root<'_>) -> StorePaths {
 }
 
 fn tamper_store_file(dir: &Path, rel: &str, body: &[u8]) -> io::Result<()> {
-    fs::set_permissions(dir, fs::Permissions::from_mode(0o755))?;
+    fs::set_permissions(dir, Permissions::from_mode(0o755))?;
     let path = dir.join(rel);
-    fs::set_permissions(&path, fs::Permissions::from_mode(0o644))?;
+    fs::set_permissions(&path, Permissions::from_mode(0o644))?;
     fs::write(&path, body)
 }
 
@@ -38,7 +39,7 @@ fn build_tar_gz(files: &[(&str, &[u8], u32)]) -> io::Result<Vec<u8>> {
     let mut builder = Builder::new(encoder);
     for (name, bytes, mode) in files {
         let mut header = Header::new_gnu();
-        let len = u64::try_from(bytes.len()).map_err(io::Error::other)?;
+        let len = u64::try_from(bytes.len()).map_err(IoError::other)?;
         header.set_size(len);
         header.set_mode(*mode);
         header.set_cksum();

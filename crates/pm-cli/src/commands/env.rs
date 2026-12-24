@@ -161,8 +161,8 @@ fn format_sh_binding(binding: &EnvBinding) -> String {
 }
 
 fn format_nu_binding(binding: &EnvBinding) -> String {
-    let arg = if binding.paths.len() == 1 {
-        quote_nushell(&binding.paths[0].display().to_string())
+    let arg = if let [single] = binding.paths.as_slice() {
+        quote_nushell(&single.display().to_string())
     } else {
         let items: Vec<String> = binding
             .paths

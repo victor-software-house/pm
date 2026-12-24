@@ -1,0 +1,14 @@
+---
+source: crates/pm-cli/tests/it/surface.rs
+assertion_line: 7
+expression: __ctl_rendered
+---
+# pm skill: store
+
+Local content-addressed store inspection, verification, and garbage collection
+
+- Run `pm verify` to re-hash every materialized store tree against `pm.lock`.
+- Run `pm store status` to inspect store disk usage and active root counts.
+- Run `pm store gc --dry-run` before `pm store gc` to prune unused store trees and dead root links.
+
+[pm:skill:store] end of topic v<VERSION>

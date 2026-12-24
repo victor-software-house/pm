@@ -1,10 +1,11 @@
 //! Shared `ctl-fixture` harness for `pm-cli` integration tests.
 
 use std::cell::RefCell;
+use std::fs::{self, Permissions};
+use std::io;
 use std::os::unix::fs::PermissionsExt as _;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
-use std::{fs, io};
 
 use ctl_fixture::{Root, Suite, TestRepo};
 
@@ -103,8 +104,8 @@ pub(crate) fn assert_ok(out: &Output, label: &str) -> String {
 /// Makes a read-only store file writable and overwrites it for tamper tests.
 pub(crate) fn make_writable_and_corrupt(file: &Path) -> io::Result<()> {
     if let Some(parent) = file.parent() {
-        fs::set_permissions(parent, fs::Permissions::from_mode(0o755))?;
+        fs::set_permissions(parent, Permissions::from_mode(0o755))?;
     }
-    fs::set_permissions(file, fs::Permissions::from_mode(0o644))?;
+    fs::set_permissions(file, Permissions::from_mode(0o644))?;
     fs::write(file, "tampered content\n")
 }

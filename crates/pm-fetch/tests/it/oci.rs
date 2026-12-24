@@ -3,9 +3,10 @@
 use ctl_fixture::suite;
 use pm_core::{PackageSource, ResolvedPackage, presets};
 use pm_fetch::{
-    FetchContext, FetchError, FetchOptions, LogPolicy, MirrorConfig, MirrorMode, OciCredentials,
-    OciRequest, OciTransport, PinPolicy, RegistryCredential, ReqwestTransport, TrustRootSource,
-    fetch_oci, fetch_package, sha256_hex,
+    FetchContext, FetchEngine, FetchError, FetchOptions, LatestVersion, LogPolicy, MirrorConfig,
+    MirrorMode, OciCredentials, OciFetcher, OciRequest, OciTransport, PinPolicy,
+    RegistryCredential, ReqwestTransport, SourceFetcher, TrustRootSource, fetch_oci, fetch_package,
+    sha256_hex,
 };
 use pm_store::{StripPrefix, verify_tree};
 use serde_json::json;
@@ -571,12 +572,11 @@ fn oci_fetcher_resolves_index_manifest_and_pinned_latest() {
         dependencies: Vec::new(),
         requested_by: Vec::new(),
     };
-    let fetched = pm_fetch::SourceFetcher::fetch(&pm_fetch::OciFetcher, &pkg, None, &ctx)
-        .expect("index fetch ok");
+    let fetched = SourceFetcher::fetch(&OciFetcher, &pkg, None, &ctx).expect("index fetch ok");
     assert!(fetched.stored.path.join("a.txt").is_file());
     assert_eq!(
-        pm_fetch::SourceFetcher::latest(&pm_fetch::OciFetcher, &pkg, None, &ctx).expect("pinned"),
-        pm_fetch::LatestVersion::Pinned
+        SourceFetcher::latest(&OciFetcher, &pkg, None, &ctx).expect("pinned"),
+        LatestVersion::Pinned
     );
 }
 
@@ -648,7 +648,7 @@ fn oci_fetcher_rejects_zero_layers_and_wrong_scheme() {
         dependencies: Vec::new(),
         requested_by: Vec::new(),
     };
-    let err = pm_fetch::SourceFetcher::fetch(&pm_fetch::OciFetcher, &empty_pkg, None, &ctx)
+    let err = SourceFetcher::fetch(&OciFetcher, &empty_pkg, None, &ctx)
         .expect_err("zero layers rejected");
     assert_oci_protocol(&err);
 
@@ -658,13 +658,13 @@ fn oci_fetcher_rejects_zero_layers_and_wrong_scheme() {
         },
         ..empty_pkg
     };
-    let err = pm_fetch::SourceFetcher::fetch(&pm_fetch::OciFetcher, &wrong_pkg, None, &ctx)
+    let err = SourceFetcher::fetch(&OciFetcher, &wrong_pkg, None, &ctx)
         .expect_err("wrong scheme rejected");
     assert_oci_protocol(&err);
     assert!(format!("{ctx:?}").contains("FetchContext"));
     assert_eq!(
-        pm_fetch::SourceFetcher::latest(
-            &pm_fetch::FetchEngine,
+        SourceFetcher::latest(
+            &FetchEngine,
             &ResolvedPackage {
                 source: PackageSource::Oci {
                     reference: "ghcr.io/org/empty".to_owned(),
@@ -676,7 +676,7 @@ fn oci_fetcher_rejects_zero_layers_and_wrong_scheme() {
             &ctx,
         )
         .expect("engine oci latest"),
-        pm_fetch::LatestVersion::Pinned
+        LatestVersion::Pinned
     );
 
     // Nested OCI index is rejected, and missing blob 404 aborts cleanly.
@@ -703,7 +703,7 @@ fn oci_fetcher_rejects_zero_layers_and_wrong_scheme() {
         },
         ..wrong_pkg
     };
-    let err = pm_fetch::SourceFetcher::fetch(&pm_fetch::OciFetcher, &nested_pkg, None, &nested_ctx)
+    let err = SourceFetcher::fetch(&OciFetcher, &nested_pkg, None, &nested_ctx)
         .expect_err("empty index rejected");
     assert_oci_protocol(&err);
 }

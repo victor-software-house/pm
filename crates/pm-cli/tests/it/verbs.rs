@@ -7,6 +7,7 @@ use std::process::{Command, Output};
 
 use ctl_fixture::{Root, TestRepo, suite};
 use indoc::formatdoc;
+use pm_core::Lockfile;
 use rstest::rstest;
 use serde_json::Value;
 
@@ -322,7 +323,7 @@ fn update_filter_keeps_unselected_git_branch_pinned() {
     );
 
     let lock = fs::read_to_string(proj.join("pm.lock")).expect("read pm.lock");
-    let parsed = pm_core::Lockfile::parse(&lock).expect("parse pm.lock");
+    let parsed = Lockfile::parse(&lock).expect("parse pm.lock");
     assert_eq!(parsed.packages["alpha"].version, alpha_v2);
     assert_eq!(parsed.packages["beta"].version, beta_v1);
 }
@@ -435,7 +436,7 @@ fn sync_resolves_nested_manifest_dependencies_and_custom_projections() {
         String::from_utf8_lossy(&synced.stderr)
     );
     let lock_text = fs::read_to_string(proj.join("pm.lock")).expect("read pm.lock");
-    let lock = pm_core::Lockfile::parse(&lock_text).expect("parse pm.lock");
+    let lock = Lockfile::parse(&lock_text).expect("parse pm.lock");
     assert_eq!(lock.packages["parent"].dependencies, vec!["child"]);
     assert_eq!(lock.packages["child"].version, child_sha);
 

@@ -1,10 +1,11 @@
 //! Generic symlink projection builder and atomic root swap.
 
 use std::collections::BTreeMap;
+use std::io::ErrorKind;
 use std::os::unix::fs::symlink;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::{fs, io, process};
+use std::{fs, process};
 
 use pm_core::{EnvMode, Projection};
 use unixd_os::lock::KeyLockGuard;
@@ -275,7 +276,7 @@ fn read_previous_generation(root_path: &Path) -> Result<Option<PathBuf>, StoreEr
             path: root_path.to_path_buf(),
             reason: "existing root path is not a symlink managed by pm".to_owned(),
         }),
-        Err(err) if err.kind() == io::ErrorKind::NotFound => Ok(None),
+        Err(err) if err.kind() == ErrorKind::NotFound => Ok(None),
         Err(err) => Err(StoreError::io(root_path, err)),
     }
 }

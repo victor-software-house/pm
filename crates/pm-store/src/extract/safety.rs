@@ -1,7 +1,7 @@
 //! Path checks, link bounds, and size limits for archive extract.
 
-use std::fs::{self, File};
-use std::io::{self, Write as _};
+use std::fs::{self, File, Permissions};
+use std::io::{self, ErrorKind, Write as _};
 use std::os::unix::fs::PermissionsExt as _;
 use std::path::{Component, Path, PathBuf};
 
@@ -50,8 +50,7 @@ pub(super) fn resolve_stripped_root(
         let entry = entry.map_err(|err| StoreError::io(extract_root, err))?;
         names.push(entry.path());
     }
-    if names.len() == 1 {
-        let sole = &names[0];
+    if let [sole] = names.as_slice() {
         let meta = fs::symlink_metadata(sole).map_err(|err| StoreError::io(sole, err))?;
         if meta.file_type().is_dir() {
             return Ok(sole.clone());
@@ -151,7 +150,7 @@ pub(super) fn create_safe_dir_all(dest_root: &Path, rel: &Path) -> Result<(), St
                         reason: "path traverses through a non-directory entry".to_owned(),
                     });
                 }
-                Err(err) if err.kind() == io::ErrorKind::NotFound => {
+                Err(err) if err.kind() == ErrorKind::NotFound => {
                     fs::create_dir(&cur).map_err(|io_err| StoreError::io(&cur, io_err))?;
                 }
                 Err(err) => return Err(StoreError::io(&cur, err)),
@@ -196,8 +195,7 @@ pub(super) fn write_regular_file(path: &Path, bytes: &[u8], mode: u32) -> Result
 
 pub(super) fn apply_exec_mode(path: &Path, raw_mode: u32) -> Result<(), StoreError> {
     let mode = if raw_mode & 0o111 != 0 { 0o755 } else { 0o644 };
-    fs::set_permissions(path, fs::Permissions::from_mode(mode))
-        .map_err(|err| StoreError::io(path, err))
+    fs::set_permissions(path, Permissions::from_mode(mode)).map_err(|err| StoreError::io(path, err))
 }
 
 pub(super) fn copy_bounded<R: io::Read, W: io::Write>(
@@ -221,8 +219,9 @@ pub(super) fn copy_bounded<R: io::Read, W: io::Write>(
                 reason: format!("extracted payload exceeds {MAX_EXTRACTED_BYTES} bytes"),
             });
         }
+        let chunk = buf.get(..read).unwrap_or_default();
         writer
-            .write_all(&buf[..read])
+            .write_all(chunk)
             .map_err(|err| StoreError::io(dest_path, err))?;
     }
     Ok(())

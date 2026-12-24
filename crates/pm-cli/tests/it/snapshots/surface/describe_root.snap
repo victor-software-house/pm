@@ -1,0 +1,3851 @@
+---
+source: crates/pm-cli/tests/it/surface.rs
+assertion_line: 7
+expression: __ctl_rendered
+---
+{
+  "name": "pm",
+  "version": "<VERSION>",
+  "about": "Signed, locked package manager for non-binary assets",
+  "arguments": [
+    {
+      "id": "format",
+      "short": "f",
+      "long": "format",
+      "value_names": [
+        "FORMAT"
+      ],
+      "help": "Output representation",
+      "env": "PM_FORMAT",
+      "possible_values": [
+        "pretty",
+        "json",
+        "tsv",
+        "csv",
+        "markdown"
+      ],
+      "requirement": "optional",
+      "scope": "global",
+      "hidden": false,
+      "takes_values": true
+    },
+    {
+      "id": "color",
+      "short": "c",
+      "long": "color",
+      "value_names": [
+        "COLOR"
+      ],
+      "help": "Pretty-output colour policy. JSON never contains ANSI",
+      "env": "PM_COLOR",
+      "default_values": [
+        "auto"
+      ],
+      "possible_values": [
+        "auto",
+        "always",
+        "never"
+      ],
+      "requirement": "optional",
+      "scope": "global",
+      "hidden": false,
+      "takes_values": true
+    },
+    {
+      "id": "no_color",
+      "long": "no-color",
+      "value_names": [
+        "NO_COLOR"
+      ],
+      "help": "Force colourless pretty output. Wins over `--color`",
+      "default_values": [
+        "false"
+      ],
+      "requirement": "optional",
+      "scope": "global",
+      "hidden": false,
+      "takes_values": false
+    },
+    {
+      "id": "quiet",
+      "short": "q",
+      "long": "quiet",
+      "value_names": [
+        "QUIET"
+      ],
+      "help": "Suppress successful pretty output",
+      "env": "PM_QUIET",
+      "default_values": [
+        "false"
+      ],
+      "requirement": "optional",
+      "scope": "global",
+      "hidden": false,
+      "takes_values": false
+    },
+    {
+      "id": "stream",
+      "long": "stream",
+      "value_names": [
+        "STREAM"
+      ],
+      "help": "Write each record when the command produces it",
+      "env": "PM_STREAM",
+      "default_values": [
+        "false"
+      ],
+      "requirement": "optional",
+      "scope": "global",
+      "hidden": false,
+      "takes_values": false
+    },
+    {
+      "id": "json",
+      "long": "json",
+      "help": "Shorthand for `--format json`",
+      "env": "PM_JSON",
+      "default_values": [
+        "false"
+      ],
+      "requirement": "optional",
+      "scope": "global",
+      "hidden": false,
+      "takes_values": false
+    },
+    {
+      "id": "global",
+      "short": "g",
+      "long": "global",
+      "value_names": [
+        "GLOBAL"
+      ],
+      "help": "Target the global profile under `$XDG_CONFIG_HOME/pm/`",
+      "env": "PM_GLOBAL",
+      "default_values": [
+        "false"
+      ],
+      "requirement": "optional",
+      "scope": "global",
+      "hidden": false,
+      "takes_values": false
+    },
+    {
+      "id": "manifest",
+      "long": "manifest",
+      "value_names": [
+        "PATH"
+      ],
+      "help": "Explicit path to `pm.toml`",
+      "env": "PM_MANIFEST",
+      "requirement": "optional",
+      "scope": "global",
+      "hidden": false,
+      "takes_values": true
+    }
+  ],
+  "groups": [
+    {
+      "path": [
+        "store"
+      ],
+      "about": "Inspect or clean the global store",
+      "hidden": false,
+      "inherited_arguments": [
+        {
+          "id": "format",
+          "short": "f",
+          "long": "format",
+          "value_names": [
+            "FORMAT"
+          ],
+          "help": "Output representation",
+          "env": "PM_FORMAT",
+          "possible_values": [
+            "pretty",
+            "json",
+            "tsv",
+            "csv",
+            "markdown"
+          ],
+          "requirement": "optional",
+          "scope": "global",
+          "hidden": false,
+          "takes_values": true
+        },
+        {
+          "id": "color",
+          "short": "c",
+          "long": "color",
+          "value_names": [
+            "COLOR"
+          ],
+          "help": "Pretty-output colour policy. JSON never contains ANSI",
+          "env": "PM_COLOR",
+          "default_values": [
+            "auto"
+          ],
+          "possible_values": [
+            "auto",
+            "always",
+            "never"
+          ],
+          "requirement": "optional",
+          "scope": "global",
+          "hidden": false,
+          "takes_values": true
+        },
+        {
+          "id": "no_color",
+          "long": "no-color",
+          "value_names": [
+            "NO_COLOR"
+          ],
+          "help": "Force colourless pretty output. Wins over `--color`",
+          "default_values": [
+            "false"
+          ],
+          "requirement": "optional",
+          "scope": "global",
+          "hidden": false,
+          "takes_values": false
+        },
+        {
+          "id": "quiet",
+          "short": "q",
+          "long": "quiet",
+          "value_names": [
+            "QUIET"
+          ],
+          "help": "Suppress successful pretty output",
+          "env": "PM_QUIET",
+          "default_values": [
+            "false"
+          ],
+          "requirement": "optional",
+          "scope": "global",
+          "hidden": false,
+          "takes_values": false
+        },
+        {
+          "id": "stream",
+          "long": "stream",
+          "value_names": [
+            "STREAM"
+          ],
+          "help": "Write each record when the command produces it",
+          "env": "PM_STREAM",
+          "default_values": [
+            "false"
+          ],
+          "requirement": "optional",
+          "scope": "global",
+          "hidden": false,
+          "takes_values": false
+        },
+        {
+          "id": "json",
+          "long": "json",
+          "help": "Shorthand for `--format json`",
+          "env": "PM_JSON",
+          "default_values": [
+            "false"
+          ],
+          "requirement": "optional",
+          "scope": "global",
+          "hidden": false,
+          "takes_values": false
+        },
+        {
+          "id": "global",
+          "short": "g",
+          "long": "global",
+          "value_names": [
+            "GLOBAL"
+          ],
+          "help": "Target the global profile under `$XDG_CONFIG_HOME/pm/`",
+          "env": "PM_GLOBAL",
+          "default_values": [
+            "false"
+          ],
+          "requirement": "optional",
+          "scope": "global",
+          "hidden": false,
+          "takes_values": false
+        },
+        {
+          "id": "manifest",
+          "long": "manifest",
+          "value_names": [
+            "PATH"
+          ],
+          "help": "Explicit path to `pm.toml`",
+          "env": "PM_MANIFEST",
+          "requirement": "optional",
+          "scope": "global",
+          "hidden": false,
+          "takes_values": true
+        }
+      ]
+    }
+  ],
+  "commands": [
+    {
+      "path": [
+        "init"
+      ],
+      "about": "Create a starter `pm.toml` manifest",
+      "hidden": false,
+      "aliases": [],
+      "arguments": [
+        {
+          "id": "config_dir",
+          "long": "config-dir",
+          "value_names": [
+            "CONFIG_DIR"
+          ],
+          "help": "Write the manifest at `.config/pm.toml` instead of `pm.toml`",
+          "env": "PM_CONFIG_DIR",
+          "default_values": [
+            "false"
+          ],
+          "requirement": "optional",
+          "scope": "local",
+          "hidden": false,
+          "takes_values": false
+        },
+        {
+          "id": "local",
+          "long": "local",
+          "value_names": [
+            "LOCAL"
+          ],
+          "help": "Set `layout = \"local\"` in the generated manifest",
+          "env": "PM_LOCAL",
+          "default_values": [
+            "false"
+          ],
+          "requirement": "optional",
+          "scope": "local",
+          "hidden": false,
+          "takes_values": false
+        },
+        {
+          "id": "force",
+          "long": "force",
+          "value_names": [
+            "FORCE"
+          ],
+          "help": "Overwrite an existing manifest file",
+          "env": "PM_FORCE",
+          "default_values": [
+            "false"
+          ],
+          "requirement": "optional",
+          "scope": "local",
+          "hidden": false,
+          "takes_values": false
+        }
+      ],
+      "inherited_arguments": [
+        {
+          "id": "format",
+          "short": "f",
+          "long": "format",
+          "value_names": [
+            "FORMAT"
+          ],
+          "help": "Output representation",
+          "env": "PM_FORMAT",
+          "possible_values": [
+            "pretty",
+            "json",
+            "tsv",
+            "csv",
+            "markdown"
+          ],
+          "requirement": "optional",
+          "scope": "global",
+          "hidden": false,
+          "takes_values": true
+        },
+        {
+          "id": "color",
+          "short": "c",
+          "long": "color",
+          "value_names": [
+            "COLOR"
+          ],
+          "help": "Pretty-output colour policy. JSON never contains ANSI",
+          "env": "PM_COLOR",
+          "default_values": [
+            "auto"
+          ],
+          "possible_values": [
+            "auto",
+            "always",
+            "never"
+          ],
+          "requirement": "optional",
+          "scope": "global",
+          "hidden": false,
+          "takes_values": true
+        },
+        {
+          "id": "no_color",
+          "long": "no-color",
+          "value_names": [
+            "NO_COLOR"
+          ],
+          "help": "Force colourless pretty output. Wins over `--color`",
+          "default_values": [
+            "false"
+          ],
+          "requirement": "optional",
+          "scope": "global",
+          "hidden": false,
+          "takes_values": false
+        },
+        {
+          "id": "quiet",
+          "short": "q",
+          "long": "quiet",
+          "value_names": [
+            "QUIET"
+          ],
+          "help": "Suppress successful pretty output",
+          "env": "PM_QUIET",
+          "default_values": [
+            "false"
+          ],
+          "requirement": "optional",
+          "scope": "global",
+          "hidden": false,
+          "takes_values": false
+        },
+        {
+          "id": "stream",
+          "long": "stream",
+          "value_names": [
+            "STREAM"
+          ],
+          "help": "Write each record when the command produces it",
+          "env": "PM_STREAM",
+          "default_values": [
+            "false"
+          ],
+          "requirement": "optional",
+          "scope": "global",
+          "hidden": false,
+          "takes_values": false
+        },
+        {
+          "id": "json",
+          "long": "json",
+          "help": "Shorthand for `--format json`",
+          "env": "PM_JSON",
+          "default_values": [
+            "false"
+          ],
+          "requirement": "optional",
+          "scope": "global",
+          "hidden": false,
+          "takes_values": false
+        },
+        {
+          "id": "global",
+          "short": "g",
+          "long": "global",
+          "value_names": [
+            "GLOBAL"
+          ],
+          "help": "Target the global profile under `$XDG_CONFIG_HOME/pm/`",
+          "env": "PM_GLOBAL",
+          "default_values": [
+            "false"
+          ],
+          "requirement": "optional",
+          "scope": "global",
+          "hidden": false,
+          "takes_values": false
+        },
+        {
+          "id": "manifest",
+          "long": "manifest",
+          "value_names": [
+            "PATH"
+          ],
+          "help": "Explicit path to `pm.toml`",
+          "env": "PM_MANIFEST",
+          "requirement": "optional",
+          "scope": "global",
+          "hidden": false,
+          "takes_values": true
+        }
+      ],
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "config-dir": {
+            "default": false,
+            "description": "Write the manifest at `.config/pm.toml` instead of `pm.toml`",
+            "type": "boolean",
+            "x-ctl-flag": "--config-dir"
+          },
+          "force": {
+            "default": false,
+            "description": "Overwrite an existing manifest file",
+            "type": "boolean",
+            "x-ctl-flag": "--force"
+          },
+          "global": {
+            "default": false,
+            "description": "Target the global profile under `$XDG_CONFIG_HOME/pm/`",
+            "type": "boolean",
+            "x-ctl-flag": "--global"
+          },
+          "local": {
+            "default": false,
+            "description": "Set `layout = \"local\"` in the generated manifest",
+            "type": "boolean",
+            "x-ctl-flag": "--local"
+          },
+          "manifest": {
+            "description": "Explicit path to `pm.toml`",
+            "type": "string",
+            "x-ctl-flag": "--manifest"
+          },
+          "quiet": {
+            "default": false,
+            "description": "Suppress successful pretty output",
+            "type": "boolean",
+            "x-ctl-flag": "--quiet"
+          }
+        },
+        "required": [],
+        "type": "object",
+        "x-ctl-conflicts": [
+          [
+            "global",
+            "manifest"
+          ]
+        ]
+      },
+      "hints": {
+        "read_only": false,
+        "destructive": false,
+        "idempotent": true,
+        "open_world": false
+      },
+      "errors": [
+        {
+          "kind": "usage",
+          "exit_code": 2,
+          "description": "Invalid CLI arguments or pm.toml manifest"
+        },
+        {
+          "kind": "runtime",
+          "exit_code": 1,
+          "description": "Verification, fetch, lock, or store failure"
+        }
+      ],
+      "examples": [],
+      "expose": {
+        "cli": true,
+        "usage_spec": true,
+        "describe": true,
+        "skill": true,
+        "mcp": true
+      },
+      "mcp_name": "init",
+      "as_resource": false
+    },
+    {
+      "path": [
+        "lock"
+      ],
+      "about": "Resolve `pm.toml` and nested manifests, verify signatures and hashes, and write `pm.lock`",
+      "hidden": false,
+      "aliases": [],
+      "inherited_arguments": [
+        {
+          "id": "format",
+          "short": "f",
+          "long": "format",
+          "value_names": [
+            "FORMAT"
+          ],
+          "help": "Output representation",
+          "env": "PM_FORMAT",
+          "possible_values": [
+            "pretty",
+            "json",
+            "tsv",
+            "csv",
+            "markdown"
+          ],
+          "requirement": "optional",
+          "scope": "global",
+          "hidden": false,
+          "takes_values": true
+        },
+        {
+          "id": "color",
+          "short": "c",
+          "long": "color",
+          "value_names": [
+            "COLOR"
+          ],
+          "help": "Pretty-output colour policy. JSON never contains ANSI",
+          "env": "PM_COLOR",
+          "default_values": [
+            "auto"
+          ],
+          "possible_values": [
+            "auto",
+            "always",
+            "never"
+          ],
+          "requirement": "optional",
+          "scope": "global",
+          "hidden": false,
+          "takes_values": true
+        },
+        {
+          "id": "no_color",
+          "long": "no-color",
+          "value_names": [
+            "NO_COLOR"
+          ],
+          "help": "Force colourless pretty output. Wins over `--color`",
+          "default_values": [
+            "false"
+          ],
+          "requirement": "optional",
+          "scope": "global",
+          "hidden": false,
+          "takes_values": false
+        },
+        {
+          "id": "quiet",
+          "short": "q",
+          "long": "quiet",
+          "value_names": [
+            "QUIET"
+          ],
+          "help": "Suppress successful pretty output",
+          "env": "PM_QUIET",
+          "default_values": [
+            "false"
+          ],
+          "requirement": "optional",
+          "scope": "global",
+          "hidden": false,
+          "takes_values": false
+        },
+        {
+          "id": "stream",
+          "long": "stream",
+          "value_names": [
+            "STREAM"
+          ],
+          "help": "Write each record when the command produces it",
+          "env": "PM_STREAM",
+          "default_values": [
+            "false"
+          ],
+          "requirement": "optional",
+          "scope": "global",
+          "hidden": false,
+          "takes_values": false
+        },
+        {
+          "id": "json",
+          "long": "json",
+          "help": "Shorthand for `--format json`",
+          "env": "PM_JSON",
+          "default_values": [
+            "false"
+          ],
+          "requirement": "optional",
+          "scope": "global",
+          "hidden": false,
+          "takes_values": false
+        },
+        {
+          "id": "global",
+          "short": "g",
+          "long": "global",
+          "value_names": [
+            "GLOBAL"
+          ],
+          "help": "Target the global profile under `$XDG_CONFIG_HOME/pm/`",
+          "env": "PM_GLOBAL",
+          "default_values": [
+            "false"
+          ],
+          "requirement": "optional",
+          "scope": "global",
+          "hidden": false,
+          "takes_values": false
+        },
+        {
+          "id": "manifest",
+          "long": "manifest",
+          "value_names": [
+            "PATH"
+          ],
+          "help": "Explicit path to `pm.toml`",
+          "env": "PM_MANIFEST",
+          "requirement": "optional",
+          "scope": "global",
+          "hidden": false,
+          "takes_values": true
+        }
+      ],
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "global": {
+            "default": false,
+            "description": "Target the global profile under `$XDG_CONFIG_HOME/pm/`",
+            "type": "boolean",
+            "x-ctl-flag": "--global"
+          },
+          "manifest": {
+            "description": "Explicit path to `pm.toml`",
+            "type": "string",
+            "x-ctl-flag": "--manifest"
+          },
+          "quiet": {
+            "default": false,
+            "description": "Suppress successful pretty output",
+            "type": "boolean",
+            "x-ctl-flag": "--quiet"
+          }
+        },
+        "required": [],
+        "type": "object",
+        "x-ctl-conflicts": [
+          [
+            "global",
+            "manifest"
+          ]
+        ]
+      },
+      "hints": {
+        "read_only": false,
+        "destructive": false,
+        "idempotent": false,
+        "open_world": true
+      },
+      "errors": [
+        {
+          "kind": "usage",
+          "exit_code": 2,
+          "description": "Invalid CLI arguments or pm.toml manifest"
+        },
+        {
+          "kind": "runtime",
+          "exit_code": 1,
+          "description": "Verification, fetch, lock, or store failure"
+        }
+      ],
+      "examples": [],
+      "expose": {
+        "cli": true,
+        "usage_spec": true,
+        "describe": true,
+        "skill": true,
+        "mcp": true
+      },
+      "mcp_name": "lock",
+      "as_resource": false
+    },
+    {
+      "path": [
+        "sync"
+      ],
+      "about": "Fill the store and rebuild symlink roots",
+      "hidden": false,
+      "aliases": [],
+      "arguments": [
+        {
+          "id": "locked",
+          "long": "locked",
+          "value_names": [
+            "LOCKED"
+          ],
+          "help": "Require `pm.lock` to match `pm.toml` with zero drift and fail if unpinned",
+          "env": "PM_LOCKED",
+          "default_values": [
+            "false"
+          ],
+          "requirement": "optional",
+          "scope": "local",
+          "hidden": false,
+          "takes_values": false
+        },
+        {
+          "id": "offline",
+          "long": "offline",
+          "value_names": [
+            "OFFLINE"
+          ],
+          "help": "Disable network access and read only the local store",
+          "env": "PM_OFFLINE",
+          "default_values": [
+            "false"
+          ],
+          "requirement": "optional",
+          "scope": "local",
+          "hidden": false,
+          "takes_values": false
+        },
+        {
+          "id": "local",
+          "long": "local",
+          "value_names": [
+            "LOCAL"
+          ],
+          "help": "Materialize symlinks under `<project-root>/.pm/` instead of state dir",
+          "env": "PM_LOCAL",
+          "default_values": [
+            "false"
+          ],
+          "requirement": "optional",
+          "scope": "local",
+          "hidden": false,
+          "takes_values": false
+        },
+        {
+          "id": "check",
+          "long": "check",
+          "value_names": [
+            "CHECK"
+          ],
+          "help": "Check lockfile, store trees, and symlinks without writing or network",
+          "env": "PM_CHECK",
+          "default_values": [
+            "false"
+          ],
+          "requirement": "optional",
+          "scope": "local",
+          "hidden": false,
+          "takes_values": false
+        }
+      ],
+      "inherited_arguments": [
+        {
+          "id": "format",
+          "short": "f",
+          "long": "format",
+          "value_names": [
+            "FORMAT"
+          ],
+          "help": "Output representation",
+          "env": "PM_FORMAT",
+          "possible_values": [
+            "pretty",
+            "json",
+            "tsv",
+            "csv",
+            "markdown"
+          ],
+          "requirement": "optional",
+          "scope": "global",
+          "hidden": false,
+          "takes_values": true
+        },
+        {
+          "id": "color",
+          "short": "c",
+          "long": "color",
+          "value_names": [
+            "COLOR"
+          ],
+          "help": "Pretty-output colour policy. JSON never contains ANSI",
+          "env": "PM_COLOR",
+          "default_values": [
+            "auto"
+          ],
+          "possible_values": [
+            "auto",
+            "always",
+            "never"
+          ],
+          "requirement": "optional",
+          "scope": "global",
+          "hidden": false,
+          "takes_values": true
+        },
+        {
+          "id": "no_color",
+          "long": "no-color",
+          "value_names": [
+            "NO_COLOR"
+          ],
+          "help": "Force colourless pretty output. Wins over `--color`",
+          "default_values": [
+            "false"
+          ],
+          "requirement": "optional",
+          "scope": "global",
+          "hidden": false,
+          "takes_values": false
+        },
+        {
+          "id": "quiet",
+          "short": "q",
+          "long": "quiet",
+          "value_names": [
+            "QUIET"
+          ],
+          "help": "Suppress successful pretty output",
+          "env": "PM_QUIET",
+          "default_values": [
+            "false"
+          ],
+          "requirement": "optional",
+          "scope": "global",
+          "hidden": false,
+          "takes_values": false
+        },
+        {
+          "id": "stream",
+          "long": "stream",
+          "value_names": [
+            "STREAM"
+          ],
+          "help": "Write each record when the command produces it",
+          "env": "PM_STREAM",
+          "default_values": [
+            "false"
+          ],
+          "requirement": "optional",
+          "scope": "global",
+          "hidden": false,
+          "takes_values": false
+        },
+        {
+          "id": "json",
+          "long": "json",
+          "help": "Shorthand for `--format json`",
+          "env": "PM_JSON",
+          "default_values": [
+            "false"
+          ],
+          "requirement": "optional",
+          "scope": "global",
+          "hidden": false,
+          "takes_values": false
+        },
+        {
+          "id": "global",
+          "short": "g",
+          "long": "global",
+          "value_names": [
+            "GLOBAL"
+          ],
+          "help": "Target the global profile under `$XDG_CONFIG_HOME/pm/`",
+          "env": "PM_GLOBAL",
+          "default_values": [
+            "false"
+          ],
+          "requirement": "optional",
+          "scope": "global",
+          "hidden": false,
+          "takes_values": false
+        },
+        {
+          "id": "manifest",
+          "long": "manifest",
+          "value_names": [
+            "PATH"
+          ],
+          "help": "Explicit path to `pm.toml`",
+          "env": "PM_MANIFEST",
+          "requirement": "optional",
+          "scope": "global",
+          "hidden": false,
+          "takes_values": true
+        }
+      ],
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "check": {
+            "default": false,
+            "description": "Check lockfile, store trees, and symlinks without writing or network",
+            "type": "boolean",
+            "x-ctl-flag": "--check"
+          },
+          "global": {
+            "default": false,
+            "description": "Target the global profile under `$XDG_CONFIG_HOME/pm/`",
+            "type": "boolean",
+            "x-ctl-flag": "--global"
+          },
+          "local": {
+            "default": false,
+            "description": "Materialize symlinks under `<project-root>/.pm/` instead of state dir",
+            "type": "boolean",
+            "x-ctl-flag": "--local"
+          },
+          "locked": {
+            "default": false,
+            "description": "Require `pm.lock` to match `pm.toml` with zero drift and fail if unpinned",
+            "type": "boolean",
+            "x-ctl-flag": "--locked"
+          },
+          "manifest": {
+            "description": "Explicit path to `pm.toml`",
+            "type": "string",
+            "x-ctl-flag": "--manifest"
+          },
+          "offline": {
+            "default": false,
+            "description": "Disable network access and read only the local store",
+            "type": "boolean",
+            "x-ctl-flag": "--offline"
+          },
+          "quiet": {
+            "default": false,
+            "description": "Suppress successful pretty output",
+            "type": "boolean",
+            "x-ctl-flag": "--quiet"
+          }
+        },
+        "required": [],
+        "type": "object",
+        "x-ctl-conflicts": [
+          [
+            "global",
+            "manifest"
+          ]
+        ]
+      },
+      "hints": {
+        "read_only": false,
+        "destructive": false,
+        "idempotent": true,
+        "open_world": true
+      },
+      "errors": [
+        {
+          "kind": "usage",
+          "exit_code": 2,
+          "description": "Invalid CLI arguments or pm.toml manifest"
+        },
+        {
+          "kind": "runtime",
+          "exit_code": 1,
+          "description": "Verification, fetch, lock, or store failure"
+        }
+      ],
+      "examples": [],
+      "expose": {
+        "cli": true,
+        "usage_spec": true,
+        "describe": true,
+        "skill": true,
+        "mcp": true
+      },
+      "mcp_name": "sync",
+      "as_resource": false
+    },
+    {
+      "path": [
+        "add"
+      ],
+      "about": "Add a package to `pm.toml`, lock it, and sync roots",
+      "hidden": false,
+      "aliases": [],
+      "arguments": [
+        {
+          "id": "source",
+          "index": 1,
+          "value_names": [
+            "SOURCE"
+          ],
+          "help": "Upstream source (`packslip:...`, `oci:...`, or `git:...`)",
+          "requirement": "required",
+          "scope": "local",
+          "hidden": false,
+          "takes_values": true
+        },
+        {
+          "id": "projection",
+          "long": "projection",
+          "value_names": [
+            "PROJECTION"
+          ],
+          "help": "Target projection name (preset or `[projections.<name>]`)",
+          "env": "PM_PROJECTION",
+          "requirement": "required",
+          "scope": "local",
+          "hidden": false,
+          "takes_values": true
+        },
+        {
+          "id": "name",
+          "long": "name",
+          "value_names": [
+            "NAME"
+          ],
+          "help": "Manifest key under `[packages.<name>]` (inferred when omitted)",
+          "env": "PM_NAME",
+          "requirement": "optional",
+          "scope": "local",
+          "hidden": false,
+          "takes_values": true
+        },
+        {
+          "id": "version",
+          "long": "version",
+          "value_names": [
+            "VERSION"
+          ],
+          "help": "Pinned release version (required for `packslip:`)",
+          "env": "PM_VERSION",
+          "requirement": "optional",
+          "scope": "local",
+          "hidden": false,
+          "takes_values": true
+        },
+        {
+          "id": "rev",
+          "long": "rev",
+          "value_names": [
+            "REV"
+          ],
+          "help": "Git commit SHA or ref (for `git:` sources)",
+          "env": "PM_REV",
+          "requirement": "optional",
+          "scope": "local",
+          "hidden": false,
+          "takes_values": true
+        },
+        {
+          "id": "mount",
+          "long": "mount",
+          "value_names": [
+            "MOUNT"
+          ],
+          "help": "Mount path under `<root>/<projection.dir>/`",
+          "env": "PM_MOUNT",
+          "requirement": "optional",
+          "scope": "local",
+          "hidden": false,
+          "takes_values": true
+        },
+        {
+          "id": "resource",
+          "long": "resource",
+          "value_names": [
+            "RESOURCE"
+          ],
+          "help": "Explicit resource identity inside a `packslip:` bundle",
+          "env": "PM_RESOURCE",
+          "requirement": "optional",
+          "scope": "local",
+          "hidden": false,
+          "takes_values": true
+        },
+        {
+          "id": "subpath",
+          "long": "subpath",
+          "value_names": [
+            "SUBPATH"
+          ],
+          "help": "Subpath inside the extracted store tree",
+          "env": "PM_SUBPATH",
+          "requirement": "optional",
+          "scope": "local",
+          "hidden": false,
+          "takes_values": true
+        },
+        {
+          "id": "fingerprint",
+          "long": "fingerprint",
+          "value_names": [
+            "FINGERPRINT"
+          ],
+          "help": "Keyless signer fingerprint pre-pin (`ps1_...`)",
+          "env": "PM_FINGERPRINT",
+          "requirement": "optional",
+          "scope": "local",
+          "hidden": false,
+          "takes_values": true
+        },
+        {
+          "id": "pubkey",
+          "long": "pubkey",
+          "value_names": [
+            "PUBKEY"
+          ],
+          "help": "Minisign public key pre-pin for `sigstore-key` bundles",
+          "env": "PM_PUBKEY",
+          "requirement": "optional",
+          "scope": "local",
+          "hidden": false,
+          "takes_values": true
+        },
+        {
+          "id": "no_strip_prefix",
+          "long": "no-strip-prefix",
+          "value_names": [
+            "NO_STRIP_PREFIX"
+          ],
+          "help": "Keep the top-level archive folder instead of stripping it",
+          "default_values": [
+            "false"
+          ],
+          "requirement": "optional",
+          "scope": "local",
+          "hidden": false,
+          "takes_values": false
+        },
+        {
+          "id": "local",
+          "long": "local",
+          "value_names": [
+            "LOCAL"
+          ],
+          "help": "Materialize symlinks under `<project-root>/.pm/` after adding",
+          "env": "PM_LOCAL",
+          "default_values": [
+            "false"
+          ],
+          "requirement": "optional",
+          "scope": "local",
+          "hidden": false,
+          "takes_values": false
+        }
+      ],
+      "inherited_arguments": [
+        {
+          "id": "format",
+          "short": "f",
+          "long": "format",
+          "value_names": [
+            "FORMAT"
+          ],
+          "help": "Output representation",
+          "env": "PM_FORMAT",
+          "possible_values": [
+            "pretty",
+            "json",
+            "tsv",
+            "csv",
+            "markdown"
+          ],
+          "requirement": "optional",
+          "scope": "global",
+          "hidden": false,
+          "takes_values": true
+        },
+        {
+          "id": "color",
+          "short": "c",
+          "long": "color",
+          "value_names": [
+            "COLOR"
+          ],
+          "help": "Pretty-output colour policy. JSON never contains ANSI",
+          "env": "PM_COLOR",
+          "default_values": [
+            "auto"
+          ],
+          "possible_values": [
+            "auto",
+            "always",
+            "never"
+          ],
+          "requirement": "optional",
+          "scope": "global",
+          "hidden": false,
+          "takes_values": true
+        },
+        {
+          "id": "no_color",
+          "long": "no-color",
+          "value_names": [
+            "NO_COLOR"
+          ],
+          "help": "Force colourless pretty output. Wins over `--color`",
+          "default_values": [
+            "false"
+          ],
+          "requirement": "optional",
+          "scope": "global",
+          "hidden": false,
+          "takes_values": false
+        },
+        {
+          "id": "quiet",
+          "short": "q",
+          "long": "quiet",
+          "value_names": [
+            "QUIET"
+          ],
+          "help": "Suppress successful pretty output",
+          "env": "PM_QUIET",
+          "default_values": [
+            "false"
+          ],
+          "requirement": "optional",
+          "scope": "global",
+          "hidden": false,
+          "takes_values": false
+        },
+        {
+          "id": "stream",
+          "long": "stream",
+          "value_names": [
+            "STREAM"
+          ],
+          "help": "Write each record when the command produces it",
+          "env": "PM_STREAM",
+          "default_values": [
+            "false"
+          ],
+          "requirement": "optional",
+          "scope": "global",
+          "hidden": false,
+          "takes_values": false
+        },
+        {
+          "id": "json",
+          "long": "json",
+          "help": "Shorthand for `--format json`",
+          "env": "PM_JSON",
+          "default_values": [
+            "false"
+          ],
+          "requirement": "optional",
+          "scope": "global",
+          "hidden": false,
+          "takes_values": false
+        },
+        {
+          "id": "global",
+          "short": "g",
+          "long": "global",
+          "value_names": [
+            "GLOBAL"
+          ],
+          "help": "Target the global profile under `$XDG_CONFIG_HOME/pm/`",
+          "env": "PM_GLOBAL",
+          "default_values": [
+            "false"
+          ],
+          "requirement": "optional",
+          "scope": "global",
+          "hidden": false,
+          "takes_values": false
+        },
+        {
+          "id": "manifest",
+          "long": "manifest",
+          "value_names": [
+            "PATH"
+          ],
+          "help": "Explicit path to `pm.toml`",
+          "env": "PM_MANIFEST",
+          "requirement": "optional",
+          "scope": "global",
+          "hidden": false,
+          "takes_values": true
+        }
+      ],
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "fingerprint": {
+            "description": "Keyless signer fingerprint pre-pin (`ps1_...`)",
+            "type": "string",
+            "x-ctl-flag": "--fingerprint"
+          },
+          "global": {
+            "default": false,
+            "description": "Target the global profile under `$XDG_CONFIG_HOME/pm/`",
+            "type": "boolean",
+            "x-ctl-flag": "--global"
+          },
+          "local": {
+            "default": false,
+            "description": "Materialize symlinks under `<project-root>/.pm/` after adding",
+            "type": "boolean",
+            "x-ctl-flag": "--local"
+          },
+          "manifest": {
+            "description": "Explicit path to `pm.toml`",
+            "type": "string",
+            "x-ctl-flag": "--manifest"
+          },
+          "mount": {
+            "description": "Mount path under `<root>/<projection.dir>/`",
+            "type": "string",
+            "x-ctl-flag": "--mount"
+          },
+          "name": {
+            "description": "Manifest key under `[packages.<name>]` (inferred when omitted)",
+            "type": "string",
+            "x-ctl-flag": "--name"
+          },
+          "no-strip-prefix": {
+            "default": false,
+            "description": "Keep the top-level archive folder instead of stripping it",
+            "type": "boolean",
+            "x-ctl-flag": "--no-strip-prefix"
+          },
+          "projection": {
+            "description": "Target projection name (preset or `[projections.<name>]`)",
+            "type": "string",
+            "x-ctl-flag": "--projection"
+          },
+          "pubkey": {
+            "description": "Minisign public key pre-pin for `sigstore-key` bundles",
+            "type": "string",
+            "x-ctl-flag": "--pubkey"
+          },
+          "quiet": {
+            "default": false,
+            "description": "Suppress successful pretty output",
+            "type": "boolean",
+            "x-ctl-flag": "--quiet"
+          },
+          "resource": {
+            "description": "Explicit resource identity inside a `packslip:` bundle",
+            "type": "string",
+            "x-ctl-flag": "--resource"
+          },
+          "rev": {
+            "description": "Git commit SHA or ref (for `git:` sources)",
+            "type": "string",
+            "x-ctl-flag": "--rev"
+          },
+          "source": {
+            "description": "Upstream source (`packslip:...`, `oci:...`, or `git:...`)",
+            "type": "string",
+            "x-ctl-positional": 0
+          },
+          "subpath": {
+            "description": "Subpath inside the extracted store tree",
+            "type": "string",
+            "x-ctl-flag": "--subpath"
+          },
+          "version": {
+            "description": "Pinned release version (required for `packslip:`)",
+            "type": "string",
+            "x-ctl-flag": "--version"
+          }
+        },
+        "required": [
+          "projection",
+          "source"
+        ],
+        "type": "object",
+        "x-ctl-conflicts": [
+          [
+            "global",
+            "manifest"
+          ]
+        ]
+      },
+      "hints": {
+        "read_only": false,
+        "destructive": false,
+        "idempotent": false,
+        "open_world": true
+      },
+      "errors": [
+        {
+          "kind": "usage",
+          "exit_code": 2,
+          "description": "Invalid CLI arguments or pm.toml manifest"
+        },
+        {
+          "kind": "runtime",
+          "exit_code": 1,
+          "description": "Verification, fetch, lock, or store failure"
+        }
+      ],
+      "examples": [],
+      "expose": {
+        "cli": true,
+        "usage_spec": true,
+        "describe": true,
+        "skill": true,
+        "mcp": true
+      },
+      "mcp_name": "add",
+      "as_resource": false
+    },
+    {
+      "path": [
+        "remove"
+      ],
+      "about": "Remove a package from `pm.toml`, re-lock, and rebuild roots",
+      "hidden": false,
+      "aliases": [],
+      "arguments": [
+        {
+          "id": "name",
+          "index": 1,
+          "value_names": [
+            "NAME"
+          ],
+          "help": "Package key under `[packages.<name>]` to remove",
+          "requirement": "required",
+          "scope": "local",
+          "hidden": false,
+          "takes_values": true
+        },
+        {
+          "id": "local",
+          "long": "local",
+          "value_names": [
+            "LOCAL"
+          ],
+          "help": "Materialize symlinks under `<project-root>/.pm/` after removing",
+          "env": "PM_LOCAL",
+          "default_values": [
+            "false"
+          ],
+          "requirement": "optional",
+          "scope": "local",
+          "hidden": false,
+          "takes_values": false
+        }
+      ],
+      "inherited_arguments": [
+        {
+          "id": "format",
+          "short": "f",
+          "long": "format",
+          "value_names": [
+            "FORMAT"
+          ],
+          "help": "Output representation",
+          "env": "PM_FORMAT",
+          "possible_values": [
+            "pretty",
+            "json",
+            "tsv",
+            "csv",
+            "markdown"
+          ],
+          "requirement": "optional",
+          "scope": "global",
+          "hidden": false,
+          "takes_values": true
+        },
+        {
+          "id": "color",
+          "short": "c",
+          "long": "color",
+          "value_names": [
+            "COLOR"
+          ],
+          "help": "Pretty-output colour policy. JSON never contains ANSI",
+          "env": "PM_COLOR",
+          "default_values": [
+            "auto"
+          ],
+          "possible_values": [
+            "auto",
+            "always",
+            "never"
+          ],
+          "requirement": "optional",
+          "scope": "global",
+          "hidden": false,
+          "takes_values": true
+        },
+        {
+          "id": "no_color",
+          "long": "no-color",
+          "value_names": [
+            "NO_COLOR"
+          ],
+          "help": "Force colourless pretty output. Wins over `--color`",
+          "default_values": [
+            "false"
+          ],
+          "requirement": "optional",
+          "scope": "global",
+          "hidden": false,
+          "takes_values": false
+        },
+        {
+          "id": "quiet",
+          "short": "q",
+          "long": "quiet",
+          "value_names": [
+            "QUIET"
+          ],
+          "help": "Suppress successful pretty output",
+          "env": "PM_QUIET",
+          "default_values": [
+            "false"
+          ],
+          "requirement": "optional",
+          "scope": "global",
+          "hidden": false,
+          "takes_values": false
+        },
+        {
+          "id": "stream",
+          "long": "stream",
+          "value_names": [
+            "STREAM"
+          ],
+          "help": "Write each record when the command produces it",
+          "env": "PM_STREAM",
+          "default_values": [
+            "false"
+          ],
+          "requirement": "optional",
+          "scope": "global",
+          "hidden": false,
+          "takes_values": false
+        },
+        {
+          "id": "json",
+          "long": "json",
+          "help": "Shorthand for `--format json`",
+          "env": "PM_JSON",
+          "default_values": [
+            "false"
+          ],
+          "requirement": "optional",
+          "scope": "global",
+          "hidden": false,
+          "takes_values": false
+        },
+        {
+          "id": "global",
+          "short": "g",
+          "long": "global",
+          "value_names": [
+            "GLOBAL"
+          ],
+          "help": "Target the global profile under `$XDG_CONFIG_HOME/pm/`",
+          "env": "PM_GLOBAL",
+          "default_values": [
+            "false"
+          ],
+          "requirement": "optional",
+          "scope": "global",
+          "hidden": false,
+          "takes_values": false
+        },
+        {
+          "id": "manifest",
+          "long": "manifest",
+          "value_names": [
+            "PATH"
+          ],
+          "help": "Explicit path to `pm.toml`",
+          "env": "PM_MANIFEST",
+          "requirement": "optional",
+          "scope": "global",
+          "hidden": false,
+          "takes_values": true
+        }
+      ],
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "global": {
+            "default": false,
+            "description": "Target the global profile under `$XDG_CONFIG_HOME/pm/`",
+            "type": "boolean",
+            "x-ctl-flag": "--global"
+          },
+          "local": {
+            "default": false,
+            "description": "Materialize symlinks under `<project-root>/.pm/` after removing",
+            "type": "boolean",
+            "x-ctl-flag": "--local"
+          },
+          "manifest": {
+            "description": "Explicit path to `pm.toml`",
+            "type": "string",
+            "x-ctl-flag": "--manifest"
+          },
+          "name": {
+            "description": "Package key under `[packages.<name>]` to remove",
+            "type": "string",
+            "x-ctl-positional": 0
+          },
+          "quiet": {
+            "default": false,
+            "description": "Suppress successful pretty output",
+            "type": "boolean",
+            "x-ctl-flag": "--quiet"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "type": "object",
+        "x-ctl-conflicts": [
+          [
+            "global",
+            "manifest"
+          ]
+        ]
+      },
+      "hints": {
+        "read_only": false,
+        "destructive": true,
+        "idempotent": false,
+        "open_world": false
+      },
+      "errors": [
+        {
+          "kind": "usage",
+          "exit_code": 2,
+          "description": "Invalid CLI arguments or pm.toml manifest"
+        },
+        {
+          "kind": "runtime",
+          "exit_code": 1,
+          "description": "Verification, fetch, lock, or store failure"
+        }
+      ],
+      "examples": [],
+      "expose": {
+        "cli": true,
+        "usage_spec": true,
+        "describe": true,
+        "skill": true,
+        "mcp": true
+      },
+      "mcp_name": "remove",
+      "as_resource": false
+    },
+    {
+      "path": [
+        "outdated"
+      ],
+      "about": "Check upstream for newer package versions or commits",
+      "hidden": false,
+      "aliases": [],
+      "arguments": [
+        {
+          "id": "packages",
+          "index": 1,
+          "value_names": [
+            "PACKAGES"
+          ],
+          "help": "Package keys to check (checks all declared packages when omitted)",
+          "requirement": "optional",
+          "scope": "local",
+          "hidden": false,
+          "takes_values": true
+        },
+        {
+          "id": "check",
+          "long": "check",
+          "value_names": [
+            "CHECK"
+          ],
+          "help": "Exit non-zero if any checked package is outdated",
+          "env": "PM_CHECK",
+          "default_values": [
+            "false"
+          ],
+          "requirement": "optional",
+          "scope": "local",
+          "hidden": false,
+          "takes_values": false
+        }
+      ],
+      "inherited_arguments": [
+        {
+          "id": "format",
+          "short": "f",
+          "long": "format",
+          "value_names": [
+            "FORMAT"
+          ],
+          "help": "Output representation",
+          "env": "PM_FORMAT",
+          "possible_values": [
+            "pretty",
+            "json",
+            "tsv",
+            "csv",
+            "markdown"
+          ],
+          "requirement": "optional",
+          "scope": "global",
+          "hidden": false,
+          "takes_values": true
+        },
+        {
+          "id": "color",
+          "short": "c",
+          "long": "color",
+          "value_names": [
+            "COLOR"
+          ],
+          "help": "Pretty-output colour policy. JSON never contains ANSI",
+          "env": "PM_COLOR",
+          "default_values": [
+            "auto"
+          ],
+          "possible_values": [
+            "auto",
+            "always",
+            "never"
+          ],
+          "requirement": "optional",
+          "scope": "global",
+          "hidden": false,
+          "takes_values": true
+        },
+        {
+          "id": "no_color",
+          "long": "no-color",
+          "value_names": [
+            "NO_COLOR"
+          ],
+          "help": "Force colourless pretty output. Wins over `--color`",
+          "default_values": [
+            "false"
+          ],
+          "requirement": "optional",
+          "scope": "global",
+          "hidden": false,
+          "takes_values": false
+        },
+        {
+          "id": "quiet",
+          "short": "q",
+          "long": "quiet",
+          "value_names": [
+            "QUIET"
+          ],
+          "help": "Suppress successful pretty output",
+          "env": "PM_QUIET",
+          "default_values": [
+            "false"
+          ],
+          "requirement": "optional",
+          "scope": "global",
+          "hidden": false,
+          "takes_values": false
+        },
+        {
+          "id": "stream",
+          "long": "stream",
+          "value_names": [
+            "STREAM"
+          ],
+          "help": "Write each record when the command produces it",
+          "env": "PM_STREAM",
+          "default_values": [
+            "false"
+          ],
+          "requirement": "optional",
+          "scope": "global",
+          "hidden": false,
+          "takes_values": false
+        },
+        {
+          "id": "json",
+          "long": "json",
+          "help": "Shorthand for `--format json`",
+          "env": "PM_JSON",
+          "default_values": [
+            "false"
+          ],
+          "requirement": "optional",
+          "scope": "global",
+          "hidden": false,
+          "takes_values": false
+        },
+        {
+          "id": "global",
+          "short": "g",
+          "long": "global",
+          "value_names": [
+            "GLOBAL"
+          ],
+          "help": "Target the global profile under `$XDG_CONFIG_HOME/pm/`",
+          "env": "PM_GLOBAL",
+          "default_values": [
+            "false"
+          ],
+          "requirement": "optional",
+          "scope": "global",
+          "hidden": false,
+          "takes_values": false
+        },
+        {
+          "id": "manifest",
+          "long": "manifest",
+          "value_names": [
+            "PATH"
+          ],
+          "help": "Explicit path to `pm.toml`",
+          "env": "PM_MANIFEST",
+          "requirement": "optional",
+          "scope": "global",
+          "hidden": false,
+          "takes_values": true
+        }
+      ],
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "check": {
+            "default": false,
+            "description": "Exit non-zero if any checked package is outdated",
+            "type": "boolean",
+            "x-ctl-flag": "--check"
+          },
+          "global": {
+            "default": false,
+            "description": "Target the global profile under `$XDG_CONFIG_HOME/pm/`",
+            "type": "boolean",
+            "x-ctl-flag": "--global"
+          },
+          "manifest": {
+            "description": "Explicit path to `pm.toml`",
+            "type": "string",
+            "x-ctl-flag": "--manifest"
+          },
+          "packages": {
+            "description": "Package keys to check (checks all declared packages when omitted)",
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "x-ctl-positional": 0
+          },
+          "quiet": {
+            "default": false,
+            "description": "Suppress successful pretty output",
+            "type": "boolean",
+            "x-ctl-flag": "--quiet"
+          }
+        },
+        "required": [],
+        "type": "object",
+        "x-ctl-conflicts": [
+          [
+            "global",
+            "manifest"
+          ]
+        ]
+      },
+      "hints": {
+        "read_only": true,
+        "destructive": false,
+        "idempotent": true,
+        "open_world": true
+      },
+      "errors": [
+        {
+          "kind": "usage",
+          "exit_code": 2,
+          "description": "Invalid CLI arguments or pm.toml manifest"
+        },
+        {
+          "kind": "runtime",
+          "exit_code": 1,
+          "description": "Verification, fetch, lock, or store failure"
+        }
+      ],
+      "examples": [],
+      "expose": {
+        "cli": true,
+        "usage_spec": true,
+        "describe": true,
+        "skill": true,
+        "mcp": true
+      },
+      "mcp_name": "outdated",
+      "as_resource": true
+    },
+    {
+      "path": [
+        "update"
+      ],
+      "about": "Update packages to newer upstream versions or commits",
+      "hidden": false,
+      "aliases": [],
+      "arguments": [
+        {
+          "id": "packages",
+          "index": 1,
+          "value_names": [
+            "PACKAGES"
+          ],
+          "help": "Package keys to update (updates all declared packages when omitted)",
+          "requirement": "optional",
+          "scope": "local",
+          "hidden": false,
+          "takes_values": true
+        },
+        {
+          "id": "dry_run",
+          "short": "n",
+          "long": "dry-run",
+          "visible_aliases": [
+            "preview"
+          ],
+          "aliases": [
+            "preview"
+          ],
+          "value_names": [
+            "DRY_RUN"
+          ],
+          "help": "Validate and print the plan. Write nothing",
+          "env": "PM_DRY_RUN",
+          "default_values": [
+            "false"
+          ],
+          "requirement": "optional",
+          "scope": "local",
+          "hidden": false,
+          "takes_values": false
+        },
+        {
+          "id": "local",
+          "long": "local",
+          "value_names": [
+            "LOCAL"
+          ],
+          "help": "Materialize symlinks under `<project-root>/.pm/` after updating",
+          "env": "PM_LOCAL",
+          "default_values": [
+            "false"
+          ],
+          "requirement": "optional",
+          "scope": "local",
+          "hidden": false,
+          "takes_values": false
+        }
+      ],
+      "inherited_arguments": [
+        {
+          "id": "format",
+          "short": "f",
+          "long": "format",
+          "value_names": [
+            "FORMAT"
+          ],
+          "help": "Output representation",
+          "env": "PM_FORMAT",
+          "possible_values": [
+            "pretty",
+            "json",
+            "tsv",
+            "csv",
+            "markdown"
+          ],
+          "requirement": "optional",
+          "scope": "global",
+          "hidden": false,
+          "takes_values": true
+        },
+        {
+          "id": "color",
+          "short": "c",
+          "long": "color",
+          "value_names": [
+            "COLOR"
+          ],
+          "help": "Pretty-output colour policy. JSON never contains ANSI",
+          "env": "PM_COLOR",
+          "default_values": [
+            "auto"
+          ],
+          "possible_values": [
+            "auto",
+            "always",
+            "never"
+          ],
+          "requirement": "optional",
+          "scope": "global",
+          "hidden": false,
+          "takes_values": true
+        },
+        {
+          "id": "no_color",
+          "long": "no-color",
+          "value_names": [
+            "NO_COLOR"
+          ],
+          "help": "Force colourless pretty output. Wins over `--color`",
+          "default_values": [
+            "false"
+          ],
+          "requirement": "optional",
+          "scope": "global",
+          "hidden": false,
+          "takes_values": false
+        },
+        {
+          "id": "quiet",
+          "short": "q",
+          "long": "quiet",
+          "value_names": [
+            "QUIET"
+          ],
+          "help": "Suppress successful pretty output",
+          "env": "PM_QUIET",
+          "default_values": [
+            "false"
+          ],
+          "requirement": "optional",
+          "scope": "global",
+          "hidden": false,
+          "takes_values": false
+        },
+        {
+          "id": "stream",
+          "long": "stream",
+          "value_names": [
+            "STREAM"
+          ],
+          "help": "Write each record when the command produces it",
+          "env": "PM_STREAM",
+          "default_values": [
+            "false"
+          ],
+          "requirement": "optional",
+          "scope": "global",
+          "hidden": false,
+          "takes_values": false
+        },
+        {
+          "id": "json",
+          "long": "json",
+          "help": "Shorthand for `--format json`",
+          "env": "PM_JSON",
+          "default_values": [
+            "false"
+          ],
+          "requirement": "optional",
+          "scope": "global",
+          "hidden": false,
+          "takes_values": false
+        },
+        {
+          "id": "global",
+          "short": "g",
+          "long": "global",
+          "value_names": [
+            "GLOBAL"
+          ],
+          "help": "Target the global profile under `$XDG_CONFIG_HOME/pm/`",
+          "env": "PM_GLOBAL",
+          "default_values": [
+            "false"
+          ],
+          "requirement": "optional",
+          "scope": "global",
+          "hidden": false,
+          "takes_values": false
+        },
+        {
+          "id": "manifest",
+          "long": "manifest",
+          "value_names": [
+            "PATH"
+          ],
+          "help": "Explicit path to `pm.toml`",
+          "env": "PM_MANIFEST",
+          "requirement": "optional",
+          "scope": "global",
+          "hidden": false,
+          "takes_values": true
+        }
+      ],
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "dry-run": {
+            "default": false,
+            "description": "Validate and print the plan. Write nothing",
+            "type": "boolean",
+            "x-ctl-flag": "--dry-run"
+          },
+          "global": {
+            "default": false,
+            "description": "Target the global profile under `$XDG_CONFIG_HOME/pm/`",
+            "type": "boolean",
+            "x-ctl-flag": "--global"
+          },
+          "local": {
+            "default": false,
+            "description": "Materialize symlinks under `<project-root>/.pm/` after updating",
+            "type": "boolean",
+            "x-ctl-flag": "--local"
+          },
+          "manifest": {
+            "description": "Explicit path to `pm.toml`",
+            "type": "string",
+            "x-ctl-flag": "--manifest"
+          },
+          "packages": {
+            "description": "Package keys to update (updates all declared packages when omitted)",
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "x-ctl-positional": 0
+          },
+          "quiet": {
+            "default": false,
+            "description": "Suppress successful pretty output",
+            "type": "boolean",
+            "x-ctl-flag": "--quiet"
+          }
+        },
+        "required": [],
+        "type": "object",
+        "x-ctl-conflicts": [
+          [
+            "global",
+            "manifest"
+          ]
+        ]
+      },
+      "hints": {
+        "read_only": false,
+        "destructive": false,
+        "idempotent": false,
+        "open_world": true
+      },
+      "errors": [
+        {
+          "kind": "usage",
+          "exit_code": 2,
+          "description": "Invalid CLI arguments or pm.toml manifest"
+        },
+        {
+          "kind": "runtime",
+          "exit_code": 1,
+          "description": "Verification, fetch, lock, or store failure"
+        }
+      ],
+      "examples": [],
+      "expose": {
+        "cli": true,
+        "usage_spec": true,
+        "describe": true,
+        "skill": true,
+        "mcp": true
+      },
+      "mcp_name": "update",
+      "as_resource": false
+    },
+    {
+      "path": [
+        "env"
+      ],
+      "about": "Print `env_var` exports for active projections",
+      "hidden": false,
+      "aliases": [],
+      "arguments": [
+        {
+          "id": "shell",
+          "long": "shell",
+          "value_names": [
+            "SHELL"
+          ],
+          "help": "Target shell or JSON format (`nu`, `fish`, `sh`, or `json`)",
+          "env": "PM_SHELL",
+          "possible_values": [
+            "nu",
+            "fish",
+            "sh",
+            "json"
+          ],
+          "requirement": "optional",
+          "scope": "local",
+          "hidden": false,
+          "takes_values": true
+        },
+        {
+          "id": "local",
+          "long": "local",
+          "value_names": [
+            "LOCAL"
+          ],
+          "help": "Use `<project-root>/.pm/` instead of state dir",
+          "env": "PM_LOCAL",
+          "default_values": [
+            "false"
+          ],
+          "requirement": "optional",
+          "scope": "local",
+          "hidden": false,
+          "takes_values": false
+        },
+        {
+          "id": "no_global",
+          "long": "no-global",
+          "value_names": [
+            "NO_GLOBAL"
+          ],
+          "help": "Do not merge bindings from the global profile",
+          "default_values": [
+            "false"
+          ],
+          "requirement": "optional",
+          "scope": "local",
+          "hidden": false,
+          "takes_values": false
+        }
+      ],
+      "inherited_arguments": [
+        {
+          "id": "format",
+          "short": "f",
+          "long": "format",
+          "value_names": [
+            "FORMAT"
+          ],
+          "help": "Output representation",
+          "env": "PM_FORMAT",
+          "possible_values": [
+            "pretty",
+            "json",
+            "tsv",
+            "csv",
+            "markdown"
+          ],
+          "requirement": "optional",
+          "scope": "global",
+          "hidden": false,
+          "takes_values": true
+        },
+        {
+          "id": "color",
+          "short": "c",
+          "long": "color",
+          "value_names": [
+            "COLOR"
+          ],
+          "help": "Pretty-output colour policy. JSON never contains ANSI",
+          "env": "PM_COLOR",
+          "default_values": [
+            "auto"
+          ],
+          "possible_values": [
+            "auto",
+            "always",
+            "never"
+          ],
+          "requirement": "optional",
+          "scope": "global",
+          "hidden": false,
+          "takes_values": true
+        },
+        {
+          "id": "no_color",
+          "long": "no-color",
+          "value_names": [
+            "NO_COLOR"
+          ],
+          "help": "Force colourless pretty output. Wins over `--color`",
+          "default_values": [
+            "false"
+          ],
+          "requirement": "optional",
+          "scope": "global",
+          "hidden": false,
+          "takes_values": false
+        },
+        {
+          "id": "quiet",
+          "short": "q",
+          "long": "quiet",
+          "value_names": [
+            "QUIET"
+          ],
+          "help": "Suppress successful pretty output",
+          "env": "PM_QUIET",
+          "default_values": [
+            "false"
+          ],
+          "requirement": "optional",
+          "scope": "global",
+          "hidden": false,
+          "takes_values": false
+        },
+        {
+          "id": "stream",
+          "long": "stream",
+          "value_names": [
+            "STREAM"
+          ],
+          "help": "Write each record when the command produces it",
+          "env": "PM_STREAM",
+          "default_values": [
+            "false"
+          ],
+          "requirement": "optional",
+          "scope": "global",
+          "hidden": false,
+          "takes_values": false
+        },
+        {
+          "id": "json",
+          "long": "json",
+          "help": "Shorthand for `--format json`",
+          "env": "PM_JSON",
+          "default_values": [
+            "false"
+          ],
+          "requirement": "optional",
+          "scope": "global",
+          "hidden": false,
+          "takes_values": false
+        },
+        {
+          "id": "global",
+          "short": "g",
+          "long": "global",
+          "value_names": [
+            "GLOBAL"
+          ],
+          "help": "Target the global profile under `$XDG_CONFIG_HOME/pm/`",
+          "env": "PM_GLOBAL",
+          "default_values": [
+            "false"
+          ],
+          "requirement": "optional",
+          "scope": "global",
+          "hidden": false,
+          "takes_values": false
+        },
+        {
+          "id": "manifest",
+          "long": "manifest",
+          "value_names": [
+            "PATH"
+          ],
+          "help": "Explicit path to `pm.toml`",
+          "env": "PM_MANIFEST",
+          "requirement": "optional",
+          "scope": "global",
+          "hidden": false,
+          "takes_values": true
+        }
+      ],
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "global": {
+            "default": false,
+            "description": "Target the global profile under `$XDG_CONFIG_HOME/pm/`",
+            "type": "boolean",
+            "x-ctl-flag": "--global"
+          },
+          "local": {
+            "default": false,
+            "description": "Use `<project-root>/.pm/` instead of state dir",
+            "type": "boolean",
+            "x-ctl-flag": "--local"
+          },
+          "manifest": {
+            "description": "Explicit path to `pm.toml`",
+            "type": "string",
+            "x-ctl-flag": "--manifest"
+          },
+          "no-global": {
+            "default": false,
+            "description": "Do not merge bindings from the global profile",
+            "type": "boolean",
+            "x-ctl-flag": "--no-global"
+          },
+          "quiet": {
+            "default": false,
+            "description": "Suppress successful pretty output",
+            "type": "boolean",
+            "x-ctl-flag": "--quiet"
+          },
+          "shell": {
+            "description": "Target shell or JSON format (`nu`, `fish`, `sh`, or `json`)",
+            "enum": [
+              "nu",
+              "fish",
+              "sh",
+              "json"
+            ],
+            "type": "string",
+            "x-ctl-flag": "--shell"
+          }
+        },
+        "required": [],
+        "type": "object",
+        "x-ctl-conflicts": [
+          [
+            "global",
+            "manifest"
+          ]
+        ]
+      },
+      "hints": {
+        "read_only": true,
+        "destructive": false,
+        "idempotent": true,
+        "open_world": false
+      },
+      "errors": [
+        {
+          "kind": "usage",
+          "exit_code": 2,
+          "description": "Invalid CLI arguments or pm.toml manifest"
+        },
+        {
+          "kind": "runtime",
+          "exit_code": 1,
+          "description": "Verification, fetch, lock, or store failure"
+        }
+      ],
+      "examples": [],
+      "expose": {
+        "cli": true,
+        "usage_spec": true,
+        "describe": true,
+        "skill": true,
+        "mcp": true
+      },
+      "mcp_name": "env",
+      "as_resource": true
+    },
+    {
+      "path": [
+        "path"
+      ],
+      "about": "Print the active root, a projection directory, or a mounted package path",
+      "hidden": false,
+      "aliases": [],
+      "arguments": [
+        {
+          "id": "name",
+          "index": 1,
+          "value_names": [
+            "NAME"
+          ],
+          "help": "Locked package key whose mounted path to print",
+          "requirement": "optional",
+          "scope": "local",
+          "hidden": false,
+          "takes_values": true
+        },
+        {
+          "id": "projection",
+          "long": "projection",
+          "value_names": [
+            "PROJECTION"
+          ],
+          "help": "Print the directory for a specific projection",
+          "env": "PM_PROJECTION",
+          "requirement": "optional",
+          "scope": "local",
+          "hidden": false,
+          "takes_values": true
+        },
+        {
+          "id": "local",
+          "long": "local",
+          "value_names": [
+            "LOCAL"
+          ],
+          "help": "Use `<project-root>/.pm/` instead of state dir",
+          "env": "PM_LOCAL",
+          "default_values": [
+            "false"
+          ],
+          "requirement": "optional",
+          "scope": "local",
+          "hidden": false,
+          "takes_values": false
+        }
+      ],
+      "inherited_arguments": [
+        {
+          "id": "format",
+          "short": "f",
+          "long": "format",
+          "value_names": [
+            "FORMAT"
+          ],
+          "help": "Output representation",
+          "env": "PM_FORMAT",
+          "possible_values": [
+            "pretty",
+            "json",
+            "tsv",
+            "csv",
+            "markdown"
+          ],
+          "requirement": "optional",
+          "scope": "global",
+          "hidden": false,
+          "takes_values": true
+        },
+        {
+          "id": "color",
+          "short": "c",
+          "long": "color",
+          "value_names": [
+            "COLOR"
+          ],
+          "help": "Pretty-output colour policy. JSON never contains ANSI",
+          "env": "PM_COLOR",
+          "default_values": [
+            "auto"
+          ],
+          "possible_values": [
+            "auto",
+            "always",
+            "never"
+          ],
+          "requirement": "optional",
+          "scope": "global",
+          "hidden": false,
+          "takes_values": true
+        },
+        {
+          "id": "no_color",
+          "long": "no-color",
+          "value_names": [
+            "NO_COLOR"
+          ],
+          "help": "Force colourless pretty output. Wins over `--color`",
+          "default_values": [
+            "false"
+          ],
+          "requirement": "optional",
+          "scope": "global",
+          "hidden": false,
+          "takes_values": false
+        },
+        {
+          "id": "quiet",
+          "short": "q",
+          "long": "quiet",
+          "value_names": [
+            "QUIET"
+          ],
+          "help": "Suppress successful pretty output",
+          "env": "PM_QUIET",
+          "default_values": [
+            "false"
+          ],
+          "requirement": "optional",
+          "scope": "global",
+          "hidden": false,
+          "takes_values": false
+        },
+        {
+          "id": "stream",
+          "long": "stream",
+          "value_names": [
+            "STREAM"
+          ],
+          "help": "Write each record when the command produces it",
+          "env": "PM_STREAM",
+          "default_values": [
+            "false"
+          ],
+          "requirement": "optional",
+          "scope": "global",
+          "hidden": false,
+          "takes_values": false
+        },
+        {
+          "id": "json",
+          "long": "json",
+          "help": "Shorthand for `--format json`",
+          "env": "PM_JSON",
+          "default_values": [
+            "false"
+          ],
+          "requirement": "optional",
+          "scope": "global",
+          "hidden": false,
+          "takes_values": false
+        },
+        {
+          "id": "global",
+          "short": "g",
+          "long": "global",
+          "value_names": [
+            "GLOBAL"
+          ],
+          "help": "Target the global profile under `$XDG_CONFIG_HOME/pm/`",
+          "env": "PM_GLOBAL",
+          "default_values": [
+            "false"
+          ],
+          "requirement": "optional",
+          "scope": "global",
+          "hidden": false,
+          "takes_values": false
+        },
+        {
+          "id": "manifest",
+          "long": "manifest",
+          "value_names": [
+            "PATH"
+          ],
+          "help": "Explicit path to `pm.toml`",
+          "env": "PM_MANIFEST",
+          "requirement": "optional",
+          "scope": "global",
+          "hidden": false,
+          "takes_values": true
+        }
+      ],
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "global": {
+            "default": false,
+            "description": "Target the global profile under `$XDG_CONFIG_HOME/pm/`",
+            "type": "boolean",
+            "x-ctl-flag": "--global"
+          },
+          "local": {
+            "default": false,
+            "description": "Use `<project-root>/.pm/` instead of state dir",
+            "type": "boolean",
+            "x-ctl-flag": "--local"
+          },
+          "manifest": {
+            "description": "Explicit path to `pm.toml`",
+            "type": "string",
+            "x-ctl-flag": "--manifest"
+          },
+          "name": {
+            "description": "Locked package key whose mounted path to print",
+            "type": "string",
+            "x-ctl-positional": 0
+          },
+          "projection": {
+            "description": "Print the directory for a specific projection",
+            "type": "string",
+            "x-ctl-flag": "--projection"
+          },
+          "quiet": {
+            "default": false,
+            "description": "Suppress successful pretty output",
+            "type": "boolean",
+            "x-ctl-flag": "--quiet"
+          }
+        },
+        "required": [],
+        "type": "object",
+        "x-ctl-conflicts": [
+          [
+            "global",
+            "manifest"
+          ],
+          [
+            "name",
+            "projection"
+          ]
+        ]
+      },
+      "hints": {
+        "read_only": true,
+        "destructive": false,
+        "idempotent": true,
+        "open_world": false
+      },
+      "errors": [
+        {
+          "kind": "usage",
+          "exit_code": 2,
+          "description": "Invalid CLI arguments or pm.toml manifest"
+        },
+        {
+          "kind": "runtime",
+          "exit_code": 1,
+          "description": "Verification, fetch, lock, or store failure"
+        }
+      ],
+      "examples": [],
+      "expose": {
+        "cli": true,
+        "usage_spec": true,
+        "describe": true,
+        "skill": true,
+        "mcp": true
+      },
+      "mcp_name": "path",
+      "as_resource": true
+    },
+    {
+      "path": [
+        "list"
+      ],
+      "about": "Show locked packages, projections, mounts, versions, and store state",
+      "hidden": false,
+      "aliases": [],
+      "inherited_arguments": [
+        {
+          "id": "format",
+          "short": "f",
+          "long": "format",
+          "value_names": [
+            "FORMAT"
+          ],
+          "help": "Output representation",
+          "env": "PM_FORMAT",
+          "possible_values": [
+            "pretty",
+            "json",
+            "tsv",
+            "csv",
+            "markdown"
+          ],
+          "requirement": "optional",
+          "scope": "global",
+          "hidden": false,
+          "takes_values": true
+        },
+        {
+          "id": "color",
+          "short": "c",
+          "long": "color",
+          "value_names": [
+            "COLOR"
+          ],
+          "help": "Pretty-output colour policy. JSON never contains ANSI",
+          "env": "PM_COLOR",
+          "default_values": [
+            "auto"
+          ],
+          "possible_values": [
+            "auto",
+            "always",
+            "never"
+          ],
+          "requirement": "optional",
+          "scope": "global",
+          "hidden": false,
+          "takes_values": true
+        },
+        {
+          "id": "no_color",
+          "long": "no-color",
+          "value_names": [
+            "NO_COLOR"
+          ],
+          "help": "Force colourless pretty output. Wins over `--color`",
+          "default_values": [
+            "false"
+          ],
+          "requirement": "optional",
+          "scope": "global",
+          "hidden": false,
+          "takes_values": false
+        },
+        {
+          "id": "quiet",
+          "short": "q",
+          "long": "quiet",
+          "value_names": [
+            "QUIET"
+          ],
+          "help": "Suppress successful pretty output",
+          "env": "PM_QUIET",
+          "default_values": [
+            "false"
+          ],
+          "requirement": "optional",
+          "scope": "global",
+          "hidden": false,
+          "takes_values": false
+        },
+        {
+          "id": "stream",
+          "long": "stream",
+          "value_names": [
+            "STREAM"
+          ],
+          "help": "Write each record when the command produces it",
+          "env": "PM_STREAM",
+          "default_values": [
+            "false"
+          ],
+          "requirement": "optional",
+          "scope": "global",
+          "hidden": false,
+          "takes_values": false
+        },
+        {
+          "id": "json",
+          "long": "json",
+          "help": "Shorthand for `--format json`",
+          "env": "PM_JSON",
+          "default_values": [
+            "false"
+          ],
+          "requirement": "optional",
+          "scope": "global",
+          "hidden": false,
+          "takes_values": false
+        },
+        {
+          "id": "global",
+          "short": "g",
+          "long": "global",
+          "value_names": [
+            "GLOBAL"
+          ],
+          "help": "Target the global profile under `$XDG_CONFIG_HOME/pm/`",
+          "env": "PM_GLOBAL",
+          "default_values": [
+            "false"
+          ],
+          "requirement": "optional",
+          "scope": "global",
+          "hidden": false,
+          "takes_values": false
+        },
+        {
+          "id": "manifest",
+          "long": "manifest",
+          "value_names": [
+            "PATH"
+          ],
+          "help": "Explicit path to `pm.toml`",
+          "env": "PM_MANIFEST",
+          "requirement": "optional",
+          "scope": "global",
+          "hidden": false,
+          "takes_values": true
+        }
+      ],
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "global": {
+            "default": false,
+            "description": "Target the global profile under `$XDG_CONFIG_HOME/pm/`",
+            "type": "boolean",
+            "x-ctl-flag": "--global"
+          },
+          "manifest": {
+            "description": "Explicit path to `pm.toml`",
+            "type": "string",
+            "x-ctl-flag": "--manifest"
+          },
+          "quiet": {
+            "default": false,
+            "description": "Suppress successful pretty output",
+            "type": "boolean",
+            "x-ctl-flag": "--quiet"
+          }
+        },
+        "required": [],
+        "type": "object",
+        "x-ctl-conflicts": [
+          [
+            "global",
+            "manifest"
+          ]
+        ]
+      },
+      "hints": {
+        "read_only": true,
+        "destructive": false,
+        "idempotent": true,
+        "open_world": false
+      },
+      "errors": [
+        {
+          "kind": "usage",
+          "exit_code": 2,
+          "description": "Invalid CLI arguments or pm.toml manifest"
+        },
+        {
+          "kind": "runtime",
+          "exit_code": 1,
+          "description": "Verification, fetch, lock, or store failure"
+        }
+      ],
+      "examples": [],
+      "expose": {
+        "cli": true,
+        "usage_spec": true,
+        "describe": true,
+        "skill": true,
+        "mcp": true
+      },
+      "mcp_name": "list",
+      "as_resource": true
+    },
+    {
+      "path": [
+        "verify"
+      ],
+      "about": "Re-hash store trees and verify them against `pm.lock`",
+      "hidden": false,
+      "aliases": [],
+      "inherited_arguments": [
+        {
+          "id": "format",
+          "short": "f",
+          "long": "format",
+          "value_names": [
+            "FORMAT"
+          ],
+          "help": "Output representation",
+          "env": "PM_FORMAT",
+          "possible_values": [
+            "pretty",
+            "json",
+            "tsv",
+            "csv",
+            "markdown"
+          ],
+          "requirement": "optional",
+          "scope": "global",
+          "hidden": false,
+          "takes_values": true
+        },
+        {
+          "id": "color",
+          "short": "c",
+          "long": "color",
+          "value_names": [
+            "COLOR"
+          ],
+          "help": "Pretty-output colour policy. JSON never contains ANSI",
+          "env": "PM_COLOR",
+          "default_values": [
+            "auto"
+          ],
+          "possible_values": [
+            "auto",
+            "always",
+            "never"
+          ],
+          "requirement": "optional",
+          "scope": "global",
+          "hidden": false,
+          "takes_values": true
+        },
+        {
+          "id": "no_color",
+          "long": "no-color",
+          "value_names": [
+            "NO_COLOR"
+          ],
+          "help": "Force colourless pretty output. Wins over `--color`",
+          "default_values": [
+            "false"
+          ],
+          "requirement": "optional",
+          "scope": "global",
+          "hidden": false,
+          "takes_values": false
+        },
+        {
+          "id": "quiet",
+          "short": "q",
+          "long": "quiet",
+          "value_names": [
+            "QUIET"
+          ],
+          "help": "Suppress successful pretty output",
+          "env": "PM_QUIET",
+          "default_values": [
+            "false"
+          ],
+          "requirement": "optional",
+          "scope": "global",
+          "hidden": false,
+          "takes_values": false
+        },
+        {
+          "id": "stream",
+          "long": "stream",
+          "value_names": [
+            "STREAM"
+          ],
+          "help": "Write each record when the command produces it",
+          "env": "PM_STREAM",
+          "default_values": [
+            "false"
+          ],
+          "requirement": "optional",
+          "scope": "global",
+          "hidden": false,
+          "takes_values": false
+        },
+        {
+          "id": "json",
+          "long": "json",
+          "help": "Shorthand for `--format json`",
+          "env": "PM_JSON",
+          "default_values": [
+            "false"
+          ],
+          "requirement": "optional",
+          "scope": "global",
+          "hidden": false,
+          "takes_values": false
+        },
+        {
+          "id": "global",
+          "short": "g",
+          "long": "global",
+          "value_names": [
+            "GLOBAL"
+          ],
+          "help": "Target the global profile under `$XDG_CONFIG_HOME/pm/`",
+          "env": "PM_GLOBAL",
+          "default_values": [
+            "false"
+          ],
+          "requirement": "optional",
+          "scope": "global",
+          "hidden": false,
+          "takes_values": false
+        },
+        {
+          "id": "manifest",
+          "long": "manifest",
+          "value_names": [
+            "PATH"
+          ],
+          "help": "Explicit path to `pm.toml`",
+          "env": "PM_MANIFEST",
+          "requirement": "optional",
+          "scope": "global",
+          "hidden": false,
+          "takes_values": true
+        }
+      ],
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "global": {
+            "default": false,
+            "description": "Target the global profile under `$XDG_CONFIG_HOME/pm/`",
+            "type": "boolean",
+            "x-ctl-flag": "--global"
+          },
+          "manifest": {
+            "description": "Explicit path to `pm.toml`",
+            "type": "string",
+            "x-ctl-flag": "--manifest"
+          },
+          "quiet": {
+            "default": false,
+            "description": "Suppress successful pretty output",
+            "type": "boolean",
+            "x-ctl-flag": "--quiet"
+          }
+        },
+        "required": [],
+        "type": "object",
+        "x-ctl-conflicts": [
+          [
+            "global",
+            "manifest"
+          ]
+        ]
+      },
+      "hints": {
+        "read_only": true,
+        "destructive": false,
+        "idempotent": true,
+        "open_world": false
+      },
+      "errors": [
+        {
+          "kind": "usage",
+          "exit_code": 2,
+          "description": "Invalid CLI arguments or pm.toml manifest"
+        },
+        {
+          "kind": "runtime",
+          "exit_code": 1,
+          "description": "Verification, fetch, lock, or store failure"
+        }
+      ],
+      "examples": [],
+      "expose": {
+        "cli": true,
+        "usage_spec": true,
+        "describe": true,
+        "skill": true,
+        "mcp": true
+      },
+      "mcp_name": "verify",
+      "as_resource": true
+    },
+    {
+      "path": [
+        "store",
+        "status"
+      ],
+      "about": "Show store disk usage and root counts",
+      "hidden": false,
+      "aliases": [],
+      "inherited_arguments": [
+        {
+          "id": "format",
+          "short": "f",
+          "long": "format",
+          "value_names": [
+            "FORMAT"
+          ],
+          "help": "Output representation",
+          "env": "PM_FORMAT",
+          "possible_values": [
+            "pretty",
+            "json",
+            "tsv",
+            "csv",
+            "markdown"
+          ],
+          "requirement": "optional",
+          "scope": "global",
+          "hidden": false,
+          "takes_values": true
+        },
+        {
+          "id": "color",
+          "short": "c",
+          "long": "color",
+          "value_names": [
+            "COLOR"
+          ],
+          "help": "Pretty-output colour policy. JSON never contains ANSI",
+          "env": "PM_COLOR",
+          "default_values": [
+            "auto"
+          ],
+          "possible_values": [
+            "auto",
+            "always",
+            "never"
+          ],
+          "requirement": "optional",
+          "scope": "global",
+          "hidden": false,
+          "takes_values": true
+        },
+        {
+          "id": "no_color",
+          "long": "no-color",
+          "value_names": [
+            "NO_COLOR"
+          ],
+          "help": "Force colourless pretty output. Wins over `--color`",
+          "default_values": [
+            "false"
+          ],
+          "requirement": "optional",
+          "scope": "global",
+          "hidden": false,
+          "takes_values": false
+        },
+        {
+          "id": "quiet",
+          "short": "q",
+          "long": "quiet",
+          "value_names": [
+            "QUIET"
+          ],
+          "help": "Suppress successful pretty output",
+          "env": "PM_QUIET",
+          "default_values": [
+            "false"
+          ],
+          "requirement": "optional",
+          "scope": "global",
+          "hidden": false,
+          "takes_values": false
+        },
+        {
+          "id": "stream",
+          "long": "stream",
+          "value_names": [
+            "STREAM"
+          ],
+          "help": "Write each record when the command produces it",
+          "env": "PM_STREAM",
+          "default_values": [
+            "false"
+          ],
+          "requirement": "optional",
+          "scope": "global",
+          "hidden": false,
+          "takes_values": false
+        },
+        {
+          "id": "json",
+          "long": "json",
+          "help": "Shorthand for `--format json`",
+          "env": "PM_JSON",
+          "default_values": [
+            "false"
+          ],
+          "requirement": "optional",
+          "scope": "global",
+          "hidden": false,
+          "takes_values": false
+        },
+        {
+          "id": "global",
+          "short": "g",
+          "long": "global",
+          "value_names": [
+            "GLOBAL"
+          ],
+          "help": "Target the global profile under `$XDG_CONFIG_HOME/pm/`",
+          "env": "PM_GLOBAL",
+          "default_values": [
+            "false"
+          ],
+          "requirement": "optional",
+          "scope": "global",
+          "hidden": false,
+          "takes_values": false
+        },
+        {
+          "id": "manifest",
+          "long": "manifest",
+          "value_names": [
+            "PATH"
+          ],
+          "help": "Explicit path to `pm.toml`",
+          "env": "PM_MANIFEST",
+          "requirement": "optional",
+          "scope": "global",
+          "hidden": false,
+          "takes_values": true
+        }
+      ],
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "global": {
+            "default": false,
+            "description": "Target the global profile under `$XDG_CONFIG_HOME/pm/`",
+            "type": "boolean",
+            "x-ctl-flag": "--global"
+          },
+          "manifest": {
+            "description": "Explicit path to `pm.toml`",
+            "type": "string",
+            "x-ctl-flag": "--manifest"
+          },
+          "quiet": {
+            "default": false,
+            "description": "Suppress successful pretty output",
+            "type": "boolean",
+            "x-ctl-flag": "--quiet"
+          }
+        },
+        "required": [],
+        "type": "object",
+        "x-ctl-conflicts": [
+          [
+            "global",
+            "manifest"
+          ]
+        ]
+      },
+      "hints": {
+        "read_only": true,
+        "destructive": false,
+        "idempotent": true,
+        "open_world": false
+      },
+      "errors": [
+        {
+          "kind": "runtime",
+          "exit_code": 1,
+          "description": "Verification, fetch, lock, or store failure"
+        }
+      ],
+      "examples": [],
+      "expose": {
+        "cli": true,
+        "usage_spec": true,
+        "describe": true,
+        "skill": true,
+        "mcp": true
+      },
+      "mcp_name": "store_status",
+      "as_resource": true
+    },
+    {
+      "path": [
+        "store",
+        "gc"
+      ],
+      "about": "Delete unreferenced store trees and stale root links",
+      "hidden": false,
+      "aliases": [],
+      "arguments": [
+        {
+          "id": "dry_run",
+          "short": "n",
+          "long": "dry-run",
+          "visible_aliases": [
+            "preview"
+          ],
+          "aliases": [
+            "preview"
+          ],
+          "value_names": [
+            "DRY_RUN"
+          ],
+          "help": "Validate and print the plan. Write nothing",
+          "env": "PM_DRY_RUN",
+          "default_values": [
+            "false"
+          ],
+          "requirement": "optional",
+          "scope": "local",
+          "hidden": false,
+          "takes_values": false
+        }
+      ],
+      "inherited_arguments": [
+        {
+          "id": "format",
+          "short": "f",
+          "long": "format",
+          "value_names": [
+            "FORMAT"
+          ],
+          "help": "Output representation",
+          "env": "PM_FORMAT",
+          "possible_values": [
+            "pretty",
+            "json",
+            "tsv",
+            "csv",
+            "markdown"
+          ],
+          "requirement": "optional",
+          "scope": "global",
+          "hidden": false,
+          "takes_values": true
+        },
+        {
+          "id": "color",
+          "short": "c",
+          "long": "color",
+          "value_names": [
+            "COLOR"
+          ],
+          "help": "Pretty-output colour policy. JSON never contains ANSI",
+          "env": "PM_COLOR",
+          "default_values": [
+            "auto"
+          ],
+          "possible_values": [
+            "auto",
+            "always",
+            "never"
+          ],
+          "requirement": "optional",
+          "scope": "global",
+          "hidden": false,
+          "takes_values": true
+        },
+        {
+          "id": "no_color",
+          "long": "no-color",
+          "value_names": [
+            "NO_COLOR"
+          ],
+          "help": "Force colourless pretty output. Wins over `--color`",
+          "default_values": [
+            "false"
+          ],
+          "requirement": "optional",
+          "scope": "global",
+          "hidden": false,
+          "takes_values": false
+        },
+        {
+          "id": "quiet",
+          "short": "q",
+          "long": "quiet",
+          "value_names": [
+            "QUIET"
+          ],
+          "help": "Suppress successful pretty output",
+          "env": "PM_QUIET",
+          "default_values": [
+            "false"
+          ],
+          "requirement": "optional",
+          "scope": "global",
+          "hidden": false,
+          "takes_values": false
+        },
+        {
+          "id": "stream",
+          "long": "stream",
+          "value_names": [
+            "STREAM"
+          ],
+          "help": "Write each record when the command produces it",
+          "env": "PM_STREAM",
+          "default_values": [
+            "false"
+          ],
+          "requirement": "optional",
+          "scope": "global",
+          "hidden": false,
+          "takes_values": false
+        },
+        {
+          "id": "json",
+          "long": "json",
+          "help": "Shorthand for `--format json`",
+          "env": "PM_JSON",
+          "default_values": [
+            "false"
+          ],
+          "requirement": "optional",
+          "scope": "global",
+          "hidden": false,
+          "takes_values": false
+        },
+        {
+          "id": "global",
+          "short": "g",
+          "long": "global",
+          "value_names": [
+            "GLOBAL"
+          ],
+          "help": "Target the global profile under `$XDG_CONFIG_HOME/pm/`",
+          "env": "PM_GLOBAL",
+          "default_values": [
+            "false"
+          ],
+          "requirement": "optional",
+          "scope": "global",
+          "hidden": false,
+          "takes_values": false
+        },
+        {
+          "id": "manifest",
+          "long": "manifest",
+          "value_names": [
+            "PATH"
+          ],
+          "help": "Explicit path to `pm.toml`",
+          "env": "PM_MANIFEST",
+          "requirement": "optional",
+          "scope": "global",
+          "hidden": false,
+          "takes_values": true
+        }
+      ],
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "dry-run": {
+            "default": false,
+            "description": "Validate and print the plan. Write nothing",
+            "type": "boolean",
+            "x-ctl-flag": "--dry-run"
+          },
+          "global": {
+            "default": false,
+            "description": "Target the global profile under `$XDG_CONFIG_HOME/pm/`",
+            "type": "boolean",
+            "x-ctl-flag": "--global"
+          },
+          "manifest": {
+            "description": "Explicit path to `pm.toml`",
+            "type": "string",
+            "x-ctl-flag": "--manifest"
+          },
+          "quiet": {
+            "default": false,
+            "description": "Suppress successful pretty output",
+            "type": "boolean",
+            "x-ctl-flag": "--quiet"
+          }
+        },
+        "required": [],
+        "type": "object",
+        "x-ctl-conflicts": [
+          [
+            "global",
+            "manifest"
+          ]
+        ]
+      },
+      "hints": {
+        "read_only": false,
+        "destructive": true,
+        "idempotent": true,
+        "open_world": false
+      },
+      "errors": [
+        {
+          "kind": "runtime",
+          "exit_code": 1,
+          "description": "Verification, fetch, lock, or store failure"
+        }
+      ],
+      "examples": [],
+      "expose": {
+        "cli": true,
+        "usage_spec": true,
+        "describe": true,
+        "skill": true,
+        "mcp": true
+      },
+      "mcp_name": "store_gc",
+      "as_resource": false
+    },
+    {
+      "path": [
+        "completion"
+      ],
+      "about": "Print the script that loads shell completion for this command",
+      "hidden": false,
+      "aliases": [],
+      "arguments": [
+        {
+          "id": "shell",
+          "index": 1,
+          "value_names": [
+            "SHELL"
+          ],
+          "help": "Shell to load completion into: bash, zsh, fish, powershell, or elvish",
+          "possible_values": [
+            "bash",
+            "zsh",
+            "fish",
+            "powershell",
+            "elvish"
+          ],
+          "requirement": "required",
+          "scope": "local",
+          "hidden": false,
+          "takes_values": true
+        }
+      ],
+      "inherited_arguments": [
+        {
+          "id": "format",
+          "short": "f",
+          "long": "format",
+          "value_names": [
+            "FORMAT"
+          ],
+          "help": "Output representation",
+          "env": "PM_FORMAT",
+          "possible_values": [
+            "pretty",
+            "json",
+            "tsv",
+            "csv",
+            "markdown"
+          ],
+          "requirement": "optional",
+          "scope": "global",
+          "hidden": false,
+          "takes_values": true
+        },
+        {
+          "id": "color",
+          "short": "c",
+          "long": "color",
+          "value_names": [
+            "COLOR"
+          ],
+          "help": "Pretty-output colour policy. JSON never contains ANSI",
+          "env": "PM_COLOR",
+          "default_values": [
+            "auto"
+          ],
+          "possible_values": [
+            "auto",
+            "always",
+            "never"
+          ],
+          "requirement": "optional",
+          "scope": "global",
+          "hidden": false,
+          "takes_values": true
+        },
+        {
+          "id": "no_color",
+          "long": "no-color",
+          "value_names": [
+            "NO_COLOR"
+          ],
+          "help": "Force colourless pretty output. Wins over `--color`",
+          "default_values": [
+            "false"
+          ],
+          "requirement": "optional",
+          "scope": "global",
+          "hidden": false,
+          "takes_values": false
+        },
+        {
+          "id": "quiet",
+          "short": "q",
+          "long": "quiet",
+          "value_names": [
+            "QUIET"
+          ],
+          "help": "Suppress successful pretty output",
+          "env": "PM_QUIET",
+          "default_values": [
+            "false"
+          ],
+          "requirement": "optional",
+          "scope": "global",
+          "hidden": false,
+          "takes_values": false
+        },
+        {
+          "id": "stream",
+          "long": "stream",
+          "value_names": [
+            "STREAM"
+          ],
+          "help": "Write each record when the command produces it",
+          "env": "PM_STREAM",
+          "default_values": [
+            "false"
+          ],
+          "requirement": "optional",
+          "scope": "global",
+          "hidden": false,
+          "takes_values": false
+        },
+        {
+          "id": "json",
+          "long": "json",
+          "help": "Shorthand for `--format json`",
+          "env": "PM_JSON",
+          "default_values": [
+            "false"
+          ],
+          "requirement": "optional",
+          "scope": "global",
+          "hidden": false,
+          "takes_values": false
+        },
+        {
+          "id": "global",
+          "short": "g",
+          "long": "global",
+          "value_names": [
+            "GLOBAL"
+          ],
+          "help": "Target the global profile under `$XDG_CONFIG_HOME/pm/`",
+          "env": "PM_GLOBAL",
+          "default_values": [
+            "false"
+          ],
+          "requirement": "optional",
+          "scope": "global",
+          "hidden": false,
+          "takes_values": false
+        },
+        {
+          "id": "manifest",
+          "long": "manifest",
+          "value_names": [
+            "PATH"
+          ],
+          "help": "Explicit path to `pm.toml`",
+          "env": "PM_MANIFEST",
+          "requirement": "optional",
+          "scope": "global",
+          "hidden": false,
+          "takes_values": true
+        }
+      ],
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "global": {
+            "default": false,
+            "description": "Target the global profile under `$XDG_CONFIG_HOME/pm/`",
+            "type": "boolean",
+            "x-ctl-flag": "--global"
+          },
+          "manifest": {
+            "description": "Explicit path to `pm.toml`",
+            "type": "string",
+            "x-ctl-flag": "--manifest"
+          },
+          "quiet": {
+            "default": false,
+            "description": "Suppress successful pretty output",
+            "type": "boolean",
+            "x-ctl-flag": "--quiet"
+          },
+          "shell": {
+            "description": "Shell to load completion into: bash, zsh, fish, powershell, or elvish",
+            "enum": [
+              "bash",
+              "zsh",
+              "fish",
+              "powershell",
+              "elvish"
+            ],
+            "type": "string",
+            "x-ctl-positional": 0
+          }
+        },
+        "required": [
+          "shell"
+        ],
+        "type": "object",
+        "x-ctl-conflicts": [
+          [
+            "global",
+            "manifest"
+          ]
+        ]
+      },
+      "hints": {
+        "read_only": false,
+        "destructive": false,
+        "idempotent": false,
+        "open_world": false
+      },
+      "errors": [],
+      "examples": [],
+      "expose": {
+        "cli": true,
+        "usage_spec": true,
+        "describe": true,
+        "skill": true,
+        "mcp": false
+      },
+      "mcp_name": "completion",
+      "as_resource": false
+    }
+  ]
+}

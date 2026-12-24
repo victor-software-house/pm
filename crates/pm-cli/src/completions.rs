@@ -76,7 +76,8 @@ fn resolve_profile_target(args: &[OsString]) -> ProfileTarget {
     let partial = args
         .iter()
         .position(|arg| arg == "--")
-        .map_or(args, |sep| &args[sep.saturating_add(1)..]);
+        .and_then(|sep| args.get(sep.saturating_add(1)..))
+        .unwrap_or(args);
 
     let mut global = false;
     let mut manifest: Option<PathBuf> = None;

@@ -36,19 +36,19 @@ impl ArchiveFormat {
     /// Detects format from magic bytes first, then filename suffix.
     #[must_use]
     pub fn detect(name: &str, head: &[u8]) -> Self {
-        if head.len() >= 2 && head[0] == 0x1f && head[1] == 0x8b {
+        if head.starts_with(&[0x1f, 0x8b]) {
             return Self::TarGz;
         }
-        if head.len() >= 4 && head[0..4] == [0x28, 0xb5, 0x2f, 0xfd] {
+        if head.starts_with(&[0x28, 0xb5, 0x2f, 0xfd]) {
             return Self::TarZst;
         }
-        if head.len() >= 6 && head[0..6] == [0xfd, 0x37, 0x7a, 0x58, 0x5a, 0x00] {
+        if head.starts_with(&[0xfd, 0x37, 0x7a, 0x58, 0x5a, 0x00]) {
             return Self::TarXz;
         }
-        if head.len() >= 4 && head[0..4] == [b'P', b'K', 0x03, 0x04] {
+        if head.starts_with(&[b'P', b'K', 0x03, 0x04]) {
             return Self::Zip;
         }
-        if head.len() >= 262 && &head[257..262] == b"ustar" {
+        if head.get(257..262) == Some(b"ustar") {
             return Self::Tar;
         }
         let path = Path::new(name);

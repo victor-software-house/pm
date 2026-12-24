@@ -1,0 +1,11 @@
+---
+source: crates/pm-cli/tests/it/surface.rs
+assertion_line: 7
+expression: __ctl_rendered
+---
+# pm skill topics
+
+| Topic         | Command                | Summary                                                                        |
+| ------------- | ---------------------- | ------------------------------------------------------------------------------ |
+| `projections` | `pm skill projections` | Built-in presets (nu, kiban, skills, assets) and environment variables         |
+| `store`       | `pm skill store`       | Local content-addressed store inspection, verification, and garbage collection |

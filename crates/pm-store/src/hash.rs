@@ -1,7 +1,7 @@
 //! BLAKE3 tree hashing, verification, read-only modes, and size walks.
 
-use std::fs::{self, File};
-use std::io::{self, Read as _};
+use std::fs::{self, File, Permissions};
+use std::io::{ErrorKind, Read as _};
 use std::os::unix::fs::PermissionsExt as _;
 use std::path::{Path, PathBuf};
 
@@ -127,7 +127,7 @@ pub(crate) fn set_tree_readonly_contents(root: &Path) -> Result<(), StoreError> 
     }
     if meta.file_type().is_file() {
         let mode = normalized_file_mode(&meta);
-        fs::set_permissions(root, fs::Permissions::from_mode(mode))
+        fs::set_permissions(root, Permissions::from_mode(mode))
             .map_err(|err| StoreError::io(root, err))?;
         return Ok(());
     }
@@ -153,14 +153,14 @@ pub(crate) fn set_tree_readonly_contents(root: &Path) -> Result<(), StoreError> 
                 stack.push(path);
             } else if entry_meta.file_type().is_file() {
                 let mode = normalized_file_mode(&entry_meta);
-                fs::set_permissions(&path, fs::Permissions::from_mode(mode))
+                fs::set_permissions(&path, Permissions::from_mode(mode))
                     .map_err(|err| StoreError::io(&path, err))?;
             }
         }
     }
 
     for dir in subdirs.into_iter().rev() {
-        fs::set_permissions(&dir, fs::Permissions::from_mode(0o555))
+        fs::set_permissions(&dir, Permissions::from_mode(0o555))
             .map_err(|err| StoreError::io(&dir, err))?;
     }
     Ok(())
@@ -170,7 +170,7 @@ pub(crate) fn set_tree_readonly_contents(root: &Path) -> Result<(), StoreError> 
 pub(crate) fn set_root_readonly(root: &Path) -> Result<(), StoreError> {
     let meta = fs::symlink_metadata(root).map_err(|err| StoreError::io(root, err))?;
     if meta.file_type().is_dir() {
-        fs::set_permissions(root, fs::Permissions::from_mode(0o555))
+        fs::set_permissions(root, Permissions::from_mode(0o555))
             .map_err(|err| StoreError::io(root, err))?;
     }
     Ok(())
@@ -184,13 +184,13 @@ pub(crate) fn set_root_readonly(root: &Path) -> Result<(), StoreError> {
 pub fn remove_readonly_tree(root: &Path) -> Result<(), StoreError> {
     let meta = match fs::symlink_metadata(root) {
         Ok(meta) => meta,
-        Err(err) if err.kind() == io::ErrorKind::NotFound => return Ok(()),
+        Err(err) if err.kind() == ErrorKind::NotFound => return Ok(()),
         Err(err) => return Err(StoreError::io(root, err)),
     };
 
     if meta.file_type().is_file() || meta.file_type().is_symlink() {
         if meta.file_type().is_file() {
-            let _ = fs::set_permissions(root, fs::Permissions::from_mode(0o644));
+            let _ = fs::set_permissions(root, Permissions::from_mode(0o644));
         }
         fs::remove_file(root).map_err(|err| StoreError::io(root, err))?;
         return Ok(());
@@ -198,7 +198,7 @@ pub fn remove_readonly_tree(root: &Path) -> Result<(), StoreError> {
 
     let mut stack = vec![root.to_path_buf()];
     while let Some(dir) = stack.pop() {
-        let _ = fs::set_permissions(&dir, fs::Permissions::from_mode(0o755));
+        let _ = fs::set_permissions(&dir, Permissions::from_mode(0o755));
         let iter = fs::read_dir(&dir).map_err(|err| StoreError::io(&dir, err))?;
         for entry in iter {
             let entry = entry.map_err(|err| StoreError::io(&dir, err))?;
@@ -208,7 +208,7 @@ pub fn remove_readonly_tree(root: &Path) -> Result<(), StoreError> {
             if entry_meta.file_type().is_dir() {
                 stack.push(path);
             } else if entry_meta.file_type().is_file() {
-                let _ = fs::set_permissions(&path, fs::Permissions::from_mode(0o644));
+                let _ = fs::set_permissions(&path, Permissions::from_mode(0o644));
             }
         }
     }
@@ -307,7 +307,9 @@ fn hash_file_contents(
         if read == 0 {
             break;
         }
-        hasher.update(&buf[..read]);
+        if let Some(chunk) = buf.get(..read) {
+            hasher.update(chunk);
+        }
     }
     Ok(())
 }

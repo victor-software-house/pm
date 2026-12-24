@@ -1,6 +1,6 @@
 //! Tests for host-scoped HTTPS auth headers.
 
-use pm_fetch::HttpAuthConfig;
+use pm_fetch::{FetchError, HttpAuthConfig};
 use rstest::rstest;
 
 fn sample_auth() -> HttpAuthConfig {
@@ -159,7 +159,7 @@ fn redacts_http_auth_debug_and_rejects_redirect_loops() {
         .get(&format!("{}/loop", loop_server.base_url), &[], 1024)
         .expect_err("redirect loop must fail");
     assert!(
-        matches!(err, pm_fetch::FetchError::Http { url: _, ref reason } if reason.contains("max redirects")),
+        matches!(err, FetchError::Http { url: _, ref reason } if reason.contains("max redirects")),
         "{err}"
     );
 }
@@ -179,10 +179,7 @@ fn rejects_oversized_response_and_handles_disabled_mirror() {
         .get(&format!("{}/big", big_server.base_url), &[], 64)
         .expect_err("oversized body rejected");
     assert!(
-        matches!(
-            err,
-            pm_fetch::FetchError::ResponseTooLarge { url: _, limit: 64 }
-        ),
+        matches!(err, FetchError::ResponseTooLarge { url: _, limit: 64 }),
         "{err}"
     );
 
@@ -232,7 +229,7 @@ fn rejects_oversized_response_and_handles_disabled_mirror() {
     assert!(
         matches!(
             err,
-            pm_fetch::FetchError::DigestMismatch {
+            FetchError::DigestMismatch {
                 algorithm: "sha512",
                 subject: _,
                 expected: _,
@@ -245,10 +242,7 @@ fn rejects_oversized_response_and_handles_disabled_mirror() {
         .get_ok(&format!("{}/big", big_server.base_url), &[], 64)
         .expect_err("get_ok rejects oversized");
     assert!(
-        matches!(
-            err,
-            pm_fetch::FetchError::ResponseTooLarge { url: _, limit: 64 }
-        ),
+        matches!(err, FetchError::ResponseTooLarge { url: _, limit: 64 }),
         "{err}"
     );
 }

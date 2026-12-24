@@ -4,9 +4,9 @@
 use ctl_fixture::{TestRepo, suite};
 use pm_core::{PackageSource, ResolvedPackage, presets};
 use pm_fetch::{
-    FetchContext, FetchEngine, FetchError, FetchOptions, LatestVersion, LogPolicy, MirrorConfig,
-    OciCredentials, OciTransport, PinPolicy, SourceFetcher as _, TrustRootSource, fetch_git,
-    fetch_package,
+    FetchContext, FetchEngine, FetchError, FetchOptions, GitFetcher, LatestVersion, LogPolicy,
+    MirrorConfig, OciCredentials, OciTransport, PinPolicy, SourceFetcher, TrustRootSource,
+    fetch_git, fetch_package,
 };
 use pm_store::verify_tree;
 
@@ -305,10 +305,10 @@ fn git_fetcher_handles_error_branches_and_nested_repo_content() {
         raw_source: "packslip:github.com/org/pkg".to_owned(),
         ..pkg
     };
-    let err = pm_fetch::SourceFetcher::fetch(&pm_fetch::GitFetcher, &wrong, None, &ctx)
-        .expect_err("wrong scheme fails");
+    let err =
+        SourceFetcher::fetch(&GitFetcher, &wrong, None, &ctx).expect_err("wrong scheme fails");
     assert_git_cmd(&err);
-    let err = pm_fetch::SourceFetcher::latest(&pm_fetch::GitFetcher, &wrong, None, &ctx)
+    let err = SourceFetcher::latest(&GitFetcher, &wrong, None, &ctx)
         .expect_err("wrong scheme latest fails");
     assert_git_cmd(&err);
 }

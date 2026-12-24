@@ -1,0 +1,41 @@
+---
+source: crates/pm-cli/tests/it/surface.rs
+assertion_line: 7
+expression: __ctl_rendered
+---
+Usage: pm store status [OPTIONS]
+
+Show store disk usage and root counts
+
+Output
+┌────┬────────────┬────────────────────────────────┬─────────────────────────┐
+│ -f ┆ --format   ┆ [pretty|json|tsv|csv|markdown] ┆ Output representation   │
+│    ┆            ┆                                ┆ [env: PM_FORMAT]        │
+│ -c ┆ --color    ┆ [auto|always|never]            ┆ Pretty-output colour    │
+│    ┆            ┆                                ┆ policy. JSON never      │
+│    ┆            ┆                                ┆ contains ANSI [default: │
+│    ┆            ┆                                ┆ auto] [env: PM_COLOR]   │
+│    ┆ --no-color ┆                                ┆ Force colourless pretty │
+│    ┆            ┆                                ┆ output. Wins over       │
+│    ┆            ┆                                ┆ `--color`               │
+│ -q ┆ --quiet    ┆                                ┆ Suppress successful     │
+│    ┆            ┆                                ┆ pretty output [env:     │
+│    ┆            ┆                                ┆ PM_QUIET]               │
+│    ┆ --stream   ┆                                ┆ Write each record when  │
+│    ┆            ┆                                ┆ the command produces it │
+│    ┆            ┆                                ┆ [env: PM_STREAM]        │
+│    ┆ --json     ┆                                ┆ Shorthand for `--format │
+│    ┆            ┆                                ┆ json` [env: PM_JSON]    │
+└────┴────────────┴────────────────────────────────┴─────────────────────────┘
+
+Options
+┌────┬────────────┬──────┬───────────────────────────────────────────────┐
+│ -g ┆ --global   ┆      ┆ Target the global profile under               │
+│    ┆            ┆      ┆ `$XDG_CONFIG_HOME/pm/` [env: PM_GLOBAL]       │
+│    ┆ --manifest ┆ PATH ┆ Explicit path to `pm.toml` [env: PM_MANIFEST] │
+└────┴────────────┴──────┴───────────────────────────────────────────────┘
+
+Help
+┌────┬────────┬──┬──────────────────────────────────────┐
+│ -h ┆ --help ┆  ┆ Print help (see a summary with '-h') │
+└────┴────────┴──┴──────────────────────────────────────┘

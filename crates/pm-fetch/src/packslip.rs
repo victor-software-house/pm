@@ -17,10 +17,12 @@ use pm_core::{LockedPackage, LockedSigner, PackageSource, Projection, ResolvedPa
 use pm_store::{StoredTree, TreeStore};
 use serde::Deserialize;
 
+use self::ingest::ingest_verified_statement;
 pub use self::trust::TrustRootSource;
 #[cfg(feature = "tuf-root")]
 pub use self::trust::TufMode;
 pub use self::verify::verify_and_resolve_release_list;
+use self::verify::verify_release_bundle;
 use crate::error::FetchError;
 use crate::fetcher::{FetchContext, FetchedPackage, LatestVersion, SourceFetcher};
 use crate::mirror::MirrorConfig;
@@ -238,7 +240,7 @@ pub fn fetch_packslip_from_bundle(
     bundle_json: &str,
     opts: &PackslipOptions<'_>,
 ) -> Result<FetchedPackslip, FetchError> {
-    let outcome = verify::verify_release_bundle(req, bundle_json, opts)?;
+    let outcome = verify_release_bundle(req, bundle_json, opts)?;
     if outcome.verified.version != req.version {
         return Err(FetchError::PackslipVerify {
             project: req.project.to_owned(),
@@ -269,7 +271,7 @@ pub fn fetch_packslip_from_bundle(
             reason: format!("statement JSON decode failed: {err}"),
         })?;
 
-    ingest::ingest_verified_statement(
+    ingest_verified_statement(
         transport,
         store,
         req,

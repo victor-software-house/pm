@@ -9,7 +9,7 @@ use pm_fetch::{
     FetchContext, FetchError, FetchedPackage, HttpResponse, HttpTransport, LatestVersion,
     SourceFetcher,
 };
-use pm_store::{FsStore, StorePaths};
+use pm_store::{ArchiveFormat, FsStore, StorePaths, StripPrefix};
 
 use super::{
     WorkspaceBackend, build_projection_mounts, inspect_active_mounts, lock_workspace,
@@ -73,8 +73,8 @@ impl SourceFetcher for StubBackend {
             StubMode::OkCreated | StubMode::WrongHash => {
                 let stored = ctx.store.ingest_archive_bytes(
                     b"export def x [] { 1 }\n",
-                    pm_store::ArchiveFormat::RawFile,
-                    pm_store::StripPrefix::Keep,
+                    ArchiveFormat::RawFile,
+                    StripPrefix::Keep,
                 )?;
                 let hash = if matches!(self.mode, StubMode::WrongHash) {
                     "f".repeat(64)

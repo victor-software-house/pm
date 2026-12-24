@@ -5,6 +5,7 @@ use gix::objs::tree::{Entry, EntryKind};
 use gix::objs::{Blob, Tree};
 
 use super::{materialize_tree, write_pending_symlinks};
+use crate::FetchError;
 
 #[test]
 fn rejects_duplicate_and_symlink_blob_entries_without_overwrite() {
@@ -61,7 +62,7 @@ fn rejects_duplicate_and_symlink_blob_entries_without_overwrite() {
     assert!(
         matches!(
             sym_err,
-            crate::FetchError::GitCommand { url: _, command: _, ref reason }
+            FetchError::GitCommand { url: _, command: _, ref reason }
                 if reason == "duplicate git tree entry 'x'"
         ),
         "{sym_err}"
@@ -103,7 +104,7 @@ fn rejects_duplicate_and_symlink_blob_entries_without_overwrite() {
         assert!(
             !matches!(
                 err,
-                crate::FetchError::GitCommand { url: _, command: _, ref reason }
+                FetchError::GitCommand { url: _, command: _, ref reason }
                     if reason.starts_with("duplicate git tree entry")
             ),
             "case-variant names must not trigger duplicate-entry check: {err}"
@@ -122,7 +123,7 @@ fn deferred_symlink_refuses_existing_path() {
     assert!(
         matches!(
             defer_err,
-            crate::FetchError::GitCommand { url: _, command: _, ref reason } if reason == &expected_reason
+            FetchError::GitCommand { url: _, command: _, ref reason } if reason == &expected_reason
         ),
         "{defer_err}"
     );

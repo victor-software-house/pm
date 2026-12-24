@@ -1,7 +1,7 @@
 //! Tests for symlink roots, layout rules, atomic swap, and store cleanup.
 
 use std::fs;
-use std::io::{self, Write as _};
+use std::io::{self, Error as IoError, Write as _};
 
 use ctl_fixture::{Root, suite};
 use flate2::Compression;
@@ -27,7 +27,7 @@ fn build_tar_gz(files: &[(&str, &[u8])]) -> io::Result<Vec<u8>> {
     let mut builder = Builder::new(encoder);
     for (name, bytes) in files {
         let mut header = Header::new_gnu();
-        let len = u64::try_from(bytes.len()).map_err(io::Error::other)?;
+        let len = u64::try_from(bytes.len()).map_err(IoError::other)?;
         header.set_size(len);
         header.set_mode(0o644);
         header.set_cksum();
