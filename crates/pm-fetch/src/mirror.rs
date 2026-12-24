@@ -149,8 +149,9 @@ impl MirrorConfig {
             .filter(|(prefix, _)| !prefix.is_empty() && url.starts_with(prefix.as_str()))
             .max_by_key(|(prefix, _)| prefix.len());
 
-        if let Some((prefix, target)) = longest {
-            let suffix = &url[prefix.len()..];
+        if let Some((prefix, target)) = longest
+            && let Some(suffix) = url.strip_prefix(prefix.as_str())
+        {
             let trimmed_target = target.trim_end_matches('/');
             if suffix.is_empty() {
                 return trimmed_target.to_owned();

@@ -369,7 +369,10 @@ pub(super) fn select_index_entry(entries: &[Descriptor]) -> Option<&Descriptor> 
                 plat.os().to_string() == "unknown" && plat.architecture().to_string() == "unknown"
             })
         })
-        .or_else(|| (entries.len() == 1).then(|| &entries[0]))
+        .or(match entries {
+            [sole] => Some(sole),
+            _ => None,
+        })
 }
 
 pub(super) fn detect_oci_layer_format(layer: &Descriptor, bytes: &[u8]) -> ArchiveFormat {

@@ -8,7 +8,7 @@
 use std::collections::BTreeSet;
 use std::ffi::OsStr;
 use std::fmt;
-use std::fs::{self, OpenOptions};
+use std::fs::{self, OpenOptions, Permissions};
 use std::io::Write as _;
 use std::num::NonZeroU32;
 use std::os::unix::ffi::OsStrExt as _;
@@ -446,7 +446,7 @@ fn write_blob_file(
         .map_err(|err| FetchError::io(target, err))?;
     file.write_all(&blob.data)
         .map_err(|err| FetchError::io(target, err))?;
-    file.set_permissions(fs::Permissions::from_mode(mode))
+    file.set_permissions(Permissions::from_mode(mode))
         .map_err(|err| FetchError::io(target, err))
 }
 

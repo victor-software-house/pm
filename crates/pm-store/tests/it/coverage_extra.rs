@@ -1,6 +1,6 @@
 //! Tests for layouts, files, paths, and cleanup.
 
-use std::io::{self, Cursor, Write as _};
+use std::io::{self, Cursor, Error as IoError, Write as _};
 use std::os::unix::fs::symlink;
 
 use ctl_fixture::{Root, fixture, suite};
@@ -14,7 +14,7 @@ use pm_store::{
     store_status, tree_size_bytes, validate_layout, verify_tree, write_atomic_file,
 };
 use rstest::rstest;
-use tar::{Builder, Header};
+use tar::{Builder, EntryType, Header};
 use zip::ZipWriter;
 use zip::write::SimpleFileOptions;
 
@@ -30,7 +30,7 @@ fn make_tar_bytes(entries: &[(&str, &[u8])]) -> io::Result<Vec<u8>> {
     let mut builder = Builder::new(Vec::new());
     for (name, body) in entries {
         let mut header = Header::new_gnu();
-        header.set_size(u64::try_from(body.len()).map_err(io::Error::other)?);
+        header.set_size(u64::try_from(body.len()).map_err(IoError::other)?);
         header.set_mode(0o644);
         header.set_cksum();
         builder.append_data(&mut header, *name, *body)?;
@@ -43,7 +43,7 @@ fn make_tar_gz_bytes(entries: &[(&str, &[u8])]) -> io::Result<Vec<u8>> {
     let mut builder = Builder::new(encoder);
     for (name, body) in entries {
         let mut header = Header::new_gnu();
-        header.set_size(u64::try_from(body.len()).map_err(io::Error::other)?);
+        header.set_size(u64::try_from(body.len()).map_err(IoError::other)?);
         header.set_mode(0o644);
         header.set_cksum();
         builder.append_data(&mut header, *name, *body)?;
@@ -286,7 +286,7 @@ fn handles_tar_symlinks_exec_modes_hash_helpers_and_store_paths() {
         .expect("append file");
 
     let mut link_hdr = Header::new_gnu();
-    link_hdr.set_entry_type(tar::EntryType::Symlink);
+    link_hdr.set_entry_type(EntryType::Symlink);
     link_hdr.set_size(0);
     link_hdr.set_mode(0o777);
     link_hdr.set_cksum();

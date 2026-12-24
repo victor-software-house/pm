@@ -10,7 +10,10 @@ use packslip::forge::{
 use packslip::minisign::PublicKey;
 use packslip::model::{Attestor, ReleaseListStatement, Scheme};
 use packslip::sigstore::{self, Policy, SourceRepository, Trust};
-use packslip::verify::{self, Options as VerifyOptions, Verified};
+use packslip::verify::{
+    Options as VerifyOptions, Verified, verify, verify_forge, verify_forge_release_list,
+    verify_release_list,
+};
 use pm_core::LockedSigner;
 
 use super::trust::load_trusted_root;
@@ -104,7 +107,7 @@ fn verify_release_list_statement(
             project: req.project.to_owned(),
             reason: format!("invalid minisign pubkey: {err}"),
         })?;
-        verify::verify_release_list(list_bundle_json, &Trust::Key(&pk), verify_opts)
+        verify_release_list(list_bundle_json, &Trust::Key(&pk), verify_opts)
             .map_err(|err| FetchError::PackslipVerify {
                 project: req.project.to_owned(),
                 reason: err.to_string(),
@@ -113,7 +116,7 @@ fn verify_release_list_statement(
     } else if is_forge_project(req.project) {
         let prev_pin = previous_forge_pin(req.project, req.previous_signer);
         let expected = ForgeExpected::new(req.project).pinned(prev_pin.as_ref());
-        verify::verify_forge_release_list(list_bundle_json, &expected, verify_opts)
+        verify_forge_release_list(list_bundle_json, &expected, verify_opts)
             .map_err(|err| FetchError::PackslipVerify {
                 project: req.project.to_owned(),
                 reason: err.to_string(),
@@ -122,7 +125,7 @@ fn verify_release_list_statement(
             .list
     } else {
         let policy = domain_oidc_policy(req)?;
-        verify::verify_release_list(list_bundle_json, &Trust::Identity(&policy), verify_opts)
+        verify_release_list(list_bundle_json, &Trust::Identity(&policy), verify_opts)
             .map_err(|err| FetchError::PackslipVerify {
                 project: req.project.to_owned(),
                 reason: err.to_string(),
@@ -285,13 +288,12 @@ fn verify_with_minisign_key(
         project: req.project.to_owned(),
         reason: format!("invalid minisign pubkey: {err}"),
     })?;
-    let verified =
-        verify::verify(bundle_json, &Trust::Key(&pk), verify_opts, &[]).map_err(|err| {
-            FetchError::PackslipVerify {
-                project: req.project.to_owned(),
-                reason: err.to_string(),
-            }
-        })?;
+    let verified = verify(bundle_json, &Trust::Key(&pk), verify_opts, &[]).map_err(|err| {
+        FetchError::PackslipVerify {
+            project: req.project.to_owned(),
+            reason: err.to_string(),
+        }
+    })?;
 
     if !same_project(&verified.project, req.project) {
         return Err(FetchError::PackslipVerify {
@@ -329,13 +331,12 @@ fn verify_with_forge_oidc(
 ) -> Result<VerifiedBundleOutcome, FetchError> {
     let prev_pin = previous_forge_pin(req.project, req.previous_signer);
     let expected = ForgeExpected::new(req.project).pinned(prev_pin.as_ref());
-    let forge_verified =
-        verify::verify_forge(bundle_json, &expected, verify_opts, &[]).map_err(|err| {
-            FetchError::PackslipVerify {
-                project: req.project.to_owned(),
-                reason: err.to_string(),
-            }
-        })?;
+    let forge_verified = verify_forge(bundle_json, &expected, verify_opts, &[]).map_err(|err| {
+        FetchError::PackslipVerify {
+            project: req.project.to_owned(),
+            reason: err.to_string(),
+        }
+    })?;
 
     let source_repo =
         sigstore::source_repository(bundle_json).map_err(|err| FetchError::PackslipVerify {
@@ -379,10 +380,12 @@ fn verify_domain_oidc(
     verify_opts: VerifyOptions<'_>,
 ) -> Result<VerifiedBundleOutcome, FetchError> {
     let policy = domain_oidc_policy(req)?;
-    let verified = verify::verify(bundle_json, &Trust::Identity(&policy), verify_opts, &[])
-        .map_err(|err| FetchError::PackslipVerify {
-            project: req.project.to_owned(),
-            reason: err.to_string(),
+    let verified =
+        verify(bundle_json, &Trust::Identity(&policy), verify_opts, &[]).map_err(|err| {
+            FetchError::PackslipVerify {
+                project: req.project.to_owned(),
+                reason: err.to_string(),
+            }
         })?;
 
     if !same_project(&verified.project, req.project) {

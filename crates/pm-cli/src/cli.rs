@@ -12,29 +12,30 @@ use crate::completions::{package_completer, projection_completer};
 /// Signed, locked package manager for non-binary assets.
 #[derive(Debug, Parser)]
 #[command(
+    name = "pm",
     version,
     about = "Signed, locked package manager for non-binary assets",
     arg_required_else_help = true,
     env_prefix = "PM"
 )]
-pub(crate) struct Cli {
+pub struct Cli {
     /// Output format, color, quiet, and stream options shared by every command.
     #[command(flatten)]
-    pub(crate) output: OutputArgs,
+    pub output: OutputArgs,
     /// Target the global profile under `$XDG_CONFIG_HOME/pm/`.
     #[arg(short = 'g', long, global = true, conflicts_with = "manifest")]
-    pub(crate) global: bool,
+    pub global: bool,
     /// Explicit path to `pm.toml`.
     #[arg(long, global = true, value_name = "PATH", value_hint = ValueHint::FilePath)]
-    pub(crate) manifest: Option<PathBuf>,
+    pub manifest: Option<PathBuf>,
     /// Command to execute.
     #[command(subcommand)]
-    pub(crate) command: Command,
+    pub command: Command,
 }
 
 /// Top-level `pm` subcommands.
 #[derive(Debug, Subcommand)]
-pub(crate) enum Command {
+pub enum Command {
     /// Create a starter `pm.toml` manifest.
     Init(InitArgs),
     /// Resolve `pm.toml` and nested manifests, verify signatures and hashes,
@@ -68,16 +69,16 @@ pub(crate) enum Command {
 
 /// Arguments for `pm init`.
 #[derive(Debug, Args)]
-pub(crate) struct InitArgs {
+pub struct InitArgs {
     /// Write the manifest at `.config/pm.toml` instead of `pm.toml`.
     #[arg(long)]
-    pub(crate) config_dir: bool,
+    pub config_dir: bool,
     /// Set `layout = "local"` in the generated manifest.
     #[arg(long)]
-    pub(crate) local: bool,
+    pub local: bool,
     /// Overwrite an existing manifest file.
     #[arg(long)]
-    pub(crate) force: bool,
+    pub force: bool,
 }
 
 /// Arguments for `pm sync`.
@@ -86,102 +87,102 @@ pub(crate) struct InitArgs {
     clippy::struct_excessive_bools,
     reason = "clap CLI flags map directly to boolean options"
 )]
-pub(crate) struct SyncArgs {
+pub struct SyncArgs {
     /// Require `pm.lock` to match `pm.toml` with zero drift and fail if
     /// unpinned.
     #[arg(long)]
-    pub(crate) locked: bool,
+    pub locked: bool,
     /// Disable network access and read only the local store.
     #[arg(long)]
-    pub(crate) offline: bool,
+    pub offline: bool,
     /// Materialize symlinks under `<project-root>/.pm/` instead of state dir.
     #[arg(long)]
-    pub(crate) local: bool,
+    pub local: bool,
     /// Check lockfile, store trees, and symlinks without writing or network.
     #[arg(long)]
-    pub(crate) check: bool,
+    pub check: bool,
 }
 
 /// Arguments for `pm outdated`.
 #[derive(Debug, Args)]
-pub(crate) struct OutdatedArgs {
+pub struct OutdatedArgs {
     /// Package keys to check (checks all declared packages when omitted).
     #[arg(add = package_completer())]
-    pub(crate) packages: Vec<String>,
+    pub packages: Vec<String>,
     /// Exit non-zero if any checked package is outdated.
     #[arg(long)]
-    pub(crate) check: bool,
+    pub check: bool,
 }
 
 /// Arguments for `pm update`.
 #[derive(Debug, Args)]
-pub(crate) struct UpdateArgs {
+pub struct UpdateArgs {
     /// Package keys to update (updates all declared packages when omitted).
     #[arg(add = package_completer())]
-    pub(crate) packages: Vec<String>,
+    pub packages: Vec<String>,
     /// Preview updates without modifying `pm.toml`, `pm.lock`, or roots.
     #[command(flatten)]
-    pub(crate) dry_run: DryRunArgs,
+    pub dry_run: DryRunArgs,
     /// Materialize symlinks under `<project-root>/.pm/` after updating.
     #[arg(long)]
-    pub(crate) local: bool,
+    pub local: bool,
 }
 
 /// Arguments for `pm add`.
 #[derive(Debug, Args)]
-pub(crate) struct AddArgs {
+pub struct AddArgs {
     /// Upstream source (`packslip:...`, `oci:...`, or `git:...`).
-    pub(crate) source: String,
+    pub source: String,
     /// Target projection name (preset or `[projections.<name>]`).
     #[arg(long, add = projection_completer())]
-    pub(crate) projection: String,
+    pub projection: String,
     /// Manifest key under `[packages.<name>]` (inferred when omitted).
     #[arg(long)]
-    pub(crate) name: Option<String>,
+    pub name: Option<String>,
     /// Pinned release version (required for `packslip:`).
     #[arg(long)]
-    pub(crate) version: Option<String>,
+    pub version: Option<String>,
     /// Git commit SHA or ref (for `git:` sources).
     #[arg(long)]
-    pub(crate) rev: Option<String>,
+    pub rev: Option<String>,
     /// Mount path under `<root>/<projection.dir>/`.
     #[arg(long)]
-    pub(crate) mount: Option<String>,
+    pub mount: Option<String>,
     /// Explicit resource identity inside a `packslip:` bundle.
     #[arg(long)]
-    pub(crate) resource: Option<String>,
+    pub resource: Option<String>,
     /// Subpath inside the extracted store tree.
     #[arg(long)]
-    pub(crate) subpath: Option<String>,
+    pub subpath: Option<String>,
     /// Keyless signer fingerprint pre-pin (`ps1_...`).
     #[arg(long)]
-    pub(crate) fingerprint: Option<String>,
+    pub fingerprint: Option<String>,
     /// Minisign public key pre-pin for `sigstore-key` bundles.
     #[arg(long)]
-    pub(crate) pubkey: Option<String>,
+    pub pubkey: Option<String>,
     /// Keep the top-level archive folder instead of stripping it.
     #[arg(long)]
-    pub(crate) no_strip_prefix: bool,
+    pub no_strip_prefix: bool,
     /// Materialize symlinks under `<project-root>/.pm/` after adding.
     #[arg(long)]
-    pub(crate) local: bool,
+    pub local: bool,
 }
 
 /// Arguments for `pm remove`.
 #[derive(Debug, Args)]
-pub(crate) struct RemoveArgs {
+pub struct RemoveArgs {
     /// Package key under `[packages.<name>]` to remove.
     #[arg(add = package_completer())]
-    pub(crate) name: String,
+    pub name: String,
     /// Materialize symlinks under `<project-root>/.pm/` after removing.
     #[arg(long)]
-    pub(crate) local: bool,
+    pub local: bool,
 }
 
 /// Shell syntax for `pm env`.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, ValueEnum, Serialize)]
 #[serde(rename_all = "lowercase")]
-pub(crate) enum EnvShell {
+pub enum EnvShell {
     /// Nushell `$env.*` assignments.
     Nu,
     /// Fish `set -gx*` assignments.
@@ -195,43 +196,43 @@ pub(crate) enum EnvShell {
 
 /// Arguments for `pm env`.
 #[derive(Debug, Args)]
-pub(crate) struct EnvArgs {
+pub struct EnvArgs {
     /// Target shell or JSON format (`nu`, `fish`, `sh`, or `json`).
     #[arg(long, value_enum)]
-    pub(crate) shell: Option<EnvShell>,
+    pub shell: Option<EnvShell>,
     /// Use `<project-root>/.pm/` instead of state dir.
     #[arg(long)]
-    pub(crate) local: bool,
+    pub local: bool,
     /// Do not merge bindings from the global profile.
     #[arg(long)]
-    pub(crate) no_global: bool,
+    pub no_global: bool,
 }
 
 /// Arguments for `pm path`.
 #[derive(Debug, Args)]
-pub(crate) struct PathArgs {
+pub struct PathArgs {
     /// Locked package key whose mounted path to print.
     #[arg(conflicts_with = "projection", add = package_completer())]
-    pub(crate) name: Option<String>,
+    pub name: Option<String>,
     /// Print the directory for a specific projection.
     #[arg(long, add = projection_completer())]
-    pub(crate) projection: Option<String>,
+    pub projection: Option<String>,
     /// Use `<project-root>/.pm/` instead of state dir.
     #[arg(long)]
-    pub(crate) local: bool,
+    pub local: bool,
 }
 
 /// Arguments for `pm store`.
 #[derive(Debug, Args)]
-pub(crate) struct StoreArgs {
+pub struct StoreArgs {
     /// Store subcommand.
     #[command(subcommand)]
-    pub(crate) command: StoreCommand,
+    pub command: StoreCommand,
 }
 
 /// Subcommands under `pm store`.
 #[derive(Debug, Subcommand)]
-pub(crate) enum StoreCommand {
+pub enum StoreCommand {
     /// Show store disk usage and root counts.
     Status,
     /// Delete unreferenced store trees and stale root links.
@@ -240,8 +241,8 @@ pub(crate) enum StoreCommand {
 
 /// Arguments for `pm store gc`.
 #[derive(Debug, Args)]
-pub(crate) struct StoreGcArgs {
+pub struct StoreGcArgs {
     /// Preview deletions without modifying disk.
     #[command(flatten)]
-    pub(crate) dry_run: DryRunArgs,
+    pub dry_run: DryRunArgs,
 }

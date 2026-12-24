@@ -8,8 +8,10 @@ use packslip::minisign::{SecretKey, key_id_hex};
 use packslip::model::{RELEASES_PREDICATE_TYPE, STATEMENT_TYPE};
 use pm_core::{LockedSigner, PackageSource, ResolvedPackage, presets};
 use pm_fetch::{
-    FetchError, LogPolicy, MirrorConfig, MirrorMode, PackslipOptions, PackslipRequest,
-    TrustRootSource, fetch_packslip_from_bundle, sha256_hex, verify_and_resolve_release_list,
+    FetchContext, FetchError, FetchOptions, LatestVersion, LogPolicy, MirrorConfig, MirrorMode,
+    OciCredentials, OciTransport, PackslipFetcher, PackslipOptions, PackslipRequest, PinPolicy,
+    SourceFetcher, TrustRootSource, fetch_packslip_from_bundle, is_newer_semver, sha256_hex,
+    verify_and_resolve_release_list,
 };
 use serde_json::{Value, json};
 
@@ -255,15 +257,15 @@ fn packslip_latest_parses_forge_release_json(
         expected_url.to_owned(),
         MockResponse::ok(body.as_bytes().to_vec()),
     )]);
-    let opts = pm_fetch::FetchOptions {
+    let opts = FetchOptions {
         mirror: &mirror,
-        pin_policy: pm_fetch::PinPolicy::AllowResolve,
+        pin_policy: PinPolicy::AllowResolve,
         log_policy: LogPolicy::AllowUnloggedForTests,
         trust_root: TrustRootSource::Embedded,
-        oci_transport: pm_fetch::OciTransport::HttpsOnly,
-        oci_credentials: pm_fetch::OciCredentials::None,
+        oci_transport: OciTransport::HttpsOnly,
+        oci_credentials: OciCredentials::None,
     };
-    let ctx = pm_fetch::FetchContext {
+    let ctx = FetchContext {
         transport: &transport,
         store: &store,
         options: &opts,
@@ -286,12 +288,9 @@ fn packslip_latest_parses_forge_release_json(
         dependencies: Vec::new(),
         requested_by: Vec::new(),
     };
-    let latest = pm_fetch::SourceFetcher::latest(&pm_fetch::PackslipFetcher, &pkg, None, &ctx)
-        .expect("latest resolves");
-    assert_eq!(
-        latest,
-        pm_fetch::LatestVersion::Resolved(expected_version.to_owned())
-    );
+    let latest =
+        SourceFetcher::latest(&PackslipFetcher, &pkg, None, &ctx).expect("latest resolves");
+    assert_eq!(latest, LatestVersion::Resolved(expected_version.to_owned()));
 }
 
 #[test]
@@ -342,15 +341,15 @@ fn packslip_latest_picks_highest_non_yanked_domain_version() {
         MockResponse::ok(list_bundle.into_bytes()),
     )]);
     let mirror = MirrorConfig::default();
-    let opts = pm_fetch::FetchOptions {
+    let opts = FetchOptions {
         mirror: &mirror,
-        pin_policy: pm_fetch::PinPolicy::AllowResolve,
+        pin_policy: PinPolicy::AllowResolve,
         log_policy: LogPolicy::AllowUnloggedForTests,
         trust_root: TrustRootSource::Embedded,
-        oci_transport: pm_fetch::OciTransport::HttpsOnly,
-        oci_credentials: pm_fetch::OciCredentials::None,
+        oci_transport: OciTransport::HttpsOnly,
+        oci_credentials: OciCredentials::None,
     };
-    let ctx = pm_fetch::FetchContext {
+    let ctx = FetchContext {
         transport: &transport,
         store: &store,
         options: &opts,
@@ -373,12 +372,9 @@ fn packslip_latest_picks_highest_non_yanked_domain_version() {
         dependencies: Vec::new(),
         requested_by: Vec::new(),
     };
-    let latest = pm_fetch::SourceFetcher::latest(&pm_fetch::PackslipFetcher, &pkg, None, &ctx)
+    let latest = SourceFetcher::latest(&PackslipFetcher, &pkg, None, &ctx)
         .expect("domain release list latest");
-    assert_eq!(
-        latest,
-        pm_fetch::LatestVersion::Resolved("1.10.0".to_owned())
-    );
+    assert_eq!(latest, LatestVersion::Resolved("1.10.0".to_owned()));
 }
 
 #[rstest::rstest]
@@ -392,7 +388,7 @@ fn is_newer_semver_rejects_downgrades(
     #[case] current: &str,
     #[case] expected: bool,
 ) {
-    assert_eq!(pm_fetch::is_newer_semver(candidate, current), expected);
+    assert_eq!(is_newer_semver(candidate, current), expected);
 }
 
 #[test]
@@ -404,15 +400,15 @@ fn packslip_latest_rejects_mismatched_monorepo_subpath_tag() {
         "https://api.github.com/repos/example/mono/releases?per_page=100".to_owned(),
         MockResponse::ok(br#"[{"tag_name":"other-lib-v3.0.0"}]"#.to_vec()),
     )]);
-    let opts = pm_fetch::FetchOptions {
+    let opts = FetchOptions {
         mirror: &mirror,
-        pin_policy: pm_fetch::PinPolicy::AllowResolve,
+        pin_policy: PinPolicy::AllowResolve,
         log_policy: LogPolicy::AllowUnloggedForTests,
         trust_root: TrustRootSource::Embedded,
-        oci_transport: pm_fetch::OciTransport::HttpsOnly,
-        oci_credentials: pm_fetch::OciCredentials::None,
+        oci_transport: OciTransport::HttpsOnly,
+        oci_credentials: OciCredentials::None,
     };
-    let ctx = pm_fetch::FetchContext {
+    let ctx = FetchContext {
         transport: &transport,
         store: &store,
         options: &opts,
@@ -435,7 +431,7 @@ fn packslip_latest_rejects_mismatched_monorepo_subpath_tag() {
         dependencies: Vec::new(),
         requested_by: Vec::new(),
     };
-    let err = pm_fetch::SourceFetcher::latest(&pm_fetch::PackslipFetcher, &pkg, None, &ctx)
+    let err = SourceFetcher::latest(&PackslipFetcher, &pkg, None, &ctx)
         .expect_err("other subpackage tag must be rejected");
     assert!(matches!(
         err,
@@ -490,15 +486,15 @@ fn packslip_fetcher_discovers_forge_fallback_domain_list_and_errors() {
         ),
     ]);
     let mirror = MirrorConfig::default();
-    let opts = pm_fetch::FetchOptions {
+    let opts = FetchOptions {
         mirror: &mirror,
-        pin_policy: pm_fetch::PinPolicy::AllowResolve,
+        pin_policy: PinPolicy::AllowResolve,
         log_policy: LogPolicy::AllowUnloggedForTests,
         trust_root: TrustRootSource::Embedded,
-        oci_transport: pm_fetch::OciTransport::HttpsOnly,
-        oci_credentials: pm_fetch::OciCredentials::None,
+        oci_transport: OciTransport::HttpsOnly,
+        oci_credentials: OciCredentials::None,
     };
-    let ctx = pm_fetch::FetchContext {
+    let ctx = FetchContext {
         transport: &transport,
         store: &store,
         options: &opts,
@@ -521,16 +517,15 @@ fn packslip_fetcher_discovers_forge_fallback_domain_list_and_errors() {
         dependencies: Vec::new(),
         requested_by: Vec::new(),
     };
-    let fetched = pm_fetch::SourceFetcher::fetch(&pm_fetch::PackslipFetcher, &pkg, None, &ctx)
-        .expect("forge fallback succeeds");
+    let fetched =
+        SourceFetcher::fetch(&PackslipFetcher, &pkg, None, &ctx).expect("forge fallback succeeds");
     assert_eq!(fetched.locked.version, "1.0.0");
 
     // Non-404 status aborts immediately.
     pkg.source = PackageSource::Packslip {
         project: "github.com/example/err500".to_owned(),
     };
-    let err = pm_fetch::SourceFetcher::fetch(&pm_fetch::PackslipFetcher, &pkg, None, &ctx)
-        .expect_err("500 aborts");
+    let err = SourceFetcher::fetch(&PackslipFetcher, &pkg, None, &ctx).expect_err("500 aborts");
     assert!(
         matches!(
             err,
@@ -576,15 +571,15 @@ fn packslip_fetcher_rejects_missing_version_wrong_scheme_and_mismatch() {
     let bundle = sign_bundle(&stmt, &secret).expect("sign bundle");
     let transport = InMemoryTransport::new([]);
     let mirror = MirrorConfig::default();
-    let opts = pm_fetch::FetchOptions {
+    let opts = FetchOptions {
         mirror: &mirror,
-        pin_policy: pm_fetch::PinPolicy::AllowResolve,
+        pin_policy: PinPolicy::AllowResolve,
         log_policy: LogPolicy::AllowUnloggedForTests,
         trust_root: TrustRootSource::Embedded,
-        oci_transport: pm_fetch::OciTransport::HttpsOnly,
-        oci_credentials: pm_fetch::OciCredentials::None,
+        oci_transport: OciTransport::HttpsOnly,
+        oci_credentials: OciCredentials::None,
     };
-    let ctx = pm_fetch::FetchContext {
+    let ctx = FetchContext {
         transport: &transport,
         store: &store,
         options: &opts,
@@ -607,16 +602,16 @@ fn packslip_fetcher_rejects_missing_version_wrong_scheme_and_mismatch() {
         dependencies: Vec::new(),
         requested_by: Vec::new(),
     };
-    let err = pm_fetch::SourceFetcher::fetch(&pm_fetch::PackslipFetcher, &pkg, None, &ctx)
+    let err = SourceFetcher::fetch(&PackslipFetcher, &pkg, None, &ctx)
         .expect_err("missing version fails");
     assert_packslip_verify(&err);
     pkg.source = PackageSource::Git {
         url: "https://example.invalid/r.git".to_owned(),
     };
-    let err = pm_fetch::SourceFetcher::fetch(&pm_fetch::PackslipFetcher, &pkg, None, &ctx)
-        .expect_err("wrong scheme fails");
+    let err =
+        SourceFetcher::fetch(&PackslipFetcher, &pkg, None, &ctx).expect_err("wrong scheme fails");
     assert_packslip_verify(&err);
-    let err = pm_fetch::SourceFetcher::latest(&pm_fetch::PackslipFetcher, &pkg, None, &ctx)
+    let err = SourceFetcher::latest(&PackslipFetcher, &pkg, None, &ctx)
         .expect_err("wrong scheme latest fails");
     assert_packslip_verify(&err);
 

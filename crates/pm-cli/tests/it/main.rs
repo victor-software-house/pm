@@ -1,6 +1,7 @@
 //! End-to-end integration tests for the `pm` CLI binary.
 
 mod common;
+mod surface;
 mod verbs;
 
 use std::collections::BTreeMap;

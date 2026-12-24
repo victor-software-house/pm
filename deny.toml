@@ -69,6 +69,7 @@ skip = [
     { crate = "untrusted@0.7.1", reason = "aws-lc-rs 1.20 requires untrusted 0.7 while rustls-webpki 0.103 requires 0.9" },
     { crate = "windows-link@0.2.1", reason = "jiff 1.1.1 and windows-sys 0.61.2 require windows-link 0.2 while newer windows-sys uses 0.101" },
     { crate = "windows-link@0.100.0", reason = "jni 0.22.5 pulled by rustls-platform-verifier 0.7.1 requires windows-link 0.100 while windows-sys 0.101 uses 0.101" },
+    { crate = "windows-sys@0.52.0", reason = "errno 0.3.15 pulled by rustix 1.1.6 requires windows-sys 0.52 while newer crates use 0.61 and 0.101" },
     { crate = "windows-sys@0.61.2", reason = "tokio, rustix, mio, tempfile, and rustls-platform-verifier require windows-sys 0.61 while dirs-sys 0.5 and zip 9.10 use 0.101" },
     { crate = "x509-cert@0.2.5", reason = "cms 0.2.3 pulled by sigstore-tsa 0.18.0 requires x509-cert 0.2 while sigstore 0.18 uses 0.3" },
 ]

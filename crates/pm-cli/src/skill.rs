@@ -1,14 +1,16 @@
-//! Progressive three-tier `SKILL.md` declaration for `pm`.
+//! Skill doc and command metadata for `pm`.
 
+use ctl_core::catalog::{CommandHints, CommandMeta, ErrorKindDoc};
 use ctl_core::prelude::*;
 
-/// Builds the three-tier progressive skill document served by `pm skill`.
+/// Builds the skill doc for `pm skill`.
 pub(crate) fn doc() -> SkillDoc {
     skill! {
         description: "Install, lock, verify, and project signed non-binary asset packs from pm.toml and pm.lock. Use when managing Nushell libraries, kiban rule packs, agent skills, or static assets.",
         license: "MIT",
         compatibility: "Requires `pm` on PATH.",
         allowed_tools: ["Bash(pm:*)"],
+        align_tables;
 
         section("Rules") {
             ul {
@@ -82,4 +84,70 @@ pub(crate) fn doc() -> SkillDoc {
             }
         }
     }
+}
+
+/// Returns per-command catalog metadata, safety hints, and error kinds for
+/// `pm`.
+pub(crate) fn command_meta() -> Vec<CommandMeta> {
+    let usage = ErrorKindDoc::new("usage", 2, "Invalid CLI arguments or pm.toml manifest");
+    let runtime = ErrorKindDoc::new("runtime", 1, "Verification, fetch, lock, or store failure");
+
+    vec![
+        CommandMeta::new(["init"])
+            .hints(CommandHints::new().idempotent())
+            .error(usage.clone())
+            .error(runtime.clone()),
+        CommandMeta::new(["lock"])
+            .hints(CommandHints::new().open_world())
+            .error(usage.clone())
+            .error(runtime.clone()),
+        CommandMeta::new(["sync"])
+            .hints(CommandHints::new().idempotent().open_world())
+            .error(usage.clone())
+            .error(runtime.clone()),
+        CommandMeta::new(["add"])
+            .hints(CommandHints::new().open_world())
+            .error(usage.clone())
+            .error(runtime.clone()),
+        CommandMeta::new(["remove"])
+            .hints(CommandHints::new().destructive())
+            .error(usage.clone())
+            .error(runtime.clone()),
+        CommandMeta::new(["outdated"])
+            .hints(CommandHints::new().read_only().idempotent().open_world())
+            .error(usage.clone())
+            .error(runtime.clone())
+            .as_resource(),
+        CommandMeta::new(["update"])
+            .hints(CommandHints::new().open_world())
+            .error(usage.clone())
+            .error(runtime.clone()),
+        CommandMeta::new(["env"])
+            .hints(CommandHints::new().read_only().idempotent())
+            .error(usage.clone())
+            .error(runtime.clone())
+            .as_resource(),
+        CommandMeta::new(["path"])
+            .hints(CommandHints::new().read_only().idempotent())
+            .error(usage.clone())
+            .error(runtime.clone())
+            .as_resource(),
+        CommandMeta::new(["list"])
+            .hints(CommandHints::new().read_only().idempotent())
+            .error(usage.clone())
+            .error(runtime.clone())
+            .as_resource(),
+        CommandMeta::new(["verify"])
+            .hints(CommandHints::new().read_only().idempotent())
+            .error(usage)
+            .error(runtime.clone())
+            .as_resource(),
+        CommandMeta::new(["store", "status"])
+            .hints(CommandHints::new().read_only().idempotent())
+            .error(runtime.clone())
+            .as_resource(),
+        CommandMeta::new(["store", "gc"])
+            .hints(CommandHints::new().destructive().idempotent())
+            .error(runtime),
+    ]
 }

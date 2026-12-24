@@ -134,7 +134,10 @@ impl ResolverState {
         F: FnMut(&ResolvedPackage) -> Result<Option<Manifest>, CoreError>,
     {
         if let Some(cycle_start) = self.visiting.iter().position(|item| item == key) {
-            let mut chain: Vec<&str> = self.visiting[cycle_start..]
+            let mut chain: Vec<&str> = self
+                .visiting
+                .get(cycle_start..)
+                .unwrap_or_default()
                 .iter()
                 .map(String::as_str)
                 .collect();

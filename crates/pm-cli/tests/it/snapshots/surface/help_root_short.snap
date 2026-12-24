@@ -1,0 +1,63 @@
+---
+source: crates/pm-cli/tests/it/surface.rs
+assertion_line: 7
+expression: __ctl_rendered
+---
+Usage: pm [OPTIONS] <COMMAND>
+
+Signed, locked package manager for non-binary assets
+
+Commands
+┌────────────┬────────────────────────────────────────────────────────────────┐
+│ init       ┆ Create a starter `pm.toml` manifest                            │
+│ lock       ┆ Resolve `pm.toml` and nested manifests, verify signatures and  │
+│            ┆ hashes, and write `pm.lock`                                    │
+│ sync       ┆ Fill the store and rebuild symlink roots                       │
+│ add        ┆ Add a package to `pm.toml`, lock it, and sync roots            │
+│ remove     ┆ Remove a package from `pm.toml`, re-lock, and rebuild roots    │
+│ outdated   ┆ Check upstream for newer package versions or commits           │
+│ update     ┆ Update packages to newer upstream versions or commits          │
+│ env        ┆ Print `env_var` exports for active projections                 │
+│ path       ┆ Print the active root, a projection directory, or a mounted    │
+│            ┆ package path                                                   │
+│ list       ┆ Show locked packages, projections, mounts, versions, and store │
+│            ┆ state                                                          │
+│ verify     ┆ Re-hash store trees and verify them against `pm.lock`          │
+│ store      ┆ Inspect or clean the global store                              │
+│ completion ┆ Print the script that loads shell completion for this command  │
+│ help       ┆ Print this message or the help of the given subcommand(s)      │
+└────────────┴────────────────────────────────────────────────────────────────┘
+
+Output
+┌────┬────────────┬────────────────────────────────┬─────────────────────────┐
+│ -f ┆ --format   ┆ [pretty|json|tsv|csv|markdown] ┆ Output representation   │
+│    ┆            ┆                                ┆ [env: PM_FORMAT]        │
+│ -c ┆ --color    ┆ [auto|always|never]            ┆ Pretty-output colour    │
+│    ┆            ┆                                ┆ policy. JSON never      │
+│    ┆            ┆                                ┆ contains ANSI [default: │
+│    ┆            ┆                                ┆ auto] [env: PM_COLOR]   │
+│    ┆ --no-color ┆                                ┆ Force colourless pretty │
+│    ┆            ┆                                ┆ output. Wins over       │
+│    ┆            ┆                                ┆ `--color`               │
+│ -q ┆ --quiet    ┆                                ┆ Suppress successful     │
+│    ┆            ┆                                ┆ pretty output [env:     │
+│    ┆            ┆                                ┆ PM_QUIET]               │
+│    ┆ --stream   ┆                                ┆ Write each record when  │
+│    ┆            ┆                                ┆ the command produces it │
+│    ┆            ┆                                ┆ [env: PM_STREAM]        │
+│    ┆ --json     ┆                                ┆ Shorthand for `--format │
+│    ┆            ┆                                ┆ json` [env: PM_JSON]    │
+└────┴────────────┴────────────────────────────────┴─────────────────────────┘
+
+Options
+┌────┬────────────┬──────┬───────────────────────────────────────────────┐
+│ -g ┆ --global   ┆      ┆ Target the global profile under               │
+│    ┆            ┆      ┆ `$XDG_CONFIG_HOME/pm/` [env: PM_GLOBAL]       │
+│    ┆ --manifest ┆ PATH ┆ Explicit path to `pm.toml` [env: PM_MANIFEST] │
+│ -V ┆ --version  ┆      ┆ Print version                                 │
+└────┴────────────┴──────┴───────────────────────────────────────────────┘
+
+Help
+┌────┬────────┬──┬─────────────────────────────────────┐
+│ -h ┆ --help ┆  ┆ Print help (see more with '--help') │
+└────┴────────┴──┴─────────────────────────────────────┘

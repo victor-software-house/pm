@@ -1,0 +1,74 @@
+---
+source: crates/pm-cli/tests/it/surface.rs
+assertion_line: 7
+expression: __ctl_rendered
+---
+---
+name: pm
+description: Install, lock, verify, and project signed non-binary asset packs from pm.toml and pm.lock. Use when managing Nushell libraries, kiban rule packs, agent skills, or static assets.
+license: MIT
+compatibility: Requires `pm` on PATH.
+allowed-tools: Bash(pm:*)
+---
+
+# pm
+
+Install, lock, verify, and project signed non-binary asset packs from pm.toml and pm.lock. Use when managing Nushell libraries, kiban rule packs, agent skills, or static assets.
+
+## Rules
+
+- Commit `pm.lock` beside `pm.toml` and run `pm sync --locked` in automated checks.
+- Pass `--offline` with `--locked` to materialize verified roots from the local store with no network access.
+- Verify every packslip, OCI, and git dependency against an immutable digest before materializing roots.
+- Pass `pm --global` (`-g`) to operate on the user profile in `$XDG_CONFIG_HOME/pm/`.
+
+## Commands
+
+| Command           | Summary                                                                                   | Hints                             |
+| ----------------- | ----------------------------------------------------------------------------------------- | --------------------------------- |
+| `pm init`         | Create a starter `pm.toml` manifest                                                       | idempotent                        |
+| `pm lock`         | Resolve `pm.toml` and nested manifests, verify signatures and hashes, and write `pm.lock` | open-world                        |
+| `pm sync`         | Fill the store and rebuild symlink roots                                                  | idempotent, open-world            |
+| `pm add`          | Add a package to `pm.toml`, lock it, and sync roots                                       | open-world                        |
+| `pm remove`       | Remove a package from `pm.toml`, re-lock, and rebuild roots                               | destructive                       |
+| `pm outdated`     | Check upstream for newer package versions or commits                                      | read-only, idempotent, open-world |
+| `pm update`       | Update packages to newer upstream versions or commits                                     | open-world                        |
+| `pm env`          | Print `env_var` exports for active projections                                            | read-only, idempotent             |
+| `pm path`         | Print the active root, a projection directory, or a mounted package path                  | read-only, idempotent             |
+| `pm list`         | Show locked packages, projections, mounts, versions, and store state                      | read-only, idempotent             |
+| `pm verify`       | Re-hash store trees and verify them against `pm.lock`                                     | read-only, idempotent             |
+| `pm store status` | Show store disk usage and root counts                                                     | read-only, idempotent             |
+| `pm store gc`     | Delete unreferenced store trees and stale root links                                      | destructive, idempotent           |
+| `pm completion`   | Print the script that loads shell completion for this command                             | none                              |
+
+Run `pm describe <command> --json` or `pm <command> --help` for exact flags, defaults, and input schemas.
+
+## Examples
+
+| Task                                                   | Command                                 |
+| ------------------------------------------------------ | --------------------------------------- |
+| Add, lock, and materialize a package into a projection | `pm add <source> --projection <preset>` |
+| Sync verified roots offline in CI                      | `pm sync --locked --offline`            |
+| Export projection environment variables for Nushell    | `pm env --shell nu`                     |
+| Print a mounted pack path or projection directory      | `pm path --projection <name>`           |
+
+## Output, input, and environment
+
+- Pass `--json` (or `--format json`) for machine-readable output; JSON never contains ANSI escape codes.
+- Environment bindings: `PM_COLOR`, `PM_FORMAT`, `PM_GLOBAL`, `PM_JSON`, `PM_MANIFEST`, `PM_QUIET`, `PM_STREAM` (command-line flags always win).
+
+## Error kinds
+
+| Kind      | Exit code | Description                                 |
+| --------- | --------: | ------------------------------------------- |
+| `runtime` |         1 | Verification, fetch, lock, or store failure |
+| `usage`   |         2 | Invalid CLI arguments or pm.toml manifest   |
+
+## Topics
+
+| Topic         | Command                | Summary                                                                        |
+| ------------- | ---------------------- | ------------------------------------------------------------------------------ |
+| `projections` | `pm skill projections` | Built-in presets (nu, kiban, skills, assets) and environment variables         |
+| `store`       | `pm skill store`       | Local content-addressed store inspection, verification, and garbage collection |
+
+[pm:skill] end of guide v<VERSION>

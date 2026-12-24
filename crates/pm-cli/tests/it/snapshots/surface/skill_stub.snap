@@ -1,0 +1,33 @@
+---
+source: crates/pm-cli/tests/it/surface.rs
+assertion_line: 7
+expression: __ctl_rendered
+---
+---
+name: pm
+description: Install, lock, verify, and project signed non-binary asset packs from pm.toml and pm.lock. Use when managing Nushell libraries, kiban rule packs, agent skills, or static assets.
+license: MIT
+compatibility: Requires `pm` on PATH.
+allowed-tools: Bash(pm:*)
+---
+
+# pm
+
+Install, lock, verify, and project signed non-binary asset packs from pm.toml and pm.lock. Use when managing Nushell libraries, kiban rule packs, agent skills, or static assets.
+
+## Live guide
+
+Run `pm skill` directly without piping to load the current CLI guide.
+
+Confirm that output ends with `[pm:skill] end of guide` so you know nothing was truncated.
+
+If tool output is truncated, write it to a temporary file and read it in chunks:
+
+```sh
+pm skill > "${TMPDIR:-/tmp}/pm-skill.md"
+```
+
+## Deep dives and exact schemas
+
+- Run `pm skill <topic>` (or `pm skill --topics`) for deep-dive reference guides.
+- Run `pm describe <command> --json` or `pm <command> --help` for exact flags, defaults, and input schemas.

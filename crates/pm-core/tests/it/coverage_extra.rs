@@ -3,8 +3,8 @@
 
 use indoc::formatdoc;
 use pm_core::{
-    CoreError, EnvMode, LayoutRule, LockedPackage, LockedSigner, Lockfile, Manifest, Projection,
-    ProjectionRegistry, ProjectionSpec, presets,
+    CoreError, EnvMode, LayoutRule, LockedPackage, LockedSigner, Lockfile, Manifest, PackageSource,
+    Projection, ProjectionRegistry, ProjectionSpec, presets,
 };
 use rstest::rstest;
 
@@ -665,7 +665,7 @@ fn resolves_nested_graph_package_conflicts() {
 #[case::empty_oci("oci:")]
 #[case::bad_oci_digest("oci:ghcr.io/org/pkg@sha256:short")]
 fn rejects_invalid_package_sources(#[case] raw: &str) {
-    let err = pm_core::PackageSource::parse("p", raw).expect_err("invalid source rejected");
+    let err = PackageSource::parse("p", raw).expect_err("invalid source rejected");
     assert!(
         matches!(
             err,

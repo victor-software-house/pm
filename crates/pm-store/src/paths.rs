@@ -1,7 +1,7 @@
 //! Directory paths for the `pm` store, roots, and locks.
 
 use std::fs::OpenOptions;
-use std::io::{self, Write as _};
+use std::io::{Error as IoError, Write as _};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::{env, fs, process};
@@ -146,7 +146,7 @@ pub fn manifest_hash(manifest_path: &Path) -> Result<String, StoreError> {
 pub fn path_hash32(path: &Path) -> String {
     let bytes = path.as_os_str().as_encoded_bytes();
     let hex = blake3::hash(bytes).to_hex();
-    hex.as_str()[..32].to_owned()
+    hex.as_str().get(..32).unwrap_or(hex.as_str()).to_owned()
 }
 
 pub(crate) fn canonical_or_abs(path: &Path) -> Result<PathBuf, StoreError> {
@@ -182,7 +182,7 @@ fn ensure_private_dir(dir: &Path) -> Result<(), StoreError> {
         if let PathError::Io(source) = err {
             StoreError::io(dir, source)
         } else {
-            StoreError::io(dir, io::Error::other(err))
+            StoreError::io(dir, IoError::other(err))
         }
     })
 }
@@ -197,7 +197,7 @@ pub fn write_atomic_file(path: &Path, bytes: &[u8]) -> Result<(), StoreError> {
     let parent = path
         .parent()
         .filter(|dir| !dir.as_os_str().is_empty())
-        .unwrap_or(Path::new("."));
+        .unwrap_or_else(|| Path::new("."));
     fs::create_dir_all(parent).map_err(|err| StoreError::io(parent, err))?;
     let file_name = path
         .file_name()

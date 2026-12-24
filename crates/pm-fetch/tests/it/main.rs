@@ -7,7 +7,7 @@ mod packslip_latest;
 mod packslip_source;
 
 use std::collections::BTreeMap;
-use std::io::{self, Read as _, Write as _};
+use std::io::{self, Error as IoError, ErrorKind, Read as _, Write as _};
 use std::net::TcpListener;
 use std::sync::Arc;
 use std::thread::{self, JoinHandle};
@@ -84,8 +84,8 @@ pub(crate) fn build_tar(files: &[(&str, &[u8])]) -> io::Result<Vec<u8>> {
         let mut header = [0_u8; 512];
         let name_bytes = name.as_bytes();
         if name_bytes.len() > 100 {
-            return Err(io::Error::new(
-                io::ErrorKind::InvalidInput,
+            return Err(IoError::new(
+                ErrorKind::InvalidInput,
                 "tar test entry name exceeds 100 bytes",
             ));
         }
@@ -93,7 +93,7 @@ pub(crate) fn build_tar(files: &[(&str, &[u8])]) -> io::Result<Vec<u8>> {
         write_octal(&mut header[100..108], 0o644);
         write_octal(&mut header[108..116], 0);
         write_octal(&mut header[116..124], 0);
-        let size = u64::try_from(data.len()).map_err(io::Error::other)?;
+        let size = u64::try_from(data.len()).map_err(IoError::other)?;
         write_octal(&mut header[124..136], size);
         write_octal(&mut header[136..148], 0);
         header[148..156].fill(b' ');
@@ -129,13 +129,13 @@ fn write_octal(slot: &mut [u8], value: u64) {
 
 /// Signs a JSON statement into a Sigstore v0.3 bundle for tests.
 pub(crate) fn sign_bundle(statement: &Value, secret: &SecretKey) -> io::Result<String> {
-    let payload_bytes = serde_json::to_vec(statement).map_err(io::Error::other)?;
+    let payload_bytes = serde_json::to_vec(statement).map_err(IoError::other)?;
     let envelope = Envelope::sign(IN_TOTO_PAYLOAD_TYPE, &payload_bytes, secret);
     let sig_b64 = envelope
         .signatures
         .first()
         .map(|entry| entry.sig.as_str())
-        .ok_or_else(|| io::Error::other("missing DSSE signature"))?;
+        .ok_or_else(|| IoError::other("missing DSSE signature"))?;
     let bundle = json!({
         "mediaType": "application/vnd.dev.sigstore.bundle.v0.3+json",
         "verificationMaterial": {
@@ -155,7 +155,7 @@ pub(crate) fn sign_bundle(statement: &Value, secret: &SecretKey) -> io::Result<S
             ],
         },
     });
-    serde_json::to_string(&bundle).map_err(io::Error::other)
+    serde_json::to_string(&bundle).map_err(IoError::other)
 }
 
 #[derive(Debug, Clone)]

@@ -4,7 +4,7 @@ use std::num::NonZeroU8;
 use std::path::{Path, PathBuf};
 use std::{env, fs};
 
-use anyhow::Result;
+use anyhow::{Error, Result};
 use ctl_core::app::CommandError;
 use ctl_core::input::{ConfigSearch, Input, LocatedConfig};
 use pm_core::{LayoutMode, Lockfile, Manifest};
@@ -14,8 +14,8 @@ const USAGE_EXIT_CODE: NonZeroU8 = NonZeroU8::MIN.saturating_add(1);
 
 /// Builds a usage or manifest error with exit code `2`.
 #[must_use]
-pub(crate) fn usage_error(message: impl Into<String>) -> anyhow::Error {
-    anyhow::Error::new(
+pub(crate) fn usage_error(message: impl Into<String>) -> Error {
+    Error::new(
         CommandError::new(message)
             .code("usage")
             .exit_code(USAGE_EXIT_CODE),
@@ -24,8 +24,8 @@ pub(crate) fn usage_error(message: impl Into<String>) -> anyhow::Error {
 
 /// Builds a runtime or verification error with exit code `1`.
 #[must_use]
-pub(crate) fn runtime_error(message: impl Into<String>) -> anyhow::Error {
-    anyhow::Error::new(CommandError::new(message).code("runtime"))
+pub(crate) fn runtime_error(message: impl Into<String>) -> Error {
+    Error::new(CommandError::new(message).code("runtime"))
 }
 
 /// Whether network access is permitted.
@@ -141,7 +141,7 @@ impl ProjectContext {
                 let lock_dir = manifest_path
                     .parent()
                     .filter(|dir| !dir.as_os_str().is_empty())
-                    .unwrap_or(Path::new("."));
+                    .unwrap_or_else(|| Path::new("."));
                 let lock_path = lock_dir.join("pm.lock");
                 Ok(Self {
                     manifest_path,
