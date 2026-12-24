@@ -2609,7 +2609,7 @@ checksum = "f6b464fbc74e149a392436b17d523f769e057cb6877f6a5c4618bc6f11800548"
 
 [[package]]
 name = "pm-cli"
-version = "0.0.3"
+version = "0.0.4"
 dependencies = [
  "anyhow",
  "clap",
@@ -2629,7 +2629,7 @@ dependencies = [
 
 [[package]]
 name = "pm-core"
-version = "0.0.3"
+version = "0.0.4"
 dependencies = [
  "indoc",
  "insta",
@@ -2642,7 +2642,7 @@ dependencies = [
 
 [[package]]
 name = "pm-fetch"
-version = "0.0.3"
+version = "0.0.4"
 dependencies = [
  "base64 0.22.1",
  "ctl-fixture",
@@ -2669,7 +2669,7 @@ dependencies = [
 
 [[package]]
 name = "pm-store"
-version = "0.0.3"
+version = "0.0.4"
 dependencies = [
  "blake3",
  "ctl-fixture",
