@@ -166,3 +166,16 @@ pub fn assets() -> Projection {
 pub fn builtins() -> Vec<Projection> {
     vec![nu(), kiban(), skills(), assets()]
 }
+
+#[cfg(test)]
+mod tests {
+    use super::{EnvMode, env_mode_from_preset};
+
+    #[test]
+    fn maps_all_preset_env_modes_and_falls_back_to_set() {
+        assert_eq!(env_mode_from_preset("set"), EnvMode::Set);
+        assert_eq!(env_mode_from_preset("append"), EnvMode::Append);
+        assert_eq!(env_mode_from_preset("prepend"), EnvMode::Prepend);
+        assert_eq!(env_mode_from_preset("unknown"), EnvMode::Set);
+    }
+}

@@ -200,13 +200,13 @@ fn loads_yaml_and_json_manifests_via_pm_sdk() {
     let root = suite.scenario("sdk-multi-format");
     let yaml_path = root.file(
         "pm.yaml",
-        indoc! {r#"
+        indoc! {r"
             packages:
               demo:
                 source: packslip:github.com/example/demo
                 version: 1.0.0
                 projection: nu
-        "#},
+        "},
     );
     let yaml_manifest = load_manifest(&yaml_path).expect("yaml manifest loads");
     assert_eq!(yaml_manifest.packages["demo"].projection, "nu");

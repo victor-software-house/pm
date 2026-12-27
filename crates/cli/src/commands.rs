@@ -378,3 +378,26 @@ fn stringify_path_map(vars: &BTreeMap<String, PathBuf>) -> BTreeMap<String, Stri
         .map(|(key, path)| (key.clone(), path.display().to_string()))
         .collect()
 }
+
+#[cfg(test)]
+mod tests {
+    use pm_core::CoreError;
+    use pm_sdk::fetch::FetchError;
+    use pm_store::StoreError;
+    use rstest::rstest;
+
+    use super::{SdkError, map_sdk_error};
+
+    #[rstest]
+    #[case::usage(SdkError::usage("bad arg"))]
+    #[case::runtime(SdkError::runtime("net down"))]
+    #[case::core(SdkError::Core(CoreError::InvalidPin {
+        package: "demo".to_owned(),
+        reason: "missing version".to_owned(),
+    }))]
+    #[case::store(SdkError::Store(StoreError::MissingHome))]
+    #[case::fetch(SdkError::Fetch(FetchError::BackendDisabled { scheme: "git" }))]
+    fn maps_every_sdk_error_variant(#[case] err: SdkError) {
+        assert!(!map_sdk_error(err).to_string().is_empty());
+    }
+}
