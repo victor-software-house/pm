@@ -39,7 +39,7 @@
 //! - [`lifecycle`] handles init, sync checks, add and remove edits, outdated
 //!   checks, and updates.
 //! - [`edit`] edits `pm.toml` with `toml_edit` and keeps comments intact.
-//! - [`env`] merges project and global bindings and prints shell exports.
+//! - [`mod@env`] merges project and global bindings and prints shell exports.
 
 #[doc(no_inline)]
 pub use pm_core as core;
