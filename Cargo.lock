@@ -425,7 +425,6 @@ dependencies = [
  "clap",
  "clap_complete",
  "ctl-agents",
- "ctl-input",
  "ctl-layout",
  "ctl-macros",
  "ctl-term",
@@ -2583,12 +2582,11 @@ dependencies = [
  "insta",
  "mimalloc",
  "pm-core",
- "pm-fetch",
+ "pm-sdk",
  "pm-store",
  "rstest",
  "serde",
  "serde_json",
- "toml_edit",
 ]
 
 [[package]]
@@ -2629,6 +2627,23 @@ dependencies = [
  "tempfile",
  "thiserror",
  "tokio",
+]
+
+[[package]]
+name = "pm-sdk"
+version = "0.0.4"
+dependencies = [
+ "ctl-fixture",
+ "ctl-input",
+ "indoc",
+ "pm-core",
+ "pm-fetch",
+ "pm-store",
+ "rstest",
+ "serde",
+ "serde_json",
+ "thiserror",
+ "toml_edit",
 ]
 
 [[package]]

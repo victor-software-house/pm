@@ -51,8 +51,8 @@ This change belongs to [PM-001][tasks].
 [nupm]: https://github.com/nushell/nupm
 [packslip]: https://packslip.dev
 [tasks]: ../../../../tasks.yaml
-[pm-core]: ../../../../crates/pm-core/src/lib.rs
-[pm-store]: ../../../../crates/pm-store/src/lib.rs
-[pm-fetch]: ../../../../crates/pm-fetch/src/lib.rs
-[pm-cli]: ../../../../crates/pm-cli/src/main.rs
+[pm-core]: https://github.com/victor-software-house/pm/blob/404c806/crates/pm-core/src/lib.rs
+[pm-store]: https://github.com/victor-software-house/pm/blob/404c806/crates/pm-store/src/lib.rs
+[pm-fetch]: https://github.com/victor-software-house/pm/blob/404c806/crates/pm-fetch/src/lib.rs
+[pm-cli]: https://github.com/victor-software-house/pm/blob/404c806/crates/pm-cli/src/main.rs
 [ctl-core]: https://github.com/victor-software-house/ctl-core

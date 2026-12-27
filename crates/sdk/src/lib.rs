@@ -1,0 +1,81 @@
+//! Workspace SDK and facade for `pm`.
+//!
+//! `pm-sdk` re-exports [`core`], [`store`], and [`fetch`].
+//! It exposes the sync workspace flows that `pm` uses.
+//! Callers can find manifests, lock and sync roots, edit `pm.toml`, check store
+//! trees, and print shell exports.
+//!
+//! ## Quick start
+//!
+//! ```no_run
+//! use pm_sdk::{
+//!     LiveBackend, LockMode, ManifestLookup, OfflineMode, PlacementChoice, ProfileTarget,
+//!     ProjectContext, SdkError, load_manifest, sync_workspace,
+//! };
+//!
+//! let ctx = ProjectContext::discover(
+//!     ProfileTarget::Project(None),
+//!     ManifestLookup::RequireExisting,
+//! )?;
+//! let manifest = load_manifest(&ctx.manifest_path)?;
+//! let backend = LiveBackend::new(&ctx);
+//! let outcome = sync_workspace(
+//!     &ctx,
+//!     &manifest,
+//!     LockMode::Locked,
+//!     OfflineMode::Offline,
+//!     PlacementChoice::FromManifest,
+//!     &backend,
+//! )?;
+//! println!("linked {} mounts", outcome.root.links.len());
+//! # Ok::<(), SdkError>(())
+//! ```
+//!
+//! ## Modules
+//!
+//! - [`context`] finds project or global `pm.toml` and `pm.lock` paths.
+//! - [`workspace`] runs lock, sync, mount, path, list, and store checks over
+//!   [`WorkspaceBackend`].
+//! - [`lifecycle`] handles init, sync checks, add and remove edits, outdated
+//!   checks, and updates.
+//! - [`edit`] edits `pm.toml` with `toml_edit` and keeps comments intact.
+//! - [`env`] merges project and global bindings and prints shell exports.
+
+#[doc(no_inline)]
+pub use pm_core as core;
+#[doc(no_inline)]
+pub use pm_fetch as fetch;
+#[doc(no_inline)]
+pub use pm_store as store;
+
+pub mod context;
+pub mod edit;
+pub mod env;
+pub mod error;
+pub mod lifecycle;
+pub mod workspace;
+
+pub use context::{
+    LockMode, ManifestLookup, OfflineMode, PlacementChoice, ProfileTarget, ProjectContext,
+    discover_store_paths, load_lockfile, load_manifest, load_optional_lockfile,
+};
+pub use edit::{
+    AddPackageSpec, StagedManifest, resolve_package_key, stage_add_package, stage_remove_package,
+    stage_update_versions, write_text_atomic,
+};
+pub use env::{
+    EnvOutcome, EnvShell, GlobalProfileMode, flatten_bindings, format_env_bindings,
+    merge_env_bindings, resolve_env,
+};
+pub use error::SdkError;
+pub use lifecycle::{
+    DryRunMode, InitOptions, InitOutcome, OutdatedEntry, OutdatedOutcome, OverwriteMode,
+    PackageStatus, SyncCheckOutcome, UpdateEntry, UpdateOutcome, UpdateStatus, add_package,
+    check_workspace, commit_manifest_change, init_manifest, outdated_packages, remove_package,
+    update_packages,
+};
+pub use workspace::{
+    ListEntry, ListOutcome, LiveBackend, LockOutcome, PathQuery, StorePresence, SyncOutcome,
+    VerifyEntry, VerifyOutcome, WorkspaceBackend, inspect_active_mounts, list_packages,
+    lock_workspace, resolve_path, sync_workspace, verify_workspace,
+};

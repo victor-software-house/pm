@@ -16,17 +16,22 @@ publisher = "none"
 # Workspace crates release together at one version, and root Cargo.toml pins
 # each internal crate to that exact version.
 [patterns.pm-core-requirement]
-match = 'pm-core = { path = "crates/pm-core", version = "={version}", default-features = false }'
+match = 'pm-core = { path = "crates/core", version = "={version}", default-features = false }'
 occurrences = "once"
 whole_line = true
 
 [patterns.pm-fetch-requirement]
-match = 'pm-fetch = { path = "crates/pm-fetch", version = "={version}", default-features = false }'
+match = 'pm-fetch = { path = "crates/fetch", version = "={version}", default-features = false }'
+occurrences = "once"
+whole_line = true
+
+[patterns.pm-sdk-requirement]
+match = 'pm-sdk = { path = "crates/sdk", version = "={version}", default-features = false }'
 occurrences = "once"
 whole_line = true
 
 [patterns.pm-store-requirement]
-match = 'pm-store = { path = "crates/pm-store", version = "={version}", default-features = false }'
+match = 'pm-store = { path = "crates/store", version = "={version}", default-features = false }'
 occurrences = "once"
 whole_line = true
 
@@ -36,6 +41,7 @@ package = "pm"
 patterns = [
   "pm-core-requirement",
   "pm-fetch-requirement",
+  "pm-sdk-requirement",
   "pm-store-requirement",
 ]
 
