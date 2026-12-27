@@ -27,13 +27,17 @@ Tracked as [PM-001][tasks].
 
 - [x] 4.1 Wire `pm` commands (`lock`, `sync`, `add`, `remove`, `env`, `path`, `list`, `verify`, `store`) on [`ctl-core`][ctl-core] with `--locked`, `--offline`, `--local`, and `--global`.
   Verify: tests prove offline `--locked` sync, drift failure, `pm verify`, custom roots, and `nu -n` `use <mount>/<mod>` via `pm env --shell nu`.
-- [ ] 4.2 Add `verctl` release config (`.ctl/ver.yaml` and `packslip.sigstore.json` for `linux-x64-musl`, `linux-arm64-musl`, `darwin-arm64`) for `0.0.1`.
+- [x] 4.2 Add `verctl` release config (`.config/ver.toml` and `packslip.sigstore.json` for `linux-x64-musl`, `linux-arm64-musl`, `darwin-arm64`) for `0.0.1`.
   Verify: release dry-run prints a valid plan and `verify / Verify` passes.
+  Evidence (2026-12-26 UTC): Activated in [commit `7d47056`][c-7d47056] and shipped in [`v0.0.1`][v001] through [`v0.0.4`][v004].
 
-[tasks]: ../../../tasks.yaml
-[pm-core]: ../../../crates/pm-core/src/lib.rs
-[pm-store]: ../../../crates/pm-store/src/lib.rs
-[pm-fetch]: ../../../crates/pm-fetch/src/lib.rs
+[tasks]: ../../../../tasks.yaml
+[pm-core]: ../../../../crates/pm-core/src/lib.rs
+[pm-store]: ../../../../crates/pm-store/src/lib.rs
+[pm-fetch]: ../../../../crates/pm-fetch/src/lib.rs
 [unixd-os]: https://github.com/victor-software-house/unixd
 [packslip]: https://packslip.dev
 [ctl-core]: https://github.com/victor-software-house/ctl-core
+[c-7d47056]: https://github.com/victor-software-house/pm/commit/7d47056
+[v001]: https://github.com/victor-software-house/pm/releases/tag/v0.0.1
+[v004]: https://github.com/victor-software-house/pm/releases/tag/v0.0.4

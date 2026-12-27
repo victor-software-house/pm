@@ -151,8 +151,8 @@ projection = "schemas"
 - `pm --global` (`-g`) targets `$XDG_CONFIG_HOME/pm/pm.toml` and `$XDG_CONFIG_HOME/pm/pm.lock` using the same store.
 - `pm-cli` uses [`ctl-core`][ctl-core] open formats (`pretty`, `json`, `tsv`) and exit codes (`0` ok, `1` check or runtime error, `2` usage or manifest error).
 
-[tasks]: ../../../tasks.yaml
-[readme]: ../../../README.md
+[tasks]: ../../../../tasks.yaml
+[readme]: ../../../../README.md
 [kiban]: https://github.com/victor-software-house/kiban
 [ctl-core]: https://github.com/victor-software-house/ctl-core
 [packslip]: https://packslip.dev
