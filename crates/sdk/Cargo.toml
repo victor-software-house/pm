@@ -14,17 +14,31 @@ autotests = false
 all-features = true
 rustdoc-args = ["--cap-lints", "warn"]
 
+[features]
+default = ["toml"]
+toml = ["dep:ctl-input", "ctl-input/toml", "pm-core/toml"]
+yaml = ["dep:ctl-input", "ctl-input/yaml", "pm-core/yaml"]
+json = ["dep:ctl-input", "ctl-input/json", "pm-core/json"]
+all-formats = ["toml", "yaml", "json"]
+tar = ["pm-store/tar"]
+gzip = ["pm-store/gzip"]
+xz = ["pm-store/xz"]
+zstd = ["pm-store/zstd"]
+zip = ["pm-store/zip"]
+archives = ["tar", "gzip", "xz", "zstd", "zip", "pm-store/archives"]
+http = ["pm-fetch/http"]
+packslip = ["pm-fetch/packslip"]
+tuf-root = ["packslip", "pm-fetch/tuf-root"]
+oci = ["pm-fetch/oci"]
+git = ["pm-fetch/git"]
+all-sources = ["http", "packslip", "tuf-root", "oci", "git", "pm-fetch/all-sources"]
+full = ["all-formats", "archives", "all-sources"]
+
 [dependencies]
-ctl-input = { workspace = true, features = ["toml"] }
+ctl-input = { workspace = true, optional = true }
 indoc.workspace = true
 pm-core.workspace = true
-pm-fetch = { workspace = true, features = [
-  "git",
-  "http",
-  "oci",
-  "packslip",
-  "tuf-root",
-] }
+pm-fetch.workspace = true
 pm-store.workspace = true
 serde.workspace = true
 serde_json.workspace = true

@@ -15,7 +15,7 @@ all-features = true
 rustdoc-args = ["--cap-lints", "warn"]
 
 [features]
-default = ["git", "http", "oci", "packslip", "tuf-root"]
+default = []
 git = ["dep:gix", "dep:tempfile"]
 http = ["dep:reqwest"]
 oci = [
@@ -23,14 +23,22 @@ oci = [
   "dep:docker_credential",
   "dep:oci-spec",
   "dep:serde",
+  "pm-store/archives",
 ]
-packslip = ["dep:jiff", "dep:packslip", "dep:serde", "dep:sigstore-trust-root"]
+packslip = [
+  "dep:jiff",
+  "dep:packslip",
+  "dep:serde",
+  "dep:sigstore-trust-root",
+  "pm-store/archives",
+]
 tuf-root = [
   "dep:tokio",
   "packslip",
   "packslip/trust-root",
   "sigstore-trust-root?/tuf",
 ]
+all-sources = ["git", "http", "oci", "packslip", "tuf-root"]
 
 [dependencies]
 base64 = { workspace = true, optional = true }

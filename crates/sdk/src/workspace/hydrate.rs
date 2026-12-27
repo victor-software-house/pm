@@ -7,10 +7,9 @@ use pm_core::{
     CoreError, LockedPackage, Lockfile, Manifest, PackageSource, Projection, ProjectionRegistry,
     ResolvedPackage,
 };
-use pm_fetch::{
-    FetchContext, FetchOptions, LogPolicy, MirrorConfig, OciCredentials, OciTransport, PinPolicy,
-    TrustRootSource, TufMode,
-};
+use pm_fetch::{FetchContext, FetchOptions, MirrorConfig, PinPolicy};
+#[cfg(feature = "tuf-root")]
+use pm_fetch::{TrustRootSource, TufMode};
 use pm_store::{CommitOutcome, ProjectionMount, StorePaths};
 
 use crate::context::{OfflineMode, ProjectContext, load_lockfile};
@@ -59,6 +58,21 @@ pub(super) fn sync_from_existing_lock(
     Ok((lockfile, projections, fetched_count))
 }
 
+pub(crate) fn build_fetch_options<'a>(
+    mirror: &'a MirrorConfig,
+    pin_policy: PinPolicy,
+    tuf_cache: &'a Path,
+) -> FetchOptions<'a> {
+    let _ = tuf_cache;
+    let opts = FetchOptions::new(mirror, pin_policy);
+    #[cfg(feature = "tuf-root")]
+    let opts = opts.with_trust_root(TrustRootSource::TufCached {
+        cache_path: tuf_cache,
+        mode: TufMode::Online,
+    });
+    opts
+}
+
 fn hydrate_missing_locked_trees(
     ctx: &ProjectContext,
     manifest: &Manifest,
@@ -74,17 +88,7 @@ fn hydrate_missing_locked_trees(
         &manifest.settings.url_replacements,
     );
     let tuf_cache = ctx.tuf_cache_path();
-    let options = FetchOptions {
-        mirror: &mirror,
-        pin_policy: PinPolicy::Locked,
-        log_policy: LogPolicy::RequireLog,
-        trust_root: TrustRootSource::TufCached {
-            cache_path: &tuf_cache,
-            mode: TufMode::Online,
-        },
-        oci_transport: OciTransport::HttpsOnly,
-        oci_credentials: OciCredentials::DockerConfig,
-    };
+    let options = build_fetch_options(&mirror, PinPolicy::Locked, &tuf_cache);
     let fetch_ctx = FetchContext {
         transport,
         store,

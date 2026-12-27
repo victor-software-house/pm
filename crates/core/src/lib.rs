@@ -1,8 +1,17 @@
 //! Pure domain model for `pm`.
 //!
 //! This crate contains the data types, validation rules, and graph solver that
-//! `pm-store`, `pm-fetch`, and `pm-cli` share. It performs no disk, network,
-//! archive, or async I/O.
+//! `pm-store`, `pm-fetch`, `pm-sdk`, and `pm-cli` share.
+//! It performs no disk, network, archive, or async I/O.
+//!
+//! ## Cargo features
+//!
+//! - `toml` (default): line-accurate TOML parsing via `ctl-input`.
+//! - `yaml`: opt-in YAML manifest parsing via `ctl-input`.
+//! - `json`: opt-in JSON manifest parsing via `ctl-input`.
+//! - `all-formats`: enables `toml`, `yaml`, and `json`.
+
+#![cfg_attr(docsrs, feature(doc_cfg))]
 //!
 //! # Architecture
 //!

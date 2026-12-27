@@ -3,6 +3,7 @@
 use std::path::{Path, PathBuf};
 use std::{env, fs};
 
+#[cfg(any(feature = "toml", feature = "yaml", feature = "json"))]
 use ctl_input::{ConfigSearch, Input, LocatedConfig};
 use pm_core::{LayoutMode, Lockfile, Manifest};
 use pm_store::{RootPlacement, StorePaths};
@@ -115,23 +116,8 @@ impl ProjectContext {
                 let cwd = env::current_dir().map_err(|err| {
                     SdkError::runtime(format!("failed to read working directory: {err}"))
                 })?;
-                let (manifest_path, project_root) = match (manifest_override.as_deref(), lookup) {
-                    (Some(_), _) | (None, ManifestLookup::RequireExisting) => {
-                        Input::resolve_config(
-                            manifest_override.as_deref(),
-                            &cwd,
-                            "pm",
-                            ConfigSearch::project(),
-                        )
-                        .map_err(|err| SdkError::usage(err.to_string()))?
-                        .into_parts()
-                    }
-                    (None, ManifestLookup::DefaultInCwd) => {
-                        Input::locate_config(&cwd, "pm", ConfigSearch::project())
-                            .map_err(|err| SdkError::usage(err.to_string()))?
-                            .map_or_else(|| (cwd.join("pm.toml"), cwd), LocatedConfig::into_parts)
-                    }
-                };
+                let (manifest_path, project_root) =
+                    discover_project_manifest(manifest_override.as_deref(), &cwd, lookup)?;
                 let lock_dir = manifest_path
                     .parent()
                     .filter(|dir| !dir.as_os_str().is_empty())
@@ -180,14 +166,85 @@ impl ProjectContext {
 /// Returns [`SdkError::Usage`] if the file cannot be opened, parsed, or fails
 /// manifest validation.
 pub fn load_manifest(path: &Path) -> Result<Manifest, SdkError> {
-    let input = Input::open(path).map_err(|err| SdkError::usage(err.to_string()))?;
-    let manifest: Manifest = input
-        .parse()
-        .map_err(|err| SdkError::usage(err.to_string()))?;
-    manifest
-        .validate()
-        .map_err(|err| SdkError::usage(format!("invalid manifest {}: {err}", path.display())))?;
-    Ok(manifest)
+    #[cfg(any(feature = "toml", feature = "yaml", feature = "json"))]
+    {
+        let input = Input::open(path).map_err(|err| SdkError::usage(err.to_string()))?;
+        let manifest: Manifest = input
+            .parse()
+            .map_err(|err| SdkError::usage(err.to_string()))?;
+        manifest.validate().map_err(|err| {
+            SdkError::usage(format!("invalid manifest {}: {err}", path.display()))
+        })?;
+        Ok(manifest)
+    }
+    #[cfg(not(any(feature = "toml", feature = "yaml", feature = "json")))]
+    {
+        let raw = fs::read_to_string(path)
+            .map_err(|err| SdkError::usage(format!("failed to read {}: {err}", path.display())))?;
+        Manifest::parse(&raw)
+            .map_err(|err| SdkError::usage(format!("invalid manifest {}: {err}", path.display())))
+    }
+}
+
+#[cfg(any(feature = "toml", feature = "yaml", feature = "json"))]
+fn discover_project_manifest(
+    manifest_override: Option<&Path>,
+    cwd: &Path,
+    lookup: ManifestLookup,
+) -> Result<(PathBuf, PathBuf), SdkError> {
+    match (manifest_override, lookup) {
+        (Some(_), _) | (None, ManifestLookup::RequireExisting) => {
+            Ok(
+                Input::resolve_config(manifest_override, cwd, "pm", ConfigSearch::project())
+                    .map_err(|err| SdkError::usage(err.to_string()))?
+                    .into_parts(),
+            )
+        }
+        (None, ManifestLookup::DefaultInCwd) => {
+            Ok(Input::locate_config(cwd, "pm", ConfigSearch::project())
+                .map_err(|err| SdkError::usage(err.to_string()))?
+                .map_or_else(
+                    || (cwd.join("pm.toml"), cwd.to_path_buf()),
+                    LocatedConfig::into_parts,
+                ))
+        }
+    }
+}
+
+#[cfg(not(any(feature = "toml", feature = "yaml", feature = "json")))]
+fn discover_project_manifest(
+    manifest_override: Option<&Path>,
+    cwd: &Path,
+    lookup: ManifestLookup,
+) -> Result<(PathBuf, PathBuf), SdkError> {
+    if let Some(explicit) = manifest_override {
+        let root = explicit
+            .parent()
+            .map_or_else(|| cwd.to_path_buf(), Path::to_path_buf);
+        return Ok((explicit.to_path_buf(), root));
+    }
+    let mut cursor = Some(cwd);
+    while let Some(dir) = cursor {
+        let config_path = dir.join(".config").join("pm.toml");
+        if config_path.is_file() {
+            return Ok((config_path, dir.to_path_buf()));
+        }
+        let root_path = dir.join("pm.toml");
+        if root_path.is_file() {
+            return Ok((root_path, dir.to_path_buf()));
+        }
+        if dir.join(".git").exists() {
+            break;
+        }
+        cursor = dir.parent();
+    }
+    match lookup {
+        ManifestLookup::DefaultInCwd => Ok((cwd.join("pm.toml"), cwd.to_path_buf())),
+        ManifestLookup::RequireExisting => Err(SdkError::usage(format!(
+            "no pm.toml found from {}",
+            cwd.display()
+        ))),
+    }
 }
 
 /// Reads and validates `pm.lock`, returning `None` if the file does not exist.

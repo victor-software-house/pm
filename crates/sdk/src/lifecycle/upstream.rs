@@ -1,14 +1,14 @@
 //! Upstream checks and pin helpers for updates.
 
 use pm_core::{Lockfile, Manifest, PackageSource, ResolvedPackage};
-use pm_fetch::{
-    FetchContext, FetchOptions, LatestVersion, LogPolicy, MirrorConfig, OciCredentials,
-    OciTransport, PinPolicy, TrustRootSource, TufMode, is_newer_semver,
-};
+#[cfg(feature = "packslip")]
+use pm_fetch::is_newer_semver;
+use pm_fetch::{FetchContext, LatestVersion, MirrorConfig, PinPolicy};
 
 use crate::context::ProjectContext;
 use crate::error::SdkError;
 use crate::workspace::WorkspaceBackend;
+use crate::workspace::hydrate::build_fetch_options;
 
 #[derive(Debug, Clone, Copy)]
 pub(super) enum SourceScheme {
@@ -85,17 +85,7 @@ pub(super) fn check_upstream_versions(
         &manifest.settings.url_replacements,
     );
     let tuf_cache = ctx.tuf_cache_path();
-    let options = FetchOptions {
-        mirror: &mirror,
-        pin_policy: PinPolicy::AllowResolve,
-        log_policy: LogPolicy::RequireLog,
-        trust_root: TrustRootSource::TufCached {
-            cache_path: &tuf_cache,
-            mode: TufMode::Online,
-        },
-        oci_transport: OciTransport::HttpsOnly,
-        oci_credentials: OciCredentials::DockerConfig,
-    };
+    let options = build_fetch_options(&mirror, PinPolicy::AllowResolve, &tuf_cache);
     let transport = backend.transport()?;
     let fetch_ctx = FetchContext {
         transport,
@@ -159,7 +149,16 @@ pub(super) fn check_upstream_versions(
             LatestVersion::Pinned => (current.clone(), true, false),
             LatestVersion::Resolved(latest_ver) => {
                 let outdated = match source_scheme {
-                    SourceScheme::Packslip => is_newer_semver(&latest_ver, &current),
+                    SourceScheme::Packslip => {
+                        #[cfg(feature = "packslip")]
+                        {
+                            is_newer_semver(&latest_ver, &current)
+                        }
+                        #[cfg(not(feature = "packslip"))]
+                        {
+                            latest_ver != current
+                        }
+                    }
                     SourceScheme::Git => latest_ver != current,
                     SourceScheme::Oci => false,
                 };

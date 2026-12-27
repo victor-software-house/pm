@@ -3,6 +3,20 @@
 //! `pm-store` is sync and avoids HTTP, TLS, Sigstore, and async runtimes.
 //! Tools such as linters and editors can link it with a small crate graph.
 //!
+//! ## Cargo features
+//!
+//! - `default`: none (folder ingest, raw files, hashing, symlink roots, and
+//!   garbage collection (GC) with no codec crates).
+//! - `tar`: uncompressed POSIX `.tar` archive extraction.
+//! - `gzip`: `.tar.gz` / `.tgz` extraction (enables `tar`).
+//! - `xz`: `.tar.xz` / `.txz` extraction (enables `tar`).
+//! - `zstd`: `.tar.zst` / `.tzst` extraction (enables `tar`).
+//! - `zip`: `.zip` archive extraction.
+//! - `archives`: enables all archive codecs (`tar`, `gzip`, `xz`, `zstd`,
+//!   `zip`).
+
+#![cfg_attr(docsrs, feature(doc_cfg))]
+//!
 //! # Architecture
 //!
 //! - [`TreeStore`] is the abstract store trait. [`FsStore`] is the disk

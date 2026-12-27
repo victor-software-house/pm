@@ -1,27 +1,28 @@
 //! Workspace lock, sync, inspection, listing, path lookup, and verification.
 
-mod hydrate;
+pub(crate) mod hydrate;
 #[cfg(test)]
 mod tests;
 
+#[cfg(feature = "http")]
 use std::cell::OnceCell;
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 
 use pm_core::{CoreError, LockedPackage, Lockfile, Manifest, ProjectionRegistry, resolve_graph};
-use pm_fetch::{
-    FetchContext, FetchEngine, FetchOptions, HttpTransport, LogPolicy, MirrorConfig,
-    OciCredentials, OciTransport, PinPolicy, ReqwestTransport, SourceFetcher, TrustRootSource,
-    TufMode,
-};
+use pm_fetch::{FetchContext, HttpTransport, MirrorConfig, PinPolicy, SourceFetcher};
+#[cfg(feature = "http")]
+use pm_fetch::{FetchEngine, ReqwestTransport};
+#[cfg(feature = "http")]
+use pm_store::FsStore;
 use pm_store::{
-    CommitOutcome, FsStore, MaterializedRoot, ProjectionMount, TreeStore, materialize_root,
+    CommitOutcome, MaterializedRoot, ProjectionMount, TreeStore, materialize_root,
     resolve_root_path, verify_tree,
 };
 
 use self::hydrate::{
-    build_projection_mounts, collect_projections_from_store, read_nested_manifest,
-    sync_from_existing_lock,
+    build_fetch_options, build_projection_mounts, collect_projections_from_store,
+    read_nested_manifest, sync_from_existing_lock,
 };
 use crate::context::{
     LockMode, OfflineMode, PlacementChoice, ProjectContext, load_lockfile, load_manifest,
@@ -46,6 +47,7 @@ pub trait WorkspaceBackend {
 
 /// Default live [`WorkspaceBackend`] backed by [`FsStore`], [`FetchEngine`],
 /// and a lazily initialized [`ReqwestTransport`].
+#[cfg(feature = "http")]
 #[derive(Debug)]
 pub struct LiveBackend {
     store: FsStore,
@@ -53,6 +55,7 @@ pub struct LiveBackend {
     transport: OnceCell<ReqwestTransport>,
 }
 
+#[cfg(feature = "http")]
 impl LiveBackend {
     /// Creates a live backend targeting `ctx.paths`.
     #[must_use]
@@ -65,6 +68,7 @@ impl LiveBackend {
     }
 }
 
+#[cfg(feature = "http")]
 impl WorkspaceBackend for LiveBackend {
     fn store(&self) -> &dyn TreeStore {
         &self.store
@@ -225,17 +229,7 @@ pub fn lock_workspace(
         &manifest.settings.url_replacements,
     );
     let tuf_cache = ctx.tuf_cache_path();
-    let options = FetchOptions {
-        mirror: &mirror,
-        pin_policy: PinPolicy::AllowResolve,
-        log_policy: LogPolicy::RequireLog,
-        trust_root: TrustRootSource::TufCached {
-            cache_path: &tuf_cache,
-            mode: TufMode::Online,
-        },
-        oci_transport: OciTransport::HttpsOnly,
-        oci_credentials: OciCredentials::DockerConfig,
-    };
+    let options = build_fetch_options(&mirror, PinPolicy::AllowResolve, &tuf_cache);
     let fetch_ctx = FetchContext {
         transport,
         store,

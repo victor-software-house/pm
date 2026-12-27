@@ -8,9 +8,11 @@
 //! ## Quick start
 //!
 //! ```no_run
+//! # #[cfg(feature = "http")]
+//! # fn example() -> Result<(), pm_sdk::SdkError> {
 //! use pm_sdk::{
 //!     LiveBackend, LockMode, ManifestLookup, OfflineMode, PlacementChoice, ProfileTarget,
-//!     ProjectContext, SdkError, load_manifest, sync_workspace,
+//!     ProjectContext, load_manifest, sync_workspace,
 //! };
 //!
 //! let ctx = ProjectContext::discover(
@@ -28,7 +30,8 @@
 //!     &backend,
 //! )?;
 //! println!("linked {} mounts", outcome.root.links.len());
-//! # Ok::<(), SdkError>(())
+//! # Ok(())
+//! # }
 //! ```
 //!
 //! ## Modules
@@ -40,6 +43,17 @@
 //!   checks, and updates.
 //! - [`edit`] edits `pm.toml` with `toml_edit` and keeps comments intact.
 //! - [`mod@env`] merges project and global bindings and prints shell exports.
+
+//! ## Cargo features
+//!
+//! - `toml` (default): TOML manifest discovery and parsing via `ctl-input`.
+//! - `yaml`, `json`, `all-formats`: opt-in YAML and JSON manifest formats.
+//! - `tar`, `gzip`, `xz`, `zstd`, `zip`, `archives`: opt-in `pm-store` codecs.
+//! - `http`, `packslip`, `tuf-root`, `oci`, `git`, `all-sources`: opt-in
+//!   `pm-fetch` transports and source backends (`LiveBackend` requires `http`).
+//! - `full`: enables `all-formats`, `archives`, and `all-sources`.
+
+#![cfg_attr(docsrs, feature(doc_cfg))]
 
 #[doc(no_inline)]
 pub use pm_core as core;
@@ -74,8 +88,10 @@ pub use lifecycle::{
     check_workspace, commit_manifest_change, init_manifest, outdated_packages, remove_package,
     update_packages,
 };
+#[cfg(feature = "http")]
+pub use workspace::LiveBackend;
 pub use workspace::{
-    ListEntry, ListOutcome, LiveBackend, LockOutcome, PathQuery, StorePresence, SyncOutcome,
-    VerifyEntry, VerifyOutcome, WorkspaceBackend, inspect_active_mounts, list_packages,
-    lock_workspace, resolve_path, sync_workspace, verify_workspace,
+    ListEntry, ListOutcome, LockOutcome, PathQuery, StorePresence, SyncOutcome, VerifyEntry,
+    VerifyOutcome, WorkspaceBackend, inspect_active_mounts, list_packages, lock_workspace,
+    resolve_path, sync_workspace, verify_workspace,
 };

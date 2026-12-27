@@ -2,6 +2,14 @@
 
 use std::collections::BTreeMap;
 
+#[cfg(any(feature = "toml", feature = "yaml", feature = "json"))]
+use ctl_input::Input;
+#[cfg(feature = "json")]
+use ctl_input::JSON;
+#[cfg(feature = "toml")]
+use ctl_input::TOML;
+#[cfg(feature = "yaml")]
+use ctl_input::YAML;
 use regex_lite::Regex;
 use serde::{Deserialize, Serialize};
 
@@ -117,6 +125,57 @@ impl Manifest {
     /// collide on `(projection, mount)`.
     pub fn parse(input: &str) -> Result<Self, CoreError> {
         let manifest: Self = toml::from_str(input).map_err(CoreError::ManifestParse)?;
+        manifest.validate()?;
+        Ok(manifest)
+    }
+
+    /// Parses and validates TOML manifest text with `ctl-input` line spans.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`CoreError::ManifestInput`] on TOML syntax or schema errors, or
+    /// another [`CoreError`] variant on domain validation failure.
+    #[cfg(feature = "toml")]
+    pub fn parse_toml(input: &str) -> Result<Self, CoreError> {
+        let doc = Input::new_with_format("pm.toml", input, &TOML);
+        let manifest: Self = doc.parse().map_err(|err| CoreError::ManifestInput {
+            format: "toml",
+            detail: err.to_string(),
+        })?;
+        manifest.validate()?;
+        Ok(manifest)
+    }
+
+    /// Parses and validates YAML manifest text with `ctl-input` line spans.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`CoreError::ManifestInput`] on YAML syntax or schema errors, or
+    /// another [`CoreError`] variant on domain validation failure.
+    #[cfg(feature = "yaml")]
+    pub fn parse_yaml(input: &str) -> Result<Self, CoreError> {
+        let doc = Input::new_with_format("pm.yaml", input, &YAML);
+        let manifest: Self = doc.parse().map_err(|err| CoreError::ManifestInput {
+            format: "yaml",
+            detail: err.to_string(),
+        })?;
+        manifest.validate()?;
+        Ok(manifest)
+    }
+
+    /// Parses and validates JSON manifest text with `ctl-input` line spans.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`CoreError::ManifestInput`] on JSON syntax or schema errors, or
+    /// another [`CoreError`] variant on domain validation failure.
+    #[cfg(feature = "json")]
+    pub fn parse_json(input: &str) -> Result<Self, CoreError> {
+        let doc = Input::new_with_format("pm.json", input, &JSON);
+        let manifest: Self = doc.parse().map_err(|err| CoreError::ManifestInput {
+            format: "json",
+            detail: err.to_string(),
+        })?;
         manifest.validate()?;
         Ok(manifest)
     }

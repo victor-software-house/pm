@@ -347,3 +347,94 @@ fn parses_and_roundtrips_custom_projection_env_mode(
     let reparsed = Manifest::parse(&encoded).expect("re-encoded manifest parses");
     assert_eq!(reparsed.projections["schemas"].env_mode, expected);
 }
+
+#[cfg(feature = "toml")]
+#[test]
+fn parses_toml_manifest_with_ctl_input() {
+    let raw = indoc! {r#"
+        [packages.demo]
+        source = "packslip:github.com/example/demo"
+        version = "1.0.0"
+        projection = "nu"
+    "#};
+    let manifest = Manifest::parse_toml(raw).expect("toml parses via ctl-input");
+    assert_eq!(manifest.packages["demo"].version.as_deref(), Some("1.0.0"));
+
+    let err = Manifest::parse_toml(indoc! {r#"
+        [packages.demo]
+        unknown_key = 1
+    "#})
+    .expect_err("unknown key fails");
+    assert!(
+        matches!(
+            err,
+            CoreError::ManifestInput {
+                format: "toml",
+                detail: _,
+            }
+        ),
+        "{err}"
+    );
+}
+
+#[cfg(feature = "yaml")]
+#[test]
+fn parses_yaml_manifest_with_ctl_input() {
+    let raw = indoc! {r#"
+        packages:
+          demo:
+            source: packslip:github.com/example/demo
+            version: 1.0.0
+            projection: nu
+    "#};
+    let manifest = Manifest::parse_yaml(raw).expect("yaml parses via ctl-input");
+    assert_eq!(manifest.packages["demo"].version.as_deref(), Some("1.0.0"));
+
+    let err = Manifest::parse_yaml(indoc! {r#"
+        packages:
+          demo:
+            bad_key: true
+    "#})
+    .expect_err("unknown yaml key fails");
+    assert!(
+        matches!(
+            err,
+            CoreError::ManifestInput {
+                format: "yaml",
+                detail: _,
+            }
+        ),
+        "{err}"
+    );
+}
+
+#[cfg(feature = "json")]
+#[test]
+fn parses_json_manifest_with_ctl_input() {
+    let raw = indoc! {r#"
+        {
+          "packages": {
+            "demo": {
+              "source": "packslip:github.com/example/demo",
+              "version": "1.0.0",
+              "projection": "nu"
+            }
+          }
+        }
+    "#};
+    let manifest = Manifest::parse_json(raw).expect("json parses via ctl-input");
+    assert_eq!(manifest.packages["demo"].version.as_deref(), Some("1.0.0"));
+
+    let err = Manifest::parse_json(r#"{"packages":{"demo":{"bad_key":1}}}"#)
+        .expect_err("unknown json key fails");
+    assert!(
+        matches!(
+            err,
+            CoreError::ManifestInput {
+                format: "json",
+                detail: _,
+            }
+        ),
+        "{err}"
+    );
+}
