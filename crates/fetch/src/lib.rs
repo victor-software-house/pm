@@ -1,6 +1,9 @@
 //! Verified source fetchers for `pm`.
 //!
-//! `pm-fetch` keeps traits separate from concrete adapters.
+//! `pm-fetch` keeps traits separate from concrete adapters and sets
+//! `default = []` so callers opt in only to the backends they need.
+
+#![cfg_attr(docsrs, feature(doc_cfg))]
 //!
 //! # Abstractions
 //!

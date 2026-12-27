@@ -2,16 +2,25 @@
 //! `tar.xz`, `zip`, local dir).
 
 use std::fs::{self, File};
-use std::io::{self, Read as _, Seek};
+#[cfg(any(feature = "tar", feature = "zip"))]
+use std::io;
+#[cfg(feature = "zip")]
+use std::io::Read as _;
+#[cfg(feature = "zip")]
+use std::io::Seek;
 use std::os::unix::fs::{PermissionsExt as _, symlink};
 use std::path::{Path, PathBuf};
 
+#[cfg(feature = "tar")]
 use tar::Archive as TarArchive;
+#[cfg(feature = "zip")]
 use zip::ZipArchive;
 
+#[cfg(any(feature = "tar", feature = "zip"))]
+use super::safety::sanitize_archive_path;
 use super::safety::{
     ExtractBudget, apply_exec_mode, copy_bounded, create_safe_dir_all, prepare_parent_for_write,
-    sanitize_archive_path, validate_safe_symlink,
+    validate_safe_symlink,
 };
 use crate::error::StoreError;
 
@@ -81,6 +90,7 @@ fn has_tar_ext(path: &Path, ext: Option<&str>, suffix: &str) -> bool {
             .is_some_and(|e| e.eq_ignore_ascii_case("tar"))
 }
 
+#[cfg(feature = "tar")]
 pub(super) fn extract_tar_stream<R: io::Read>(
     reader: R,
     dest_root: &Path,
@@ -151,6 +161,7 @@ pub(super) fn extract_tar_stream<R: io::Read>(
     Ok(())
 }
 
+#[cfg(feature = "zip")]
 pub(super) fn extract_zip_reader<R: io::Read + Seek>(
     reader: R,
     dest_root: &Path,

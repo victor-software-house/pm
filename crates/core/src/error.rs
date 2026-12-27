@@ -11,6 +11,15 @@ pub enum CoreError {
     #[error("invalid manifest: {0}")]
     ManifestParse(#[source] TomlDeError),
 
+    /// Failed to parse a manifest through `ctl-input` with line spans.
+    #[error("invalid {format} manifest: {detail}")]
+    ManifestInput {
+        /// Format label (`toml`, `yaml`, or `json`).
+        format: &'static str,
+        /// Line-accurate diagnostic rendered by `ctl-input`.
+        detail: String,
+    },
+
     /// Failed to encode `pm.toml` or `pm.lock`.
     #[error("failed to encode TOML: {0}")]
     TomlEncode(#[source] TomlSerError),

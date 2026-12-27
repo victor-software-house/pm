@@ -29,7 +29,7 @@ ctl-core = { workspace = true, features = [
   "usage",
 ] }
 pm-core.workspace = true
-pm-sdk.workspace = true
+pm-sdk = { workspace = true, features = ["full"] }
 pm-store.workspace = true
 serde.workspace = true
 

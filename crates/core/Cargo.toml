@@ -14,7 +14,15 @@ autotests = false
 all-features = true
 rustdoc-args = ["--cap-lints", "warn"]
 
+[features]
+default = ["toml"]
+toml = ["dep:ctl-input", "ctl-input/toml"]
+yaml = ["dep:ctl-input", "ctl-input/yaml"]
+json = ["dep:ctl-input", "ctl-input/json"]
+all-formats = ["toml", "yaml", "json"]
+
 [dependencies]
+ctl-input = { workspace = true, optional = true }
 regex-lite.workspace = true
 serde.workspace = true
 thiserror.workspace = true

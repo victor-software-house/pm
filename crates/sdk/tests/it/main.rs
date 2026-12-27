@@ -1,6 +1,8 @@
 //! End-to-end integration tests for `pm-sdk` without invoking `pm-cli`.
 
 use ctl_fixture::suite;
+#[cfg(all(feature = "yaml", feature = "json"))]
+use indoc::indoc;
 use pm_sdk::core::{LockedPackage, ResolvedPackage};
 use pm_sdk::fetch::{
     FetchContext, FetchError, FetchedPackage, HttpResponse, HttpTransport, LatestVersion,
@@ -190,4 +192,30 @@ fn embeds_add_sync_check_verify_list_path_env_and_remove_through_pm_sdk() {
     )
     .expect("remove_package ok");
     assert!(removed.lockfile.packages.is_empty());
+}
+
+#[cfg(all(feature = "yaml", feature = "json"))]
+#[test]
+fn loads_yaml_and_json_manifests_via_pm_sdk() {
+    let suite = suite!();
+    let root = suite.scenario("sdk-multi-format");
+    let yaml_path = root.file(
+        "pm.yaml",
+        indoc! {r#"
+            packages:
+              demo:
+                source: packslip:github.com/example/demo
+                version: 1.0.0
+                projection: nu
+        "#},
+    );
+    let yaml_manifest = load_manifest(&yaml_path).expect("yaml manifest loads");
+    assert_eq!(yaml_manifest.packages["demo"].projection, "nu");
+
+    let json_path = root.file(
+        "pm.json",
+        r#"{"packages":{"demo":{"source":"packslip:github.com/example/demo","version":"1.0.0","projection":"assets"}}}"#,
+    );
+    let json_manifest = load_manifest(&json_path).expect("json manifest loads");
+    assert_eq!(json_manifest.packages["demo"].projection, "assets");
 }

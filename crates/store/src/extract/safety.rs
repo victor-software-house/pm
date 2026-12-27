@@ -3,9 +3,12 @@
 use std::fs::{self, File, Permissions};
 use std::io::{self, ErrorKind, Write as _};
 use std::os::unix::fs::PermissionsExt as _;
-use std::path::{Component, Path, PathBuf};
+#[cfg(any(feature = "tar", feature = "zip"))]
+use std::path::Component;
+use std::path::{Path, PathBuf};
 
 use crate::error::StoreError;
+#[cfg(any(feature = "tar", feature = "zip"))]
 use crate::extract::StripPrefix;
 
 pub(super) const MAX_EXTRACTED_BYTES: u64 = 1024 * 1024 * 1024;
@@ -37,6 +40,7 @@ impl ExtractBudget {
     }
 }
 
+#[cfg(any(feature = "tar", feature = "zip"))]
 pub(super) fn resolve_stripped_root(
     extract_root: &Path,
     strip: StripPrefix,
@@ -59,6 +63,7 @@ pub(super) fn resolve_stripped_root(
     Ok(extract_root.to_path_buf())
 }
 
+#[cfg(any(feature = "tar", feature = "zip"))]
 pub(super) fn sanitize_archive_path(path: &Path, raw: &str) -> Result<Option<PathBuf>, StoreError> {
     if raw.contains('\0') {
         return Err(StoreError::UnsafeArchiveEntry {

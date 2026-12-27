@@ -14,16 +14,25 @@ autotests = false
 all-features = true
 rustdoc-args = ["--cap-lints", "warn"]
 
+[features]
+default = []
+tar = ["dep:tar"]
+gzip = ["tar", "dep:flate2"]
+xz = ["tar", "dep:lzma-rust2"]
+zstd = ["tar", "dep:ruzstd"]
+zip = ["dep:zip"]
+archives = ["tar", "gzip", "xz", "zstd", "zip"]
+
 [dependencies]
 blake3.workspace = true
-flate2.workspace = true
-lzma-rust2.workspace = true
+flate2 = { workspace = true, optional = true }
+lzma-rust2 = { workspace = true, optional = true }
 pm-core.workspace = true
-ruzstd.workspace = true
-tar.workspace = true
+ruzstd = { workspace = true, optional = true }
+tar = { workspace = true, optional = true }
 thiserror.workspace = true
 unixd-os.workspace = true
-zip.workspace = true
+zip = { workspace = true, optional = true }
 
 [dev-dependencies]
 ctl-fixture.workspace = true
@@ -34,6 +43,7 @@ rstest.workspace = true
 [[test]]
 name = "it"
 path = "tests/it/main.rs"
+required-features = ["archives"]
 
 [lints]
 workspace = true

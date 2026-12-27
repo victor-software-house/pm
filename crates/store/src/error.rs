@@ -45,6 +45,15 @@ pub enum StoreError {
         reason: String,
     },
 
+    /// Archive codec was disabled at compile time via Cargo features.
+    #[error("archive format '{format}' requires pm-store feature '{feature}'")]
+    UnsupportedArchiveFormat {
+        /// Archive format label (for example `tar.gz` or `zip`).
+        format: &'static str,
+        /// Required Cargo feature name.
+        feature: &'static str,
+    },
+
     /// Archive exceeded entry count or extracted size cap.
     #[error("archive limit exceeded: {reason}")]
     ArchiveLimitExceeded {
