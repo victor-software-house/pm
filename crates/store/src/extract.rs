@@ -86,6 +86,13 @@ pub fn ingest_archive_bytes(
     format: ArchiveFormat,
     strip: StripPrefix,
 ) -> Result<StoredTree, StoreError> {
+    #[cfg(not(all(
+        feature = "tar",
+        feature = "gzip",
+        feature = "xz",
+        feature = "zstd",
+        feature = "zip"
+    )))]
     ensure_format_enabled(format)?;
     paths.ensure_dirs()?;
     let mut stage = StagingDir::create(&paths.staging)?;
@@ -96,15 +103,19 @@ pub fn ingest_archive_bytes(
             write_regular_file(&file_path, bytes, 0o644)?;
             file_path
         }
-        other => {
+        ArchiveFormat::TarGz
+        | ArchiveFormat::TarZst
+        | ArchiveFormat::TarXz
+        | ArchiveFormat::Tar
+        | ArchiveFormat::Zip => {
             #[cfg(any(feature = "tar", feature = "zip"))]
             {
-                extract_archive_reader(stage.path(), Cursor::new(bytes), other, strip)?
+                extract_archive_reader(stage.path(), Cursor::new(bytes), format, strip)?
             }
             #[cfg(not(any(feature = "tar", feature = "zip")))]
             {
                 let _ = strip;
-                ensure_format_enabled(other)?;
+                ensure_format_enabled(format)?;
                 stage.path().join("payload")
             }
         }
@@ -126,6 +137,13 @@ pub fn ingest_archive_file(
     format: ArchiveFormat,
     strip: StripPrefix,
 ) -> Result<StoredTree, StoreError> {
+    #[cfg(not(all(
+        feature = "tar",
+        feature = "gzip",
+        feature = "xz",
+        feature = "zstd",
+        feature = "zip"
+    )))]
     ensure_format_enabled(format)?;
     paths.ensure_dirs()?;
     let mut stage = StagingDir::create(&paths.staging)?;
@@ -143,17 +161,21 @@ pub fn ingest_archive_file(
                 .map_err(|err| StoreError::io(&file_path, err))?;
             file_path
         }
-        other => {
+        ArchiveFormat::TarGz
+        | ArchiveFormat::TarZst
+        | ArchiveFormat::TarXz
+        | ArchiveFormat::Tar
+        | ArchiveFormat::Zip => {
             #[cfg(any(feature = "tar", feature = "zip"))]
             {
                 let file =
                     File::open(archive_path).map_err(|err| StoreError::io(archive_path, err))?;
-                extract_archive_reader(stage.path(), file, other, strip)?
+                extract_archive_reader(stage.path(), file, format, strip)?
             }
             #[cfg(not(any(feature = "tar", feature = "zip")))]
             {
                 let _ = (archive_path, strip);
-                ensure_format_enabled(other)?;
+                ensure_format_enabled(format)?;
                 stage.path().join("payload")
             }
         }
@@ -162,6 +184,13 @@ pub fn ingest_archive_file(
     commit_staged_payload(paths, &payload, &mut stage)
 }
 
+#[cfg(not(all(
+    feature = "tar",
+    feature = "gzip",
+    feature = "xz",
+    feature = "zstd",
+    feature = "zip"
+)))]
 const fn ensure_format_enabled(format: ArchiveFormat) -> Result<(), StoreError> {
     match format {
         ArchiveFormat::RawFile => Ok(()),
