@@ -1,25 +1,88 @@
 //! Built-in [`Projection`] presets shipped with `pm`.
 //!
-//! Each preset is a plain [`Projection`] value registered by default in
-//! [`crate::ProjectionRegistry`]. Custom `[projections.<name>]` rows use the
-//! exact same code paths.
+//! Preset rows live in `src/assets/presets.toml` and compile into static Rust
+//! constants through `#[derive(bok::Defaults)]` with zero runtime TOML parser
+//! overhead. Custom `[projections.<name>]` entries use the exact same code
+//! paths.
+
+use bok::Defaults;
 
 use super::{EnvMode, LayoutRule, Projection};
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Defaults)]
+#[bok(file = "src/assets/presets.toml", section = "nu", const_defaults)]
+struct NuPreset {
+    name: &'static str,
+    dir: &'static str,
+    resource_prefix: &'static str,
+    env_var: &'static str,
+    env_mode: &'static str,
+    ext: &'static str,
+    entry: &'static str,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Defaults)]
+#[bok(file = "src/assets/presets.toml", section = "kiban", const_defaults)]
+struct KibanPreset {
+    name: &'static str,
+    dir: &'static str,
+    resource_prefix: &'static str,
+    env_var: &'static str,
+    env_mode: &'static str,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Defaults)]
+#[bok(file = "src/assets/presets.toml", section = "skills", const_defaults)]
+struct SkillsPreset {
+    name: &'static str,
+    dir: &'static str,
+    resource_prefix: &'static str,
+    env_var: &'static str,
+    env_mode: &'static str,
+    required: &'static [&'static str],
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Defaults)]
+#[bok(file = "src/assets/presets.toml", section = "assets", const_defaults)]
+struct AssetsPreset {
+    name: &'static str,
+    dir: &'static str,
+    resource_prefix: &'static str,
+    env_var: &'static str,
+    env_mode: &'static str,
+}
+
+const fn env_mode_from_preset(raw: &str) -> EnvMode {
+    match raw.as_bytes() {
+        b"set" => EnvMode::Set,
+        b"append" => EnvMode::Append,
+        b"prepend" => EnvMode::Prepend,
+        _ => panic!("presets.toml env_mode must be 'set', 'append', or 'prepend'"),
+    }
+}
+
+const _: () = {
+    let _ = env_mode_from_preset(NuPreset::DEFAULTS.env_mode);
+    let _ = env_mode_from_preset(KibanPreset::DEFAULTS.env_mode);
+    let _ = env_mode_from_preset(SkillsPreset::DEFAULTS.env_mode);
+    let _ = env_mode_from_preset(AssetsPreset::DEFAULTS.env_mode);
+};
 
 /// Built-in Nushell module preset (`NU_LIB_DIRS`).
 ///
 /// Accepts either a single `.nu` file or a directory containing `mod.nu`.
 #[must_use]
 pub fn nu() -> Projection {
+    let preset = NuPreset::DEFAULTS;
     Projection {
-        name: "nu".to_owned(),
-        dir: "nu".to_owned(),
-        resource_prefix: Some("nu-module".to_owned()),
-        env_var: Some("NU_LIB_DIRS".to_owned()),
-        env_mode: EnvMode::Append,
+        name: preset.name.to_owned(),
+        dir: preset.dir.to_owned(),
+        resource_prefix: Some(preset.resource_prefix.to_owned()),
+        env_var: Some(preset.env_var.to_owned()),
+        env_mode: env_mode_from_preset(preset.env_mode),
         layout: LayoutRule::FileOrEntry {
-            ext: "nu".to_owned(),
-            entry: "mod.nu".to_owned(),
+            ext: preset.ext.to_owned(),
+            entry: preset.entry.to_owned(),
         },
     }
 }
@@ -29,12 +92,13 @@ pub fn nu() -> Projection {
 /// Accepts any directory tree.
 #[must_use]
 pub fn kiban() -> Projection {
+    let preset = KibanPreset::DEFAULTS;
     Projection {
-        name: "kiban".to_owned(),
-        dir: "kiban".to_owned(),
-        resource_prefix: Some("kiban-pack".to_owned()),
-        env_var: Some("KIBAN_PACKS_DIR".to_owned()),
-        env_mode: EnvMode::Set,
+        name: preset.name.to_owned(),
+        dir: preset.dir.to_owned(),
+        resource_prefix: Some(preset.resource_prefix.to_owned()),
+        env_var: Some(preset.env_var.to_owned()),
+        env_mode: env_mode_from_preset(preset.env_mode),
         layout: LayoutRule::Directory,
     }
 }
@@ -44,14 +108,19 @@ pub fn kiban() -> Projection {
 /// Requires a directory containing `SKILL.md`.
 #[must_use]
 pub fn skills() -> Projection {
+    let preset = SkillsPreset::DEFAULTS;
     Projection {
-        name: "skills".to_owned(),
-        dir: "skills".to_owned(),
-        resource_prefix: Some("skill".to_owned()),
-        env_var: Some("PM_SKILLS_DIR".to_owned()),
-        env_mode: EnvMode::Set,
+        name: preset.name.to_owned(),
+        dir: preset.dir.to_owned(),
+        resource_prefix: Some(preset.resource_prefix.to_owned()),
+        env_var: Some(preset.env_var.to_owned()),
+        env_mode: env_mode_from_preset(preset.env_mode),
         layout: LayoutRule::DirectoryWith {
-            required: vec!["SKILL.md".to_owned()],
+            required: preset
+                .required
+                .iter()
+                .map(|entry| (*entry).to_owned())
+                .collect(),
         },
     }
 }
@@ -61,12 +130,13 @@ pub fn skills() -> Projection {
 /// Accepts any file or directory tree.
 #[must_use]
 pub fn assets() -> Projection {
+    let preset = AssetsPreset::DEFAULTS;
     Projection {
-        name: "assets".to_owned(),
-        dir: "assets".to_owned(),
-        resource_prefix: Some("asset".to_owned()),
-        env_var: Some("PM_ASSETS_DIR".to_owned()),
-        env_mode: EnvMode::Set,
+        name: preset.name.to_owned(),
+        dir: preset.dir.to_owned(),
+        resource_prefix: Some(preset.resource_prefix.to_owned()),
+        env_var: Some(preset.env_var.to_owned()),
+        env_mode: env_mode_from_preset(preset.env_mode),
         layout: LayoutRule::Any,
     }
 }

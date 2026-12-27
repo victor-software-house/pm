@@ -10,6 +10,7 @@ mod verify;
 use std::cmp::Ordering;
 use std::fmt::Write as _;
 
+use bok::{Builder, EnumStr, With};
 use jiff::Timestamp;
 use packslip::model::{Statement, list_url, repository, repository_subpath};
 use packslip::sigstore;
@@ -127,7 +128,8 @@ impl SourceFetcher for PackslipFetcher {
 }
 
 /// Controls whether Sigstore log entries (Rekor) are required.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, EnumStr)]
+#[bok(copy)]
 pub enum LogPolicy {
     /// Rejects any bundle with no Rekor log entry.
     #[default]
@@ -137,18 +139,20 @@ pub enum LogPolicy {
 }
 
 /// Verification and transport options for `packslip:` fetches.
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, Builder, With)]
 pub struct PackslipOptions<'a> {
     /// Mirror rewrite rules applied to bundle and artifact download URLs.
     pub mirror: &'a MirrorConfig,
     /// Transparency log requirement policy.
+    #[bok(default)]
     pub log_policy: LogPolicy,
     /// Source for the Sigstore trusted root.
+    #[bok(default)]
     pub trust_root: TrustRootSource<'a>,
 }
 
 /// Request parameters for fetching and verifying a `packslip:` package.
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, Builder, With)]
 pub struct PackslipRequest<'a> {
     /// Canonical project name (`github.com/owner/repo`, `mise.jdx.dev`, etc.).
     pub project: &'a str,
@@ -165,6 +169,7 @@ pub struct PackslipRequest<'a> {
     /// `pm.toml`.
     pub subpath: Option<&'a str>,
     /// Strip top-level folder flag from `pm.toml`.
+    #[bok(default, with = |strip: Option<bool>| strip)]
     pub strip_prefix: Option<bool>,
     /// Optional keyless signer fingerprint pre-pin (`ps1_...`).
     pub fingerprint: Option<&'a str>,

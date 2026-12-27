@@ -59,25 +59,29 @@ mod transport;
 
 pub use crate::error::FetchError;
 pub use crate::fetcher::{
-    FetchContext, FetchEngine, FetchOptions, FetchedPackage, LatestVersion, PinPolicy,
-    SourceFetcher, fetch_package,
+    FetchContext, FetchContextBuilder, FetchEngine, FetchOptions, FetchedPackage, LatestVersion,
+    PinPolicy, SourceFetcher, fetch_context_builder, fetch_package,
 };
 #[cfg(feature = "git")]
 pub use crate::git::{FetchedGit, GitFetcher, fetch_git};
 #[cfg(feature = "http")]
-pub use crate::http::{HttpAuthConfig, ReqwestTransport};
+pub use crate::http::{
+    HttpAuthConfig, HttpAuthConfigBuilder, ReqwestTransport, http_auth_config_builder,
+};
 pub use crate::mirror::{MirrorConfig, MirrorMode};
 #[cfg(feature = "oci")]
 pub use crate::oci::{
-    FetchedOci, OciCredentials, OciFetcher, OciRequest, OciTransport, RegistryCredential, fetch_oci,
+    FetchedOci, OciCredentials, OciFetcher, OciRequest, OciRequestBuilder, OciTransport,
+    RegistryCredential, fetch_oci, oci_request_builder,
 };
 #[cfg(feature = "tuf-root")]
 pub use crate::packslip::TufMode;
 #[cfg(feature = "packslip")]
 pub use crate::packslip::{
-    FetchedPackslip, LogPolicy, PackslipFetcher, PackslipOptions, PackslipRequest,
-    ResolvedReleaseBundle, TrustRootSource, fetch_packslip, fetch_packslip_from_bundle,
-    is_newer_semver, verify_and_resolve_release_list,
+    FetchedPackslip, LogPolicy, PackslipFetcher, PackslipOptions, PackslipOptionsBuilder,
+    PackslipRequest, PackslipRequestBuilder, ResolvedReleaseBundle, TrustRootSource,
+    fetch_packslip, fetch_packslip_from_bundle, is_newer_semver, packslip_options_builder,
+    packslip_request_builder, verify_and_resolve_release_list,
 };
 pub use crate::transport::{
     HttpResponse, HttpTransport, MAX_ARTIFACT_BYTES, MAX_METADATA_BYTES, sha256_hex, sha512_hex,

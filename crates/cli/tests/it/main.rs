@@ -10,9 +10,11 @@ use std::process::Command;
 
 use ctl_fixture::suite;
 use indoc::{formatdoc, indoc};
+use insta::internals::SettingsBindDropGuard;
+use rstest::rstest;
 use serde_json::Value;
 
-use self::common::{TestEnv, assert_ok, make_writable_and_corrupt};
+use self::common::{TestEnv, assert_ok, cli_snapshots, make_writable_and_corrupt};
 
 #[test]
 fn offline_locked_sync_drift_rejection_and_verify_tamper_detection() {
@@ -465,8 +467,10 @@ fn describe_and_skill_surface() {
     assert!(topic.lines().any(|line| line == "# pm skill: projections"));
 }
 
-#[test]
-fn dynamic_completions_resolve_projections_and_packages() {
+#[rstest]
+fn dynamic_completions_resolve_projections_and_packages(
+    #[from(cli_snapshots)] _snapshots: SettingsBindDropGuard,
+) {
     let suite = suite!();
     let env = TestEnv::new(&suite, "completions");
     let (repo_url, sha) =

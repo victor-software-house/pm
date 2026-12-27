@@ -16,6 +16,7 @@ use std::path::{Path, PathBuf};
 use std::process;
 use std::sync::atomic::{AtomicU64, Ordering};
 
+use bok::EnumStr;
 #[cfg(feature = "gzip")]
 use flate2::read::GzDecoder;
 #[cfg(feature = "xz")]
@@ -42,7 +43,8 @@ use crate::paths::StorePaths;
 static STAGE_SEQ: AtomicU64 = AtomicU64::new(1);
 
 /// Controls stripping one shared top folder on archive extract.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, EnumStr)]
+#[bok(copy)]
 pub enum StripPrefix {
     /// Strip one shared top folder when it is the sole entry.
     Auto,
@@ -51,7 +53,8 @@ pub enum StripPrefix {
 }
 
 /// Whether a store commit wrote a fresh tree or reused an existing one.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, EnumStr)]
+#[bok(copy)]
 pub enum CommitOutcome {
     /// Committed a new tree into the store.
     Created,

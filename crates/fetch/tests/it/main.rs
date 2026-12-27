@@ -7,8 +7,7 @@ mod packslip_latest;
 mod packslip_source;
 
 use std::collections::BTreeMap;
-use std::io::{self, Error as IoError, ErrorKind, Read as _, Write as _};
-use std::net::TcpListener;
+use std::io::{self, Error as IoError, ErrorKind};
 use std::sync::Arc;
 use std::thread::{self, JoinHandle};
 
@@ -19,6 +18,7 @@ use packslip::sigstore::key_hint;
 use pm_fetch::{FetchError, HttpResponse, HttpTransport};
 use pm_store::{FsStore, StorePaths};
 use serde_json::{Value, json};
+use tiny_http::{Header, Response, Server};
 
 pub(crate) fn test_store_in(root: &Root<'_>) -> (StorePaths, FsStore) {
     let paths = StorePaths::from_roots(
@@ -210,7 +210,7 @@ impl Drop for MockHttpServer {
 
 type RouteHandler = dyn Fn(&str, &BTreeMap<String, String>) -> MockResponse + Send + Sync;
 
-/// Starts a local HTTP server that answers `expected_requests` calls.
+/// Starts a local `tiny_http` server that answers `expected_requests` calls.
 pub(crate) fn spawn_http_server<F>(
     expected_requests: usize,
     handler: F,
@@ -218,59 +218,38 @@ pub(crate) fn spawn_http_server<F>(
 where
     F: Fn(&str, &BTreeMap<String, String>) -> MockResponse + Send + Sync + 'static,
 {
-    let listener = TcpListener::bind("127.0.0.1:0")?;
-    let addr = listener.local_addr()?;
+    let server = Server::http("127.0.0.1:0")
+        .map_err(|err| IoError::other(format!("failed to bind tiny_http server: {err}")))?;
+    let addr = server
+        .server_addr()
+        .to_ip()
+        .ok_or_else(|| IoError::other("tiny_http server bound without IP address"))?;
     let host_port = format!("127.0.0.1:{}", addr.port());
     let base_url = format!("http://{host_port}");
     let handler: Arc<RouteHandler> = Arc::new(handler);
 
     let handle = thread::spawn(move || {
         for _ in 0..expected_requests {
-            let Ok((mut stream, _)) = listener.accept() else {
+            let Ok(request) = server.recv() else {
                 break;
             };
-            let mut buf = [0_u8; 8192];
-            let Ok(read) = stream.read(&mut buf) else {
-                break;
-            };
-            let req_text = String::from_utf8_lossy(&buf[..read]);
-            let mut lines = req_text.lines();
-            let path = lines
-                .next()
-                .and_then(|line| line.split_whitespace().nth(1))
-                .unwrap_or("/");
+            let path = request.url().to_owned();
             let mut headers = BTreeMap::new();
-            for line in lines {
-                if line.is_empty() {
-                    break;
-                }
-                if let Some((name, val)) = line.split_once(':') {
-                    headers.insert(name.trim().to_ascii_lowercase(), val.trim().to_owned());
-                }
+            for header in request.headers() {
+                headers.insert(
+                    header.field.as_str().as_str().to_ascii_lowercase(),
+                    header.value.as_str().to_owned(),
+                );
             }
 
-            let resp = handler(path, &headers);
-            let reason = match resp.status {
-                200 => "OK",
-                401 => "Unauthorized",
-                404 => "Not Found",
-                _ => "Error",
-            };
-            let mut wire = format!(
-                "HTTP/1.1 {} {reason}\r\nContent-Length: {}\r\nConnection: close\r\n",
-                resp.status,
-                resp.body.len()
-            );
-            for (k, v) in &resp.headers {
-                wire.push_str(k);
-                wire.push_str(": ");
-                wire.push_str(v);
-                wire.push_str("\r\n");
+            let resp = handler(&path, &headers);
+            let mut http_resp = Response::from_data(resp.body).with_status_code(resp.status);
+            for (name, value) in &resp.headers {
+                if let Ok(header) = Header::from_bytes(name.as_bytes(), value.as_bytes()) {
+                    http_resp.add_header(header);
+                }
             }
-            wire.push_str("\r\n");
-            let _ = stream.write_all(wire.as_bytes());
-            let _ = stream.write_all(&resp.body);
-            let _ = stream.flush();
+            let _ = request.respond(http_resp);
         }
     });
 

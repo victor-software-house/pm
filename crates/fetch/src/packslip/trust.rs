@@ -9,6 +9,8 @@ use std::fs::{self, OpenOptions};
 use std::path::Path;
 
 #[cfg(feature = "tuf-root")]
+use bok::EnumStr;
+#[cfg(feature = "tuf-root")]
 use jiff::Timestamp;
 use packslip::sigstore;
 #[cfg(feature = "tuf-root")]
@@ -23,7 +25,8 @@ use crate::error::FetchError;
 
 /// Controls whether a cached trust root may use the network.
 #[cfg(feature = "tuf-root")]
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, EnumStr)]
+#[bok(copy)]
 pub enum TufMode {
     /// Refresh from the Sigstore trust repository and update the cache.
     #[default]

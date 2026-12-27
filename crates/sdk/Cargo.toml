@@ -35,6 +35,7 @@ all-sources = ["http", "packslip", "tuf-root", "oci", "git", "pm-fetch/all-sourc
 full = ["all-formats", "archives", "all-sources"]
 
 [dependencies]
+bok = { workspace = true, features = ["builder", "enum-str", "with"] }
 ctl-input = { workspace = true, optional = true }
 indoc.workspace = true
 pm-core.workspace = true

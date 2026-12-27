@@ -9,6 +9,7 @@ use std::cell::OnceCell;
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 
+use bok::EnumStr;
 use pm_core::{CoreError, LockedPackage, Lockfile, Manifest, ProjectionRegistry, resolve_graph};
 use pm_fetch::{FetchContext, HttpTransport, MirrorConfig, PinPolicy, SourceFetcher};
 #[cfg(feature = "http")]
@@ -118,7 +119,8 @@ pub struct SyncOutcome {
 }
 
 /// Store presence status for one listed package.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, EnumStr)]
+#[bok(copy)]
 pub enum StorePresence {
     /// Tree exists in the local store.
     Present,
@@ -126,18 +128,6 @@ pub enum StorePresence {
     Missing,
     /// Package is declared in `pm.toml` with no `pm.lock`.
     Unlocked,
-}
-
-impl StorePresence {
-    /// Returns the canonical status label.
-    #[must_use]
-    pub const fn as_str(self) -> &'static str {
-        match self {
-            Self::Present => "present",
-            Self::Missing => "missing",
-            Self::Unlocked => "unlocked",
-        }
-    }
 }
 
 /// One package row produced by [`list_packages`].

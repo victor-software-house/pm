@@ -8,6 +8,7 @@ use std::io::Read as _;
 use std::time::Duration;
 use std::{env, fmt};
 
+use bok::{Builder, With};
 use reqwest::Url;
 use reqwest::blocking::Client;
 use reqwest::redirect::Policy as RedirectPolicy;
@@ -39,7 +40,7 @@ fn url_origin(url: &Url) -> (String, Option<String>, Option<u16>) {
 }
 
 /// Host-scoped authentication tokens for private releases and mirrors.
-#[derive(Clone, Default, PartialEq, Eq)]
+#[derive(Clone, Default, PartialEq, Eq, Builder, With)]
 pub struct HttpAuthConfig {
     /// Bearer token sent only to `github.com` and `api.github.com`.
     pub github_token: Option<String>,

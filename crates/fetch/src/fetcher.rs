@@ -8,6 +8,7 @@
 
 use std::fmt;
 
+use bok::{Builder, EnumStr, With};
 use pm_core::{LockedPackage, PackageSource, ResolvedPackage};
 use pm_store::{StoredTree, TreeStore};
 
@@ -22,7 +23,8 @@ use crate::packslip::{LogPolicy, PackslipFetcher, TrustRootSource};
 use crate::transport::HttpTransport;
 
 /// Controls whether mutable refs (tags, branches) are allowed.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, EnumStr)]
+#[bok(copy)]
 pub enum PinPolicy {
     /// Rejects non-SHA Git revisions and unpinned OCI tags (`--locked`).
     #[default]
@@ -105,6 +107,7 @@ impl<'a> FetchOptions<'a> {
 }
 
 /// Injectable dependencies passed to every [`SourceFetcher`].
+#[derive(Builder, With)]
 pub struct FetchContext<'a> {
     /// Abstract sync HTTP client.
     pub transport: &'a dyn HttpTransport,
