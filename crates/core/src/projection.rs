@@ -3,6 +3,7 @@
 use std::collections::BTreeMap;
 use std::fmt;
 
+use bok::{Builder, EnumStr, With};
 use serde::de::{Error as DeError, MapAccess, Visitor};
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
@@ -177,8 +178,9 @@ impl Serialize for LayoutRule {
 }
 
 /// How `pm env` writes a projection's `env_var`.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, EnumStr)]
 #[serde(rename_all = "kebab-case")]
+#[bok(copy)]
 pub enum EnvMode {
     /// Replace the variable value.
     #[default]
@@ -205,7 +207,7 @@ impl EnvMode {
 ///
 /// Built-in presets (`nu`, `kiban`, `skills`, `assets`) use this same struct.
 /// Repos can add more projections under `[projections.<name>]` in `pm.toml`.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Builder, With)]
 pub struct Projection {
     /// Unique projection name (such as `"nu"` or `"schemas"`).
     pub name: String,
@@ -217,13 +219,15 @@ pub struct Projection {
     pub env_var: Option<String>,
     /// How `pm env` exports `env_var`.
     #[serde(default)]
+    #[bok(default)]
     pub env_mode: EnvMode,
     /// Layout check run on extract and verify.
+    #[bok(default)]
     pub layout: LayoutRule,
 }
 
 /// Manifest declaration under `[projections.<name>]`.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Builder, With)]
 #[serde(deny_unknown_fields)]
 pub struct ProjectionSpec {
     /// Relative folder under the link root.
@@ -236,9 +240,11 @@ pub struct ProjectionSpec {
     pub env_var: Option<String>,
     /// How `pm env` exports `env_var` (defaults to `set`).
     #[serde(default, skip_serializing_if = "EnvMode::is_default")]
+    #[bok(default)]
     pub env_mode: EnvMode,
     /// Layout check run on extract and verify (defaults to `any`).
     #[serde(default)]
+    #[bok(default)]
     pub layout: LayoutRule,
 }
 

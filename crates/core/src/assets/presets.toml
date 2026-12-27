@@ -1,0 +1,32 @@
+# Built-in projection presets compiled into `pm-core` via `#[derive(bok::Defaults)]`.
+
+[nu]
+name = "nu"
+dir = "nu"
+resource_prefix = "nu-module"
+env_var = "NU_LIB_DIRS"
+env_mode = "append"
+ext = "nu"
+entry = "mod.nu"
+
+[kiban]
+name = "kiban"
+dir = "kiban"
+resource_prefix = "kiban-pack"
+env_var = "KIBAN_PACKS_DIR"
+env_mode = "set"
+
+[skills]
+name = "skills"
+dir = "skills"
+resource_prefix = "skill"
+env_var = "PM_SKILLS_DIR"
+env_mode = "set"
+required = ["SKILL.md"]
+
+[assets]
+name = "assets"
+dir = "assets"
+resource_prefix = "asset"
+env_var = "PM_ASSETS_DIR"
+env_mode = "set"

@@ -7,6 +7,7 @@ mod protocol;
 
 use std::fmt;
 
+use bok::{Builder, EnumStr, With};
 use oci_spec::image::Descriptor;
 use pm_core::{LockedPackage, PackageSource, ResolvedPackage, is_valid_sha256_digest};
 use pm_store::{StoredTree, StripPrefix, TreeStore};
@@ -129,7 +130,8 @@ impl SourceFetcher for OciFetcher {
 }
 
 /// Transport scheme policy for OCI registry connections.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, EnumStr)]
+#[bok(copy)]
 pub enum OciTransport {
     /// Require HTTPS for every registry (production default).
     #[default]
@@ -140,21 +142,25 @@ pub enum OciTransport {
 }
 
 /// Request parameters for fetching an OCI artifact into `pm-store`.
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, Builder, With)]
 pub struct OciRequest<'a> {
     /// Registry and repository path (`<registry>/<repo>[:<tag>]`).
     pub reference: &'a str,
     /// Optional pinned manifest digest (`sha256:<64-hex>`).
     pub digest: Option<&'a str>,
     /// Whether extraction strips one shared top folder.
+    #[bok(default = StripPrefix::Auto)]
     pub strip_prefix: StripPrefix,
     /// Controls whether unpinned tags are permitted.
+    #[bok(default)]
     pub pin_policy: PinPolicy,
     /// Transport scheme policy.
+    #[bok(default)]
     pub transport: OciTransport,
     /// Mirror rewrite rules applied to registry and token URLs.
     pub mirror: &'a MirrorConfig,
     /// Credential source for private registries.
+    #[bok(default)]
     pub credentials: OciCredentials<'a>,
 }
 

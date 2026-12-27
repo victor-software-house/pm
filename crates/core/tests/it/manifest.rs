@@ -438,3 +438,44 @@ fn parses_json_manifest_with_ctl_input() {
         "{err}"
     );
 }
+
+#[test]
+fn bok_builders_enums_and_toml_presets_roundtrip() {
+    use std::str::FromStr as _;
+
+    use pm_core::{LayoutMode, PackageSpec, Projection, Settings};
+
+    assert_eq!(LayoutMode::State.as_str(), "state");
+    assert_eq!(LayoutMode::Local.as_str(), "local");
+    assert_eq!(LayoutMode::from_str("local"), Ok(LayoutMode::Local));
+    assert_eq!(EnvMode::Append.as_str(), "append");
+    assert_eq!(EnvMode::from_str("prepend"), Ok(EnvMode::Prepend));
+
+    let settings = Settings::default()
+        .with_layout(LayoutMode::Local)
+        .with_mirrors([("https://github.com/org/", "https://mirror.example/gh/")]);
+    assert_eq!(settings.layout, LayoutMode::Local);
+    assert_eq!(settings.mirrors.len(), 1);
+
+    let spec = PackageSpec::builder()
+        .source("packslip:github.com/example/demo")
+        .version("1.2.3")
+        .projection("nu")
+        .mount("demo")
+        .strip_prefix(Some(false))
+        .build();
+    assert!(!spec.should_strip_prefix());
+    assert_eq!(spec.effective_mount("fallback"), "demo");
+
+    let custom = Projection::builder()
+        .name("schemas")
+        .dir("schemas")
+        .env_var("PM_SCHEMAS_DIR")
+        .env_mode(EnvMode::Prepend)
+        .build();
+    assert_eq!(custom.env_mode, EnvMode::Prepend);
+
+    let builtins = presets::builtins();
+    let names: Vec<&str> = builtins.iter().map(|proj| proj.name.as_str()).collect();
+    assert_eq!(names, vec!["nu", "kiban", "skills", "assets"]);
+}

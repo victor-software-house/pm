@@ -4,6 +4,7 @@ use std::collections::BTreeSet;
 use std::fs;
 use std::path::{Path, PathBuf};
 
+use bok::EnumStr;
 use pm_core::is_valid_hex_hash64;
 use unixd_os::lock::KeyLockGuard;
 
@@ -12,7 +13,8 @@ use crate::hash::{remove_readonly_tree, tree_size_bytes};
 use crate::paths::StorePaths;
 
 /// Controls whether [`store_gc`] previews or deletes unreferenced trees.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, EnumStr)]
+#[bok(copy)]
 pub enum GcMode {
     /// Report what would be removed without touching disk.
     DryRun,

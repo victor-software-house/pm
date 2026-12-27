@@ -6,6 +6,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::{env, fs, process};
 
+use bok::{Getters, With};
 use unixd_os::private::{
     PathError, ensure_private_dir as ensure_unixd_private_dir, sync_dir, sync_file_barrier,
 };
@@ -15,7 +16,7 @@ use crate::error::StoreError;
 static ATOMIC_WRITE_SEQ: AtomicU64 = AtomicU64::new(1);
 
 /// Resolved filesystem paths used by `pm-store`.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, With, Getters)]
 pub struct StorePaths {
     /// Content-addressed read-only trees (`store/<tree_blake3>`).
     pub store: PathBuf,

@@ -8,6 +8,21 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
 use ctl_fixture::{Root, Suite, TestRepo};
+use insta::Settings;
+use insta::internals::SettingsBindDropGuard;
+use rstest::fixture;
+
+/// Shared `insta` snapshot settings masking dynamic SHAs, BLAKE3 hashes, and
+/// loopback ports for CLI tests.
+#[fixture]
+pub(crate) fn cli_snapshots() -> SettingsBindDropGuard {
+    let mut settings = Settings::clone_current();
+    settings.add_filter(r"\b[0-9a-f]{64}\b", "<blake3>");
+    settings.add_filter(r"\b[0-9a-f]{40}\b", "<sha>");
+    settings.add_filter(r"127\.0\.0\.1:\d+", "127.0.0.1:<port>");
+    settings.set_omit_expression(true);
+    settings.bind_to_scope()
+}
 
 /// Isolated project, store, state, and config directories for one scenario.
 pub(crate) struct TestEnv<'suite> {

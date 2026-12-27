@@ -10,6 +10,7 @@ use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 use std::{env, fs};
 
+use bok::{Builder, EnumStr, With};
 use indoc::formatdoc;
 use pm_core::{LayoutMode, Manifest};
 
@@ -29,32 +30,38 @@ use crate::error::SdkError;
 use crate::workspace::{SyncOutcome, WorkspaceBackend, sync_workspace};
 
 /// Whether an existing manifest may be overwritten by [`init_manifest`].
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, EnumStr)]
+#[bok(copy)]
 pub enum OverwriteMode {
     /// Fail when a manifest already exists.
+    #[default]
     RefuseExisting,
     /// Overwrite an existing manifest.
     Force,
 }
 
 /// Whether an update previews changes or applies them to disk.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, EnumStr)]
+#[bok(copy)]
 pub enum DryRunMode {
     /// Apply changes to `pm.toml`, `pm.lock`, and symlink roots.
+    #[default]
     Apply,
     /// Report planned updates without modifying disk.
     DryRun,
 }
 
 /// Options for [`init_manifest`].
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Builder, With)]
 pub struct InitOptions {
     /// Write `.config/pm.toml` instead of `pm.toml` when using the default
     /// project target.
     pub config_dir: bool,
     /// Initial layout mode written into `[settings]`.
+    #[bok(default)]
     pub layout: LayoutMode,
     /// Whether to overwrite an existing manifest.
+    #[bok(default)]
     pub overwrite: OverwriteMode,
 }
 
@@ -85,7 +92,8 @@ impl SyncCheckOutcome {
 }
 
 /// Upstream freshness status for one package in [`OutdatedOutcome`].
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, EnumStr)]
+#[bok(copy)]
 pub enum PackageStatus {
     /// Package is pinned to an immutable digest or commit.
     Pinned,
@@ -93,18 +101,6 @@ pub enum PackageStatus {
     Outdated,
     /// Package matches upstream.
     UpToDate,
-}
-
-impl PackageStatus {
-    /// Returns the canonical status label.
-    #[must_use]
-    pub const fn as_str(self) -> &'static str {
-        match self {
-            Self::Pinned => "pinned",
-            Self::Outdated => "outdated",
-            Self::UpToDate => "up-to-date",
-        }
-    }
 }
 
 /// One row of [`OutdatedOutcome`].
@@ -130,7 +126,8 @@ pub struct OutdatedOutcome {
 }
 
 /// Outcome status for one package in [`UpdateOutcome`].
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, EnumStr)]
+#[bok(copy)]
 pub enum UpdateStatus {
     /// Package is pinned and skipped.
     Pinned,
@@ -140,19 +137,6 @@ pub enum UpdateStatus {
     Updated,
     /// Package already matched upstream.
     UpToDate,
-}
-
-impl UpdateStatus {
-    /// Returns the canonical status label.
-    #[must_use]
-    pub const fn as_str(self) -> &'static str {
-        match self {
-            Self::Pinned => "pinned",
-            Self::WouldUpdate => "would-update",
-            Self::Updated => "updated",
-            Self::UpToDate => "up-to-date",
-        }
-    }
 }
 
 /// One row of [`UpdateOutcome`].
@@ -225,10 +209,7 @@ pub fn init_manifest(target: ProfileTarget, options: InitOptions) -> Result<Init
         }
     }
 
-    let layout_str = match options.layout {
-        LayoutMode::Local => "local",
-        LayoutMode::State => "state",
-    };
+    let layout_str = options.layout.as_str();
     let content = formatdoc! {r#"
         # pm package manifest.
         [settings]

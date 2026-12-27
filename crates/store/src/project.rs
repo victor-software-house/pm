@@ -7,6 +7,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::{fs, process};
 
+use bok::{Builder, With};
 use pm_core::{EnvMode, Projection};
 use unixd_os::lock::KeyLockGuard;
 
@@ -18,7 +19,7 @@ use crate::paths::{StorePaths, canonical_or_abs, path_hash32};
 static GEN_SEQ: AtomicU64 = AtomicU64::new(1);
 
 /// One mounted package projected into a symlink root.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Builder, With)]
 pub struct ProjectionMount {
     /// Target projection metadata.
     pub projection: Projection,

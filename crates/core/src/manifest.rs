@@ -2,6 +2,7 @@
 
 use std::collections::BTreeMap;
 
+use bok::{Builder, EnumStr, With};
 #[cfg(any(feature = "toml", feature = "yaml", feature = "json"))]
 use ctl_input::Input;
 #[cfg(feature = "json")]
@@ -18,8 +19,9 @@ use crate::projection::{ProjectionRegistry, ProjectionSpec, normalize_safe_rel_p
 use crate::source::{PackageSource, is_valid_git_commit_sha};
 
 /// Where symlink roots live on disk.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, EnumStr)]
 #[serde(rename_all = "kebab-case")]
+#[bok(copy)]
 pub enum LayoutMode {
     /// Under `$XDG_STATE_HOME/pm/env/<manifest-hash>/`.
     #[default]
@@ -29,7 +31,7 @@ pub enum LayoutMode {
 }
 
 /// Top-level `[settings]` table in `pm.toml`.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, With)]
 #[serde(deny_unknown_fields)]
 pub struct Settings {
     /// Symlink root mode (`state` default or `local`).
@@ -37,14 +39,16 @@ pub struct Settings {
     pub layout: LayoutMode,
     /// Upstream prefix to mirror prefix map.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    #[bok(iter_into)]
     pub mirrors: BTreeMap<String, String>,
     /// Literal prefix or `regex:<pattern>` URL replacement rules.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    #[bok(iter_into)]
     pub url_replacements: BTreeMap<String, String>,
 }
 
 /// One package entry under `[packages.<key>]` in `pm.toml`.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Builder, With)]
 #[serde(deny_unknown_fields)]
 pub struct PackageSpec {
     /// Origin URI (`packslip:...`, `oci:...`, or `git:...`).
@@ -68,6 +72,7 @@ pub struct PackageSpec {
     pub subpath: Option<String>,
     /// Strip one shared top folder on extract (default `true`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[bok(default, with = |strip: Option<bool>| strip)]
     pub strip_prefix: Option<bool>,
     /// Optional keyless `packslip` signer fingerprint pin (`ps1_<26 base32>`).
     #[serde(default, skip_serializing_if = "Option::is_none")]

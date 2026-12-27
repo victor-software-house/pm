@@ -119,19 +119,20 @@ pub(crate) fn execute(cli: Cli) -> Result<Report> {
 }
 
 fn run_init(target: ProfileTarget, args: &InitArgs) -> Result<InitReport> {
-    let options = InitOptions {
-        config_dir: args.config_dir,
-        layout: if args.local { LayoutMode::Local } else { LayoutMode::State },
-        overwrite: if args.force { OverwriteMode::Force } else { OverwriteMode::RefuseExisting },
-    };
+    let mut options = InitOptions::default()
+        .with_layout(if args.local { LayoutMode::Local } else { LayoutMode::State })
+        .with_overwrite(if args.force {
+            OverwriteMode::Force
+        } else {
+            OverwriteMode::RefuseExisting
+        });
+    if args.config_dir {
+        options = options.with_config_dir();
+    }
     let outcome = init_manifest(target, options).map_err(map_sdk_error)?;
-    let layout = match outcome.layout {
-        LayoutMode::Local => "local",
-        LayoutMode::State => "state",
-    };
     Ok(InitReport {
         manifest_path: outcome.manifest_path.display().to_string(),
-        layout: layout.to_owned(),
+        layout: outcome.layout.as_str().to_owned(),
         created: true,
     })
 }

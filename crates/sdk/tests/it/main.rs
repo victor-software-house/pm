@@ -101,12 +101,12 @@ fn embeds_add_sync_check_verify_list_path_env_and_remove_through_pm_sdk() {
         &root.join("state"),
         &root.join("config"),
     );
-    let ctx = ProjectContext {
-        manifest_path: proj.join("pm.toml"),
-        lock_path: proj.join("pm.lock"),
-        project_root: proj,
-        paths: paths.clone(),
-    };
+    let ctx = ProjectContext::builder()
+        .manifest_path(proj.join("pm.toml"))
+        .lock_path(proj.join("pm.lock"))
+        .project_root(proj)
+        .paths(paths.clone())
+        .build();
     let source_dir = root.dir("fixture-nu-mod");
     root.file("fixture-nu-mod/mod.nu", "export def greet [] { 'hi' }\n");
     let backend = StubBackend {
@@ -116,19 +116,12 @@ fn embeds_add_sync_check_verify_list_path_env_and_remove_through_pm_sdk() {
     };
 
     let sha = "a".repeat(40);
-    let spec = AddPackageSpec {
-        source: "git:https://github.com/example/demo.git".to_owned(),
-        projection: "nu".to_owned(),
-        name: Some("demo".to_owned()),
-        version: None,
-        rev: Some(sha),
-        mount: None,
-        resource: None,
-        subpath: None,
-        fingerprint: None,
-        pubkey: None,
-        strip_prefix: None,
-    };
+    let spec = AddPackageSpec::builder()
+        .source("git:https://github.com/example/demo.git")
+        .projection("nu")
+        .name("demo")
+        .rev(sha)
+        .build();
 
     let added = add_package(
         &ctx,
