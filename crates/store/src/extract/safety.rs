@@ -3,9 +3,7 @@
 use std::fs::{self, File, Permissions};
 use std::io::{self, ErrorKind, Write as _};
 use std::os::unix::fs::PermissionsExt as _;
-#[cfg(any(feature = "tar", feature = "zip"))]
-use std::path::Component;
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 
 use crate::error::StoreError;
 #[cfg(any(feature = "tar", feature = "zip"))]
