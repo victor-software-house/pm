@@ -49,7 +49,9 @@ jobs:
       coverage-min-lines: "80"
       coverage-min-regions: "75"
       coverage-min-diff: "85"
-      timeout-minutes: 8
+      coverage-generated-paths: '["skills/pm/SKILL.md"]'
+      timeout-minutes: 15
+      verify-tasks: '["verify:lint", "verify:test", "verify:doc", "verify:features"]'
       build-runner: '["ubuntu-26.04"]'
       read-only-runner: '["ubuntu-26.04"]'
       light-runner: ubuntu-26.04

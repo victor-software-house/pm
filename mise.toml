@@ -78,18 +78,12 @@ OPENSPEC_BUDGETS = "proposal=600 design=2500 tasks=1500 note=60 spec=1200 resear
 [tasks.verify]
 description = "Every offline check this repository runs"
 depends = [
-  "check:toolchain",
-  "format",
-  "lint",
-  "check:features",
-  "test",
-  "test:doc",
-  "doc",
-  "check:docs",
-  "deny",
-  "deps",
+  "verify:static",
+  "verify:lint",
+  "verify:test",
+  "verify:doc",
+  "verify:features",
   "check:versions",
-  "check:repo",
 ]
 
 # mise-tasks/ contains this repository's task fragments and file tasks.

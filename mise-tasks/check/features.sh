@@ -52,11 +52,9 @@ while IFS= read -r pkg; do
     <<<"${metadata}")
 done < <(jq -r '.packages[].name' <<<"${metadata}")
 
-# Check paired flags and the full workspace.
+# Check paired feature combinations.
 for entry in "${COMPOUND_CHECKS[@]}"; do
   pkg="${entry%%:*}"
   feats="${entry#*:}"
   cargo check --locked --package "${pkg}" --no-default-features --features "${feats}"
 done
-
-cargo check --locked --workspace --all-targets --all-features
