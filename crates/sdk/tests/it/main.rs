@@ -12,10 +12,10 @@ use pm_sdk::fetch::{
 };
 use pm_sdk::store::{FsStore, StorePaths, TreeStore};
 use pm_sdk::{
-    AddPackageSpec, EnvShell, GlobalProfileMode, LockMode, OfflineMode, PathQuery, PlacementChoice,
-    ProfileTarget, ProjectContext, SdkError, StorePresence, WorkspaceBackend, add_package,
-    check_workspace, list_packages, load_manifest, remove_package, resolve_env, resolve_path,
-    sync_workspace, verify_workspace,
+    AddPackageSpec, EnvShell, GlobalProfileMode, LockMode, OfflineMode, PackageStatus, PathQuery,
+    PlacementChoice, ProfileTarget, ProjectContext, SdkError, StorePresence, UpdateStatus,
+    WorkspaceBackend, add_package, check_workspace, list_packages, load_manifest, remove_package,
+    resolve_env, resolve_path, sync_workspace, verify_workspace,
 };
 
 struct StubHttp;
@@ -187,6 +187,10 @@ fn embeds_add_sync_check_verify_list_path_env_and_remove_through_pm_sdk() {
     )
     .expect("remove_package ok");
     assert!(removed.lockfile.packages.is_empty());
+
+    assert_eq!(PackageStatus::UpToDate.as_str(), "up-to-date");
+    assert_eq!(UpdateStatus::WouldUpdate.as_str(), "would-update");
+    assert_eq!(UpdateStatus::UpToDate.as_str(), "up-to-date");
 }
 
 #[cfg(all(feature = "yaml", feature = "json"))]

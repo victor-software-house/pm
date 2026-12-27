@@ -1,6 +1,6 @@
 # Release config for pm.
 # Builds macOS and Linux musl archives and signs packslip.sigstore.json.
-# Ships a GitHub Release with no crates.io upload.
+# Publishes all workspace crates to crates.io with OIDC trust.
 
 owners = ["any-victor"]
 
@@ -11,7 +11,11 @@ stage = ["Cargo.lock"]
 [[packages]]
 name = "pm"
 path = "Cargo.toml"
-publisher = "none"
+
+# The required verify job runs `cargo package` on every pull request and
+# merge-queue entry, so the upload skips cargo's second build of it.
+[packages.publish]
+verify = false
 
 # Workspace crates release together at one version, and root Cargo.toml pins
 # each internal crate to that exact version.

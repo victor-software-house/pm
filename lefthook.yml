@@ -112,5 +112,5 @@ pre-push:
   scripts:
     refs.sh:
       runner: sh
-      env: { MISE_ENV: "dev,checks", MISE_DEPS_AUTO: "0", LOCK_MISE_ENV: "dev,checks" }
+      env: { MISE_ENV: "dev,checks", MISE_DEPS_AUTO: "0", LOCK_MISE_ENV: "dev,checks,semver" }
       use_stdin: true

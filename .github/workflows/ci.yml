@@ -44,7 +44,7 @@ jobs:
     with:
       mise-version: 2026.12.18
       advisories: true
-      semver: false
+      semver: true
       coverage: true
       coverage-min-lines: "80"
       coverage-min-regions: "75"
