@@ -52,20 +52,39 @@ struct AssetsPreset {
     env_mode: &'static str,
 }
 
-const fn env_mode_from_preset(raw: &str) -> EnvMode {
+const fn parse_preset_env_mode(raw: &str) -> Option<EnvMode> {
     match raw.as_bytes() {
-        b"set" => EnvMode::Set,
-        b"append" => EnvMode::Append,
-        b"prepend" => EnvMode::Prepend,
-        _ => panic!("presets.toml env_mode must be 'set', 'append', or 'prepend'"),
+        b"set" => Some(EnvMode::Set),
+        b"append" => Some(EnvMode::Append),
+        b"prepend" => Some(EnvMode::Prepend),
+        _ => None,
+    }
+}
+
+const fn env_mode_from_preset(raw: &str) -> EnvMode {
+    match parse_preset_env_mode(raw) {
+        Some(mode) => mode,
+        None => EnvMode::Set,
     }
 }
 
 const _: () = {
-    let _ = env_mode_from_preset(NuPreset::DEFAULTS.env_mode);
-    let _ = env_mode_from_preset(KibanPreset::DEFAULTS.env_mode);
-    let _ = env_mode_from_preset(SkillsPreset::DEFAULTS.env_mode);
-    let _ = env_mode_from_preset(AssetsPreset::DEFAULTS.env_mode);
+    assert!(
+        parse_preset_env_mode(NuPreset::DEFAULTS.env_mode).is_some(),
+        "presets.toml nu.env_mode must be 'set', 'append', or 'prepend'"
+    );
+    assert!(
+        parse_preset_env_mode(KibanPreset::DEFAULTS.env_mode).is_some(),
+        "presets.toml kiban.env_mode must be 'set', 'append', or 'prepend'"
+    );
+    assert!(
+        parse_preset_env_mode(SkillsPreset::DEFAULTS.env_mode).is_some(),
+        "presets.toml skills.env_mode must be 'set', 'append', or 'prepend'"
+    );
+    assert!(
+        parse_preset_env_mode(AssetsPreset::DEFAULTS.env_mode).is_some(),
+        "presets.toml assets.env_mode must be 'set', 'append', or 'prepend'"
+    );
 };
 
 /// Built-in Nushell module preset (`NU_LIB_DIRS`).
