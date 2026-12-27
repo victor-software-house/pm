@@ -31,14 +31,20 @@ use crate::presentation::{
 const USAGE_EXIT_CODE: NonZeroU8 = NonZeroU8::MIN.saturating_add(1);
 
 pub(super) fn map_sdk_error(err: SdkError) -> Error {
-    if err.is_usage() {
-        Error::new(
-            CommandError::new(err.to_string())
+    match err {
+        SdkError::Usage(msg) => Error::new(
+            CommandError::new(msg)
                 .code("usage")
                 .exit_code(USAGE_EXIT_CODE),
-        )
-    } else {
-        Error::new(CommandError::new(err.to_string()).code("runtime"))
+        ),
+        SdkError::Core(inner) => Error::new(
+            CommandError::new(inner.to_string())
+                .code("usage")
+                .exit_code(USAGE_EXIT_CODE),
+        ),
+        SdkError::Runtime(msg) => Error::new(CommandError::new(msg).code("runtime")),
+        SdkError::Store(inner) => Error::new(CommandError::new(inner.to_string()).code("runtime")),
+        SdkError::Fetch(inner) => Error::new(CommandError::new(inner.to_string()).code("runtime")),
     }
 }
 
@@ -279,12 +285,10 @@ fn run_path(ctx: &ProjectContext, args: &PathArgs) -> Result<PathReport> {
     } else {
         PlacementChoice::FromManifest
     };
-    let query = if let Some(proj) = args.projection.as_deref() {
-        PathQuery::Projection(proj)
-    } else if let Some(name) = args.name.as_deref() {
-        PathQuery::Package(name)
-    } else {
-        PathQuery::Root
+    let query = match (args.projection.as_deref(), args.name.as_deref()) {
+        (Some(proj), _) => PathQuery::Projection(proj),
+        (None, Some(name)) => PathQuery::Package(name),
+        (None, None) => PathQuery::Root,
     };
     let path = resolve_path(ctx, placement, query).map_err(map_sdk_error)?;
     Ok(PathReport {
