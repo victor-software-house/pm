@@ -41,17 +41,18 @@ pub struct Settings {
     pub layout: LayoutMode,
     /// Upstream prefix to mirror prefix map.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
-    #[bok(iter_into)]
+    #[bok(iter, into)]
     pub mirrors: BTreeMap<String, String>,
     /// Literal prefix or `regex:<pattern>` URL replacement rules.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
-    #[bok(iter_into)]
+    #[bok(iter, into)]
     pub url_replacements: BTreeMap<String, String>,
 }
 
 /// One package entry under `[packages.<key>]` in `pm.toml`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Builder, With)]
 #[serde(deny_unknown_fields)]
+#[bok(builder(except(strip_prefix)), with(except(strip_prefix)))]
 pub struct PackageSpec {
     /// Origin URI (`packslip:...`, `oci:...`, or `git:...`).
     pub source: String,
@@ -74,7 +75,6 @@ pub struct PackageSpec {
     pub subpath: Option<String>,
     /// Strip one shared top folder on extract (default `true`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[bok(default, with = |strip: Option<bool>| strip)]
     pub strip_prefix: Option<bool>,
     /// Optional keyless `packslip` signer fingerprint pin (`ps1_<26 base32>`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -85,6 +85,14 @@ pub struct PackageSpec {
 }
 
 impl PackageSpec {
+    /// Overrides the optional `strip_prefix` setting (`Some(false)` keeps the
+    /// top-level folder).
+    #[must_use]
+    pub const fn with_strip_prefix(mut self, strip_prefix: Option<bool>) -> Self {
+        self.strip_prefix = strip_prefix;
+        self
+    }
+
     /// Returns whether archive extraction strips one shared top folder.
     #[must_use]
     pub fn should_strip_prefix(&self) -> bool {

@@ -11,6 +11,7 @@ use crate::error::SdkError;
 
 /// Specification for adding or replacing a package in `pm.toml`.
 #[derive(Debug, Clone, PartialEq, Eq, Builder, With)]
+#[bok(builder(except(strip_prefix)), with(except(strip_prefix)))]
 pub struct AddPackageSpec {
     /// Upstream source (`packslip:...`, `oci:...`, or `git:...`).
     pub source: String,
@@ -33,7 +34,6 @@ pub struct AddPackageSpec {
     /// Minisign public key pre-pin for `sigstore-key` bundles.
     pub pubkey: Option<String>,
     /// Override `strip_prefix` (`Some(false)` keeps the top-level folder).
-    #[bok(default, with = |strip: Option<bool>| strip)]
     pub strip_prefix: Option<bool>,
 }
 

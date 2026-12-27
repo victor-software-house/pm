@@ -462,8 +462,8 @@ fn bok_builders_enums_and_toml_presets_roundtrip() {
         .version("1.2.3")
         .projection("nu")
         .mount("demo")
-        .strip_prefix(Some(false))
-        .build();
+        .build()
+        .with_strip_prefix(Some(false));
     assert!(!spec.should_strip_prefix());
     assert_eq!(spec.effective_mount("fallback"), "demo");
 

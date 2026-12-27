@@ -153,6 +153,7 @@ pub struct PackslipOptions<'a> {
 
 /// Request parameters for fetching and verifying a `packslip:` package.
 #[derive(Debug, Clone, Copy, Builder, With)]
+#[bok(builder(except(strip_prefix)), with(except(strip_prefix)))]
 pub struct PackslipRequest<'a> {
     /// Canonical project name (`github.com/owner/repo`, `mise.jdx.dev`, etc.).
     pub project: &'a str,
@@ -169,7 +170,6 @@ pub struct PackslipRequest<'a> {
     /// `pm.toml`.
     pub subpath: Option<&'a str>,
     /// Strip top-level folder flag from `pm.toml`.
-    #[bok(default, with = |strip: Option<bool>| strip)]
     pub strip_prefix: Option<bool>,
     /// Optional keyless signer fingerprint pre-pin (`ps1_...`).
     pub fingerprint: Option<&'a str>,
