@@ -45,6 +45,6 @@ Tracked as [PM-003][tasks].
 [cargo-toml]: ../../../Cargo.toml
 [copier]: ../../../.copier-answers.yml
 [ver-toml]: ../../../.config/ver.toml
-[pm-cli-ws]: ../../../crates/pm-cli/src/workspace.rs
-[presets-rs]: ../../../crates/pm-core/src/projection/presets.rs
-[pm-fetch-tests]: ../../../crates/pm-fetch/tests/it/main.rs
+[pm-cli-ws]: ../../../crates/sdk/src/workspace.rs
+[presets-rs]: ../../../crates/core/src/projection/presets.rs
+[pm-fetch-tests]: ../../../crates/fetch/tests/it/main.rs

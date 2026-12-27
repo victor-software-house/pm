@@ -32,9 +32,9 @@ Tracked as [PM-001][tasks].
   Evidence (2026-12-26 UTC): Activated in [commit `7d47056`][c-7d47056] and shipped in [`v0.0.1`][v001] through [`v0.0.4`][v004].
 
 [tasks]: ../../../../tasks.yaml
-[pm-core]: ../../../../crates/pm-core/src/lib.rs
-[pm-store]: ../../../../crates/pm-store/src/lib.rs
-[pm-fetch]: ../../../../crates/pm-fetch/src/lib.rs
+[pm-core]: https://github.com/victor-software-house/pm/blob/404c806/crates/pm-core/src/lib.rs
+[pm-store]: https://github.com/victor-software-house/pm/blob/404c806/crates/pm-store/src/lib.rs
+[pm-fetch]: https://github.com/victor-software-house/pm/blob/404c806/crates/pm-fetch/src/lib.rs
 [unixd-os]: https://github.com/victor-software-house/unixd
 [packslip]: https://packslip.dev
 [ctl-core]: https://github.com/victor-software-house/ctl-core

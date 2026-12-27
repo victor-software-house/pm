@@ -56,10 +56,10 @@ This change belongs to [PM-003][tasks].
 [cargo-toml]: ../../../Cargo.toml
 [copier]: ../../../.copier-answers.yml
 [ver-toml]: ../../../.config/ver.toml
-[pm-cli-ws]: ../../../crates/pm-cli/src/workspace.rs
-[pm-core-toml]: ../../../crates/pm-core/Cargo.toml
-[pm-store-toml]: ../../../crates/pm-store/Cargo.toml
-[pm-fetch-toml]: ../../../crates/pm-fetch/Cargo.toml
-[pm-fetch-tests]: ../../../crates/pm-fetch/tests/it/main.rs
+[pm-cli-ws]: ../../../crates/sdk/src/workspace.rs
+[pm-core-toml]: ../../../crates/core/Cargo.toml
+[pm-store-toml]: ../../../crates/store/Cargo.toml
+[pm-fetch-toml]: ../../../crates/fetch/Cargo.toml
+[pm-fetch-tests]: ../../../crates/fetch/tests/it/main.rs
 [bok]: https://github.com/victor-software-house/bok
 [ctl-core]: https://github.com/victor-software-house/ctl-core

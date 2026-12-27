@@ -117,7 +117,7 @@ Use [`bok`][bok] `0.0.1` (`default-features = false`) and turn on only the featu
 [readme]: ../../../README.md
 [copier]: ../../../.copier-answers.yml
 [ver-toml]: ../../../.config/ver.toml
-[presets-rs]: ../../../crates/pm-core/src/projection/presets.rs
-[pm-fetch-tests]: ../../../crates/pm-fetch/tests/it/main.rs
+[presets-rs]: ../../../crates/core/src/projection/presets.rs
+[pm-fetch-tests]: ../../../crates/fetch/tests/it/main.rs
 [bok]: https://github.com/victor-software-house/bok
 [ctl-core]: https://github.com/victor-software-house/ctl-core
