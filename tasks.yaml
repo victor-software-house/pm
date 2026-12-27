@@ -7,7 +7,17 @@ style:
   section_order: [queue, horizon, archive]
 active: null
 
-queue: []
+queue:
+  - id: PM-003
+    title: Modularize pm workspace into SDK facade, opt-in features, bok ergonomics, and crates.io OIDC publishing
+    scope: Cargo.toml, crates/*, .config/ver.toml, .copier-answers.yml, openspec/changes/sdk-modularity-and-bok
+    outcome: >-
+      pm exposes a reusable pm-sdk facade beside stripped leaf crate directories
+      (crates/{core,store,fetch,sdk,cli}), strictly opt-in codec and fetcher
+      features verified by check:features, TOML-default multi-format manifests via
+      ctl-input, bok 0.0.1 ergonomics and declarative presets, tiny_http and shared
+      insta test fixtures, and crates.io OIDC publishing ready for bootstrap.
+    plan: openspec/changes/sdk-modularity-and-bok/proposal.md
 horizon: []
 archive:
   - id: PM-002
