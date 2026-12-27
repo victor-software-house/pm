@@ -360,10 +360,10 @@ fn parses_toml_manifest_with_ctl_input() {
     let manifest = Manifest::parse_toml(raw).expect("toml parses via ctl-input");
     assert_eq!(manifest.packages["demo"].version.as_deref(), Some("1.0.0"));
 
-    let err = Manifest::parse_toml(indoc! {r#"
+    let err = Manifest::parse_toml(indoc! {r"
         [packages.demo]
         unknown_key = 1
-    "#})
+    "})
     .expect_err("unknown key fails");
     assert!(
         matches!(
@@ -380,21 +380,21 @@ fn parses_toml_manifest_with_ctl_input() {
 #[cfg(feature = "yaml")]
 #[test]
 fn parses_yaml_manifest_with_ctl_input() {
-    let raw = indoc! {r#"
+    let raw = indoc! {r"
         packages:
           demo:
             source: packslip:github.com/example/demo
             version: 1.0.0
             projection: nu
-    "#};
+    "};
     let manifest = Manifest::parse_yaml(raw).expect("yaml parses via ctl-input");
     assert_eq!(manifest.packages["demo"].version.as_deref(), Some("1.0.0"));
 
-    let err = Manifest::parse_yaml(indoc! {r#"
+    let err = Manifest::parse_yaml(indoc! {r"
         packages:
           demo:
             bad_key: true
-    "#})
+    "})
     .expect_err("unknown yaml key fails");
     assert!(
         matches!(

@@ -31,14 +31,20 @@ use crate::presentation::{
 const USAGE_EXIT_CODE: NonZeroU8 = NonZeroU8::MIN.saturating_add(1);
 
 pub(super) fn map_sdk_error(err: SdkError) -> Error {
-    if err.is_usage() {
-        Error::new(
-            CommandError::new(err.to_string())
+    match err {
+        SdkError::Usage(msg) => Error::new(
+            CommandError::new(msg)
                 .code("usage")
                 .exit_code(USAGE_EXIT_CODE),
-        )
-    } else {
-        Error::new(CommandError::new(err.to_string()).code("runtime"))
+        ),
+        SdkError::Core(inner) => Error::new(
+            CommandError::new(inner.to_string())
+                .code("usage")
+                .exit_code(USAGE_EXIT_CODE),
+        ),
+        SdkError::Runtime(msg) => Error::new(CommandError::new(msg).code("runtime")),
+        SdkError::Store(inner) => Error::new(CommandError::new(inner.to_string()).code("runtime")),
+        SdkError::Fetch(inner) => Error::new(CommandError::new(inner.to_string()).code("runtime")),
     }
 }
 
@@ -279,12 +285,10 @@ fn run_path(ctx: &ProjectContext, args: &PathArgs) -> Result<PathReport> {
     } else {
         PlacementChoice::FromManifest
     };
-    let query = if let Some(proj) = args.projection.as_deref() {
-        PathQuery::Projection(proj)
-    } else if let Some(name) = args.name.as_deref() {
-        PathQuery::Package(name)
-    } else {
-        PathQuery::Root
+    let query = match (args.projection.as_deref(), args.name.as_deref()) {
+        (Some(proj), _) => PathQuery::Projection(proj),
+        (None, Some(name)) => PathQuery::Package(name),
+        (None, None) => PathQuery::Root,
     };
     let path = resolve_path(ctx, placement, query).map_err(map_sdk_error)?;
     Ok(PathReport {
@@ -373,4 +377,36 @@ fn stringify_path_map(vars: &BTreeMap<String, PathBuf>) -> BTreeMap<String, Stri
     vars.iter()
         .map(|(key, path)| (key.clone(), path.display().to_string()))
         .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use pm_core::CoreError;
+    use pm_sdk::fetch::FetchError;
+    use pm_store::StoreError;
+    use rstest::rstest;
+
+    use super::{SdkError, map_sdk_error};
+
+    #[rstest]
+    #[case::usage(SdkError::usage("bad arg"), "bad arg")]
+    #[case::runtime(SdkError::runtime("net down"), "net down")]
+    #[case::core(
+        SdkError::Core(CoreError::InvalidPin {
+            package: "demo".to_owned(),
+            reason: "missing version".to_owned(),
+        }),
+        "package 'demo' has invalid pin: missing version"
+    )]
+    #[case::store(
+        SdkError::Store(StoreError::MissingHome),
+        "cannot locate store directories: HOME is not set"
+    )]
+    #[case::fetch(
+        SdkError::Fetch(FetchError::BackendDisabled { scheme: "git" }),
+        "source backend 'git' is not enabled in this build of pm-fetch"
+    )]
+    fn maps_every_sdk_error_variant(#[case] err: SdkError, #[case] expected: &str) {
+        assert_eq!(map_sdk_error(err).to_string(), expected);
+    }
 }

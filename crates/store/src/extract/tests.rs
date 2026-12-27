@@ -1,9 +1,15 @@
 //! Unit tests for core `pm-store` ingest without archive features.
 
+#[cfg(any(feature = "tar", feature = "zip"))]
+use std::io::Cursor;
+
 use ctl_fixture::suite;
 
-use super::{ArchiveFormat, StripPrefix, ingest_archive_bytes, ingest_directory};
+#[cfg(any(feature = "tar", feature = "zip"))]
+use super::extract_archive_reader;
 #[cfg(not(feature = "zip"))]
+use super::ingest_archive_file;
+use super::{ArchiveFormat, StripPrefix, ingest_archive_bytes, ingest_directory};
 use crate::StoreError;
 use crate::paths::StorePaths;
 
@@ -53,6 +59,43 @@ fn rejects_disabled_zip_codec_with_structured_error() {
                 feature: "zip"
             }
         ),
+        "{err}"
+    );
+
+    let file_err = ingest_archive_file(
+        &paths,
+        &root.join("missing.zip"),
+        ArchiveFormat::Zip,
+        StripPrefix::Auto,
+    )
+    .expect_err("disabled zip file must fail before open");
+    assert!(
+        matches!(
+            file_err,
+            StoreError::UnsupportedArchiveFormat {
+                format: "zip",
+                feature: "zip"
+            }
+        ),
+        "{file_err}"
+    );
+}
+
+#[cfg(any(feature = "tar", feature = "zip"))]
+#[test]
+fn archive_reader_rejects_raw_file_format() {
+    let suite = suite!();
+    let root = suite.scenario("store-raw-reader");
+    let stage = root.dir("stage");
+    let err = extract_archive_reader(
+        &stage,
+        Cursor::new(b"plain"),
+        ArchiveFormat::RawFile,
+        StripPrefix::Keep,
+    )
+    .expect_err("raw file format is rejected by archive reader");
+    assert!(
+        matches!(err, StoreError::InvalidArchive { reason: _ }),
         "{err}"
     );
 }

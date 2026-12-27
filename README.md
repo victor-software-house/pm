@@ -1,6 +1,6 @@
 # pm
 
-A signed, locked package manager for non-binary assets.
+A signed, locked package manager and Rust SDK for non-binary assets.
 It keeps one shared store and links files into generic symlink projections.
 
 ## Overview
@@ -15,11 +15,12 @@ It does not copy files into a repo or put non-tools on `PATH`.
   Store entries are read-only and guarded by file locks.
   `pm store gc` removes unused entries.
 - **Generic symlink projections:** links packages into named symlink roots driven by `Projection` definitions.
-  Built-in presets are `nu`, `kiban`, `skills`, and `assets`.
+  Built-in presets (`nu`, `kiban`, `skills`, and `assets`) compile from `crates/core/src/assets/presets.toml`.
   Manifests can add custom `[projections.<name>]` entries with `env_mode` (`set`, `append`, or `prepend`).
   By default, links live under `$XDG_STATE_HOME/pm/env/`.
   Repos can also opt into `.pm/`.
 - **Config discovery and mirrors:** discovers `.config/pm.toml` or `pm.toml` upward to the repository boundary.
+  Supports TOML by default plus opt-in YAML and JSON parsing via `ctl-input`.
   Supports literal prefix mirrors and `regex:<pattern>` rules under `[settings.url_replacements]` or `PM_URL_REPLACEMENTS`.
 - **Offline checks in CI:** `pm sync --locked --offline` rejects drift, bad digests, and signer changes.
   `pm sync --check` verifies the lockfile, store entries, and symlinks without writing disk or calling the network.
@@ -27,13 +28,50 @@ It does not copy files into a repo or put non-tools on `PATH`.
 ## Workspace layout
 
 The binary is `pm` (`[[bin]] name = "pm"` in `pm-cli`).
+Rust callers embed `pm-sdk` directly and opt into only the formats, codecs, and fetchers they need.
 
-| Crate | Role |
-|:--|:--|
-| `pm-core` | Generic `Projection`, `EnvMode`, `LayoutRule`, built-in presets, `pm.toml`, `pm.lock`, graph, and errors |
-| `pm-store` | Read-only BLAKE3 store, safe archive extract, symlink projections, and cleanup |
-| `pm-fetch` | Verified `packslip` v1, OCI (`oci-spec`), pure-Rust Git (`gix`), and mirror fetchers |
-| `pm-cli` | Thin `pm` CLI (`init`, `lock`, `sync`, `add`, `remove`, `outdated`, `update`, `env`, `path`, `list`, `verify`, `store`) |
+| Crate | Path | Default features | Opt-in features | Role |
+|:--|:--|:--|:--|:--|
+| `pm-core` | `crates/core` | `toml` | `yaml`, `json`, `all-formats` | `Projection`, `EnvMode`, `LayoutRule`, compiled presets, `pm.toml`, `pm.lock`, graph, and errors |
+| `pm-store` | `crates/store` | none | `tar`, `gzip`, `xz`, `zstd`, `zip`, `archives` | Read-only BLAKE3 store, safe archive extract, symlink roots, and cleanup |
+| `pm-fetch` | `crates/fetch` | none | `http`, `packslip`, `tuf-root`, `oci`, `git`, `all-sources` | Verified `packslip` v1, OCI (`oci-spec`), pure-Rust Git (`gix`), and mirror fetchers |
+| `pm-sdk` | `crates/sdk` | `toml` | all leaf features, `full` | Facade re-exporting `core`, `store`, and `fetch`, plus workspace lock, sync, edit, verify, and env flows |
+| `pm-cli` | `crates/cli` | `pm-sdk/full` | none | Thin `pm` binary over `pm-sdk` |
+
+## Rust SDK quick start
+
+Add `pm-sdk` with the feature tier you need:
+
+```toml
+[dependencies]
+pm-sdk = { version = "0.0", features = ["full"] }
+```
+
+Use `pm-sdk` to discover a workspace, sync locked trees, and resolve mounted paths:
+
+```rust,no_run
+use pm_sdk::{
+    LiveBackend, LockMode, ManifestLookup, OfflineMode, PlacementChoice, ProfileTarget,
+    ProjectContext, load_manifest, sync_workspace,
+};
+
+let ctx = ProjectContext::discover(
+    ProfileTarget::Project(None),
+    ManifestLookup::RequireExisting,
+)?;
+let manifest = load_manifest(&ctx.manifest_path)?;
+let backend = LiveBackend::new(&ctx);
+let outcome = sync_workspace(
+    &ctx,
+    &manifest,
+    LockMode::Locked,
+    OfflineMode::Offline,
+    PlacementChoice::FromManifest,
+    &backend,
+)?;
+println!("linked {} mounts", outcome.root.links.len());
+# Ok::<(), pm_sdk::SdkError>(())
+```
 
 ## Commands
 

@@ -11,7 +11,7 @@ mod tests;
 
 use std::fs::{self, File};
 #[cfg(any(feature = "tar", feature = "zip"))]
-use std::io::Cursor;
+use std::io::{Cursor, Read, Seek};
 use std::path::{Path, PathBuf};
 use std::process;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -86,9 +86,16 @@ pub fn ingest_archive_bytes(
     format: ArchiveFormat,
     strip: StripPrefix,
 ) -> Result<StoredTree, StoreError> {
+    #[cfg(not(all(
+        feature = "tar",
+        feature = "gzip",
+        feature = "xz",
+        feature = "zstd",
+        feature = "zip"
+    )))]
+    ensure_format_enabled(format)?;
     paths.ensure_dirs()?;
     let mut stage = StagingDir::create(&paths.staging)?;
-    let _ = strip;
 
     let payload = match format {
         ArchiveFormat::RawFile => {
@@ -96,91 +103,20 @@ pub fn ingest_archive_bytes(
             write_regular_file(&file_path, bytes, 0o644)?;
             file_path
         }
-        ArchiveFormat::TarGz => {
-            #[cfg(feature = "gzip")]
+        ArchiveFormat::TarGz
+        | ArchiveFormat::TarZst
+        | ArchiveFormat::TarXz
+        | ArchiveFormat::Tar
+        | ArchiveFormat::Zip => {
+            #[cfg(any(feature = "tar", feature = "zip"))]
             {
-                let extract_root = stage.path().join("tree");
-                fs::create_dir(&extract_root).map_err(|err| StoreError::io(&extract_root, err))?;
-                let decoder = GzDecoder::new(Cursor::new(bytes));
-                extract_tar_stream(decoder, &extract_root)?;
-                resolve_stripped_root(&extract_root, strip)?
+                extract_archive_reader(stage.path(), Cursor::new(bytes), format, strip)?
             }
-            #[cfg(not(feature = "gzip"))]
+            #[cfg(not(any(feature = "tar", feature = "zip")))]
             {
-                return Err(StoreError::UnsupportedArchiveFormat {
-                    format: "tar.gz",
-                    feature: "gzip",
-                });
-            }
-        }
-        ArchiveFormat::TarZst => {
-            #[cfg(feature = "zstd")]
-            {
-                let extract_root = stage.path().join("tree");
-                fs::create_dir(&extract_root).map_err(|err| StoreError::io(&extract_root, err))?;
-                let decoder = StreamingDecoder::new(Cursor::new(bytes)).map_err(|err| {
-                    StoreError::InvalidArchive {
-                        reason: err.to_string(),
-                    }
-                })?;
-                extract_tar_stream(decoder, &extract_root)?;
-                resolve_stripped_root(&extract_root, strip)?
-            }
-            #[cfg(not(feature = "zstd"))]
-            {
-                return Err(StoreError::UnsupportedArchiveFormat {
-                    format: "tar.zst",
-                    feature: "zstd",
-                });
-            }
-        }
-        ArchiveFormat::TarXz => {
-            #[cfg(feature = "xz")]
-            {
-                let extract_root = stage.path().join("tree");
-                fs::create_dir(&extract_root).map_err(|err| StoreError::io(&extract_root, err))?;
-                let decoder = XzReader::new(Cursor::new(bytes), true);
-                extract_tar_stream(decoder, &extract_root)?;
-                resolve_stripped_root(&extract_root, strip)?
-            }
-            #[cfg(not(feature = "xz"))]
-            {
-                return Err(StoreError::UnsupportedArchiveFormat {
-                    format: "tar.xz",
-                    feature: "xz",
-                });
-            }
-        }
-        ArchiveFormat::Tar => {
-            #[cfg(feature = "tar")]
-            {
-                let extract_root = stage.path().join("tree");
-                fs::create_dir(&extract_root).map_err(|err| StoreError::io(&extract_root, err))?;
-                extract_tar_stream(Cursor::new(bytes), &extract_root)?;
-                resolve_stripped_root(&extract_root, strip)?
-            }
-            #[cfg(not(feature = "tar"))]
-            {
-                return Err(StoreError::UnsupportedArchiveFormat {
-                    format: "tar",
-                    feature: "tar",
-                });
-            }
-        }
-        ArchiveFormat::Zip => {
-            #[cfg(feature = "zip")]
-            {
-                let extract_root = stage.path().join("tree");
-                fs::create_dir(&extract_root).map_err(|err| StoreError::io(&extract_root, err))?;
-                extract_zip_reader(Cursor::new(bytes), &extract_root)?;
-                resolve_stripped_root(&extract_root, strip)?
-            }
-            #[cfg(not(feature = "zip"))]
-            {
-                return Err(StoreError::UnsupportedArchiveFormat {
-                    format: "zip",
-                    feature: "zip",
-                });
+                let _ = strip;
+                ensure_format_enabled(format)?;
+                stage.path().join("payload")
             }
         }
     };
@@ -201,9 +137,16 @@ pub fn ingest_archive_file(
     format: ArchiveFormat,
     strip: StripPrefix,
 ) -> Result<StoredTree, StoreError> {
+    #[cfg(not(all(
+        feature = "tar",
+        feature = "gzip",
+        feature = "xz",
+        feature = "zstd",
+        feature = "zip"
+    )))]
+    ensure_format_enabled(format)?;
     paths.ensure_dirs()?;
     let mut stage = StagingDir::create(&paths.staging)?;
-    let _ = strip;
 
     let payload = match format {
         ArchiveFormat::RawFile => {
@@ -218,103 +161,181 @@ pub fn ingest_archive_file(
                 .map_err(|err| StoreError::io(&file_path, err))?;
             file_path
         }
-        ArchiveFormat::TarGz => {
-            #[cfg(feature = "gzip")]
+        ArchiveFormat::TarGz
+        | ArchiveFormat::TarZst
+        | ArchiveFormat::TarXz
+        | ArchiveFormat::Tar
+        | ArchiveFormat::Zip => {
+            #[cfg(any(feature = "tar", feature = "zip"))]
             {
-                let extract_root = stage.path().join("tree");
-                fs::create_dir(&extract_root).map_err(|err| StoreError::io(&extract_root, err))?;
                 let file =
                     File::open(archive_path).map_err(|err| StoreError::io(archive_path, err))?;
-                extract_tar_stream(GzDecoder::new(file), &extract_root)?;
-                resolve_stripped_root(&extract_root, strip)?
+                extract_archive_reader(stage.path(), file, format, strip)?
             }
-            #[cfg(not(feature = "gzip"))]
+            #[cfg(not(any(feature = "tar", feature = "zip")))]
             {
-                return Err(StoreError::UnsupportedArchiveFormat {
-                    format: "tar.gz",
-                    feature: "gzip",
-                });
-            }
-        }
-        ArchiveFormat::TarZst => {
-            #[cfg(feature = "zstd")]
-            {
-                let extract_root = stage.path().join("tree");
-                fs::create_dir(&extract_root).map_err(|err| StoreError::io(&extract_root, err))?;
-                let file =
-                    File::open(archive_path).map_err(|err| StoreError::io(archive_path, err))?;
-                let decoder =
-                    StreamingDecoder::new(file).map_err(|err| StoreError::InvalidArchive {
-                        reason: err.to_string(),
-                    })?;
-                extract_tar_stream(decoder, &extract_root)?;
-                resolve_stripped_root(&extract_root, strip)?
-            }
-            #[cfg(not(feature = "zstd"))]
-            {
-                return Err(StoreError::UnsupportedArchiveFormat {
-                    format: "tar.zst",
-                    feature: "zstd",
-                });
-            }
-        }
-        ArchiveFormat::TarXz => {
-            #[cfg(feature = "xz")]
-            {
-                let extract_root = stage.path().join("tree");
-                fs::create_dir(&extract_root).map_err(|err| StoreError::io(&extract_root, err))?;
-                let file =
-                    File::open(archive_path).map_err(|err| StoreError::io(archive_path, err))?;
-                extract_tar_stream(XzReader::new(file, true), &extract_root)?;
-                resolve_stripped_root(&extract_root, strip)?
-            }
-            #[cfg(not(feature = "xz"))]
-            {
-                return Err(StoreError::UnsupportedArchiveFormat {
-                    format: "tar.xz",
-                    feature: "xz",
-                });
-            }
-        }
-        ArchiveFormat::Tar => {
-            #[cfg(feature = "tar")]
-            {
-                let extract_root = stage.path().join("tree");
-                fs::create_dir(&extract_root).map_err(|err| StoreError::io(&extract_root, err))?;
-                let file =
-                    File::open(archive_path).map_err(|err| StoreError::io(archive_path, err))?;
-                extract_tar_stream(file, &extract_root)?;
-                resolve_stripped_root(&extract_root, strip)?
-            }
-            #[cfg(not(feature = "tar"))]
-            {
-                return Err(StoreError::UnsupportedArchiveFormat {
-                    format: "tar",
-                    feature: "tar",
-                });
-            }
-        }
-        ArchiveFormat::Zip => {
-            #[cfg(feature = "zip")]
-            {
-                let extract_root = stage.path().join("tree");
-                fs::create_dir(&extract_root).map_err(|err| StoreError::io(&extract_root, err))?;
-                let file =
-                    File::open(archive_path).map_err(|err| StoreError::io(archive_path, err))?;
-                extract_zip_reader(file, &extract_root)?;
-                resolve_stripped_root(&extract_root, strip)?
-            }
-            #[cfg(not(feature = "zip"))]
-            {
-                return Err(StoreError::UnsupportedArchiveFormat {
-                    format: "zip",
-                    feature: "zip",
-                });
+                let _ = (archive_path, strip);
+                ensure_format_enabled(format)?;
+                stage.path().join("payload")
             }
         }
     };
 
     commit_staged_payload(paths, &payload, &mut stage)
+}
+
+#[cfg(not(all(
+    feature = "tar",
+    feature = "gzip",
+    feature = "xz",
+    feature = "zstd",
+    feature = "zip"
+)))]
+const fn ensure_format_enabled(format: ArchiveFormat) -> Result<(), StoreError> {
+    match format {
+        ArchiveFormat::RawFile => Ok(()),
+        ArchiveFormat::TarGz => {
+            #[cfg(feature = "gzip")]
+            {
+                Ok(())
+            }
+            #[cfg(not(feature = "gzip"))]
+            {
+                Err(StoreError::UnsupportedArchiveFormat {
+                    format: "tar.gz",
+                    feature: "gzip",
+                })
+            }
+        }
+        ArchiveFormat::TarZst => {
+            #[cfg(feature = "zstd")]
+            {
+                Ok(())
+            }
+            #[cfg(not(feature = "zstd"))]
+            {
+                Err(StoreError::UnsupportedArchiveFormat {
+                    format: "tar.zst",
+                    feature: "zstd",
+                })
+            }
+        }
+        ArchiveFormat::TarXz => {
+            #[cfg(feature = "xz")]
+            {
+                Ok(())
+            }
+            #[cfg(not(feature = "xz"))]
+            {
+                Err(StoreError::UnsupportedArchiveFormat {
+                    format: "tar.xz",
+                    feature: "xz",
+                })
+            }
+        }
+        ArchiveFormat::Tar => {
+            #[cfg(feature = "tar")]
+            {
+                Ok(())
+            }
+            #[cfg(not(feature = "tar"))]
+            {
+                Err(StoreError::UnsupportedArchiveFormat {
+                    format: "tar",
+                    feature: "tar",
+                })
+            }
+        }
+        ArchiveFormat::Zip => {
+            #[cfg(feature = "zip")]
+            {
+                Ok(())
+            }
+            #[cfg(not(feature = "zip"))]
+            {
+                Err(StoreError::UnsupportedArchiveFormat {
+                    format: "zip",
+                    feature: "zip",
+                })
+            }
+        }
+    }
+}
+
+#[cfg(any(feature = "tar", feature = "zip"))]
+fn extract_archive_reader<R: Read + Seek>(
+    stage_path: &Path,
+    reader: R,
+    format: ArchiveFormat,
+    strip: StripPrefix,
+) -> Result<PathBuf, StoreError> {
+    let _ = (stage_path, &reader, strip);
+    let extract_root = stage_path.join("tree");
+    fs::create_dir(&extract_root).map_err(|err| StoreError::io(&extract_root, err))?;
+    match format {
+        ArchiveFormat::TarGz => {
+            #[cfg(feature = "gzip")]
+            {
+                extract_tar_stream(GzDecoder::new(reader), &extract_root)?;
+                resolve_stripped_root(&extract_root, strip)
+            }
+            #[cfg(not(feature = "gzip"))]
+            {
+                ensure_format_enabled(format).map(|()| extract_root)
+            }
+        }
+        ArchiveFormat::TarZst => {
+            #[cfg(feature = "zstd")]
+            {
+                let decoder =
+                    StreamingDecoder::new(reader).map_err(|err| StoreError::InvalidArchive {
+                        reason: err.to_string(),
+                    })?;
+                extract_tar_stream(decoder, &extract_root)?;
+                resolve_stripped_root(&extract_root, strip)
+            }
+            #[cfg(not(feature = "zstd"))]
+            {
+                ensure_format_enabled(format).map(|()| extract_root)
+            }
+        }
+        ArchiveFormat::TarXz => {
+            #[cfg(feature = "xz")]
+            {
+                extract_tar_stream(XzReader::new(reader, true), &extract_root)?;
+                resolve_stripped_root(&extract_root, strip)
+            }
+            #[cfg(not(feature = "xz"))]
+            {
+                ensure_format_enabled(format).map(|()| extract_root)
+            }
+        }
+        ArchiveFormat::Tar => {
+            #[cfg(feature = "tar")]
+            {
+                extract_tar_stream(reader, &extract_root)?;
+                resolve_stripped_root(&extract_root, strip)
+            }
+            #[cfg(not(feature = "tar"))]
+            {
+                ensure_format_enabled(format).map(|()| extract_root)
+            }
+        }
+        ArchiveFormat::Zip => {
+            #[cfg(feature = "zip")]
+            {
+                extract_zip_reader(reader, &extract_root)?;
+                resolve_stripped_root(&extract_root, strip)
+            }
+            #[cfg(not(feature = "zip"))]
+            {
+                ensure_format_enabled(format).map(|()| extract_root)
+            }
+        }
+        ArchiveFormat::RawFile => Err(StoreError::InvalidArchive {
+            reason: "raw file format does not use archive extraction".to_owned(),
+        }),
+    }
 }
 
 /// Copies a local directory tree safely into staging and commits to the store.
