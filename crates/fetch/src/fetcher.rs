@@ -52,6 +52,58 @@ pub struct FetchOptions<'a> {
     pub oci_credentials: OciCredentials<'a>,
 }
 
+impl<'a> FetchOptions<'a> {
+    /// Builds [`FetchOptions`] with production defaults for every enabled
+    /// source backend.
+    #[must_use]
+    pub const fn new(mirror: &'a MirrorConfig, pin_policy: PinPolicy) -> Self {
+        Self {
+            mirror,
+            pin_policy,
+            #[cfg(feature = "packslip")]
+            log_policy: LogPolicy::RequireLog,
+            #[cfg(feature = "packslip")]
+            trust_root: TrustRootSource::Embedded,
+            #[cfg(feature = "oci")]
+            oci_transport: OciTransport::HttpsOnly,
+            #[cfg(feature = "oci")]
+            oci_credentials: OciCredentials::DockerConfig,
+        }
+    }
+
+    /// Sets the Sigstore transparency log policy.
+    #[cfg(feature = "packslip")]
+    #[must_use]
+    pub const fn with_log_policy(mut self, log_policy: LogPolicy) -> Self {
+        self.log_policy = log_policy;
+        self
+    }
+
+    /// Sets the Sigstore trusted root source.
+    #[cfg(feature = "packslip")]
+    #[must_use]
+    pub const fn with_trust_root(mut self, trust_root: TrustRootSource<'a>) -> Self {
+        self.trust_root = trust_root;
+        self
+    }
+
+    /// Sets the OCI transport scheme policy.
+    #[cfg(feature = "oci")]
+    #[must_use]
+    pub const fn with_oci_transport(mut self, oci_transport: OciTransport) -> Self {
+        self.oci_transport = oci_transport;
+        self
+    }
+
+    /// Sets the OCI registry credential source.
+    #[cfg(feature = "oci")]
+    #[must_use]
+    pub const fn with_oci_credentials(mut self, oci_credentials: OciCredentials<'a>) -> Self {
+        self.oci_credentials = oci_credentials;
+        self
+    }
+}
+
 /// Injectable dependencies passed to every [`SourceFetcher`].
 pub struct FetchContext<'a> {
     /// Abstract sync HTTP client.

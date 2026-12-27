@@ -7,13 +7,9 @@ use pm_core::{
     CoreError, LockedPackage, Lockfile, Manifest, PackageSource, Projection, ProjectionRegistry,
     ResolvedPackage,
 };
-#[cfg(feature = "tuf-root")]
-use pm_fetch::TufMode;
 use pm_fetch::{FetchContext, FetchOptions, MirrorConfig, PinPolicy};
-#[cfg(feature = "packslip")]
-use pm_fetch::{LogPolicy, TrustRootSource};
-#[cfg(feature = "oci")]
-use pm_fetch::{OciCredentials, OciTransport};
+#[cfg(feature = "tuf-root")]
+use pm_fetch::{TrustRootSource, TufMode};
 use pm_store::{CommitOutcome, ProjectionMount, StorePaths};
 
 use crate::context::{OfflineMode, ProjectContext, load_lockfile};
@@ -68,23 +64,13 @@ pub(crate) fn build_fetch_options<'a>(
     tuf_cache: &'a Path,
 ) -> FetchOptions<'a> {
     let _ = tuf_cache;
-    FetchOptions {
-        mirror,
-        pin_policy,
-        #[cfg(feature = "packslip")]
-        log_policy: LogPolicy::RequireLog,
-        #[cfg(feature = "tuf-root")]
-        trust_root: TrustRootSource::TufCached {
-            cache_path: tuf_cache,
-            mode: TufMode::Online,
-        },
-        #[cfg(all(feature = "packslip", not(feature = "tuf-root")))]
-        trust_root: TrustRootSource::Embedded,
-        #[cfg(feature = "oci")]
-        oci_transport: OciTransport::HttpsOnly,
-        #[cfg(feature = "oci")]
-        oci_credentials: OciCredentials::DockerConfig,
-    }
+    let opts = FetchOptions::new(mirror, pin_policy);
+    #[cfg(feature = "tuf-root")]
+    let opts = opts.with_trust_root(TrustRootSource::TufCached {
+        cache_path: tuf_cache,
+        mode: TufMode::Online,
+    });
+    opts
 }
 
 fn hydrate_missing_locked_trees(

@@ -1,5 +1,7 @@
 //! End-to-end integration tests for `pm-sdk` without invoking `pm-cli`.
 
+use std::path::PathBuf;
+
 use ctl_fixture::suite;
 #[cfg(all(feature = "yaml", feature = "json"))]
 use indoc::indoc;
@@ -8,7 +10,7 @@ use pm_sdk::fetch::{
     FetchContext, FetchError, FetchedPackage, HttpResponse, HttpTransport, LatestVersion,
     SourceFetcher,
 };
-use pm_sdk::store::{ArchiveFormat, FsStore, StorePaths, StripPrefix, TreeStore};
+use pm_sdk::store::{FsStore, StorePaths, TreeStore};
 use pm_sdk::{
     AddPackageSpec, EnvShell, GlobalProfileMode, LockMode, OfflineMode, PathQuery, PlacementChoice,
     ProfileTarget, ProjectContext, SdkError, StorePresence, WorkspaceBackend, add_package,
@@ -35,6 +37,7 @@ impl HttpTransport for StubHttp {
 struct StubBackend {
     store: FsStore,
     http: StubHttp,
+    source_dir: PathBuf,
 }
 
 impl SourceFetcher for StubBackend {
@@ -44,11 +47,7 @@ impl SourceFetcher for StubBackend {
         _prev: Option<&LockedPackage>,
         ctx: &FetchContext<'_>,
     ) -> Result<FetchedPackage, FetchError> {
-        let stored = ctx.store.ingest_archive_bytes(
-            b"export def greet [] { 'hi' }\n",
-            ArchiveFormat::RawFile,
-            StripPrefix::Keep,
-        )?;
+        let stored = ctx.store.ingest_directory(&self.source_dir)?;
         let locked = LockedPackage {
             source: pkg.raw_source.clone(),
             version: pkg.rev.clone().unwrap_or_else(|| "a".repeat(40)),
@@ -108,9 +107,12 @@ fn embeds_add_sync_check_verify_list_path_env_and_remove_through_pm_sdk() {
         project_root: proj,
         paths: paths.clone(),
     };
+    let source_dir = root.dir("fixture-nu-mod");
+    root.file("fixture-nu-mod/mod.nu", "export def greet [] { 'hi' }\n");
     let backend = StubBackend {
         store: FsStore::new(paths),
         http: StubHttp,
+        source_dir,
     };
 
     let sha = "a".repeat(40);
