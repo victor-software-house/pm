@@ -389,15 +389,24 @@ mod tests {
     use super::{SdkError, map_sdk_error};
 
     #[rstest]
-    #[case::usage(SdkError::usage("bad arg"))]
-    #[case::runtime(SdkError::runtime("net down"))]
-    #[case::core(SdkError::Core(CoreError::InvalidPin {
-        package: "demo".to_owned(),
-        reason: "missing version".to_owned(),
-    }))]
-    #[case::store(SdkError::Store(StoreError::MissingHome))]
-    #[case::fetch(SdkError::Fetch(FetchError::BackendDisabled { scheme: "git" }))]
-    fn maps_every_sdk_error_variant(#[case] err: SdkError) {
-        assert!(!map_sdk_error(err).to_string().is_empty());
+    #[case::usage(SdkError::usage("bad arg"), "bad arg")]
+    #[case::runtime(SdkError::runtime("net down"), "net down")]
+    #[case::core(
+        SdkError::Core(CoreError::InvalidPin {
+            package: "demo".to_owned(),
+            reason: "missing version".to_owned(),
+        }),
+        "package 'demo' has invalid pin: missing version"
+    )]
+    #[case::store(
+        SdkError::Store(StoreError::MissingHome),
+        "cannot locate store directories: HOME is not set"
+    )]
+    #[case::fetch(
+        SdkError::Fetch(FetchError::BackendDisabled { scheme: "git" }),
+        "source backend 'git' is not enabled in this build of pm-fetch"
+    )]
+    fn maps_every_sdk_error_variant(#[case] err: SdkError, #[case] expected: &str) {
+        assert_eq!(map_sdk_error(err).to_string(), expected);
     }
 }
