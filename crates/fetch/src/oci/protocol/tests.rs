@@ -1,7 +1,6 @@
 //! Tests for OCI layers, index picks, and auth URLs.
 
-use std::collections::HashMap;
-use std::str::FromStr as _;
+use std::{collections::HashMap, str::FromStr as _};
 
 use oci_spec::image::{Arch, Descriptor, Digest, MediaType, Os, Platform};
 use pm_store::ArchiveFormat;

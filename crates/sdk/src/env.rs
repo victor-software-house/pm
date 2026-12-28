@@ -1,18 +1,17 @@
 //! Environment binding resolution, profile merging, and shell formatting.
 
-use std::collections::BTreeMap;
-use std::path::PathBuf;
+use std::{collections::BTreeMap, path::PathBuf};
 
 use bok::EnumStr;
 use pm_core::EnvMode;
 use pm_store::{EnvBinding, active_env_bindings};
 use serde::Serialize;
 
-use crate::context::{
-    ManifestLookup, PlacementChoice, ProfileTarget, ProjectContext, load_manifest,
+use crate::{
+    context::{ManifestLookup, PlacementChoice, ProfileTarget, ProjectContext, load_manifest},
+    error::SdkError,
+    workspace::inspect_active_mounts,
 };
-use crate::error::SdkError;
-use crate::workspace::inspect_active_mounts;
 
 /// Shell syntax for environment exports.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, EnumStr)]

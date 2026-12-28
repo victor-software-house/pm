@@ -3,15 +3,19 @@
 //! Callers such as `pm-fetch` depend on [`TreeStore`] instead of disk paths.
 //! This keeps fetch logic separate from disk I/O and testable in memory.
 
-use std::fs;
-use std::path::{Path, PathBuf};
-
-use crate::error::StoreError;
-use crate::extract::{
-    ArchiveFormat, StoredTree, StripPrefix, ingest_archive_bytes, ingest_archive_file,
-    ingest_directory,
+use std::{
+    fs,
+    path::{Path, PathBuf},
 };
-use crate::paths::StorePaths;
+
+use crate::{
+    error::StoreError,
+    extract::{
+        ArchiveFormat, StoredTree, StripPrefix, ingest_archive_bytes, ingest_archive_file,
+        ingest_directory,
+    },
+    paths::StorePaths,
+};
 
 /// Content-addressed tree storage boundary.
 ///

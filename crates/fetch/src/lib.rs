@@ -57,18 +57,12 @@ mod oci;
 mod packslip;
 mod transport;
 
-pub use crate::error::FetchError;
-pub use crate::fetcher::{
-    FetchContext, FetchContextBuilder, FetchEngine, FetchOptions, FetchedPackage, LatestVersion,
-    PinPolicy, SourceFetcher, fetch_context_builder, fetch_package,
-};
 #[cfg(feature = "git")]
 pub use crate::git::{FetchedGit, GitFetcher, fetch_git};
 #[cfg(feature = "http")]
 pub use crate::http::{
     HttpAuthConfig, HttpAuthConfigBuilder, ReqwestTransport, http_auth_config_builder,
 };
-pub use crate::mirror::{MirrorConfig, MirrorMode};
 #[cfg(feature = "oci")]
 pub use crate::oci::{
     FetchedOci, OciCredentials, OciFetcher, OciRequest, OciRequestBuilder, OciTransport,
@@ -83,7 +77,15 @@ pub use crate::packslip::{
     fetch_packslip, fetch_packslip_from_bundle, is_newer_semver, packslip_options_builder,
     packslip_request_builder, verify_and_resolve_release_list,
 };
-pub use crate::transport::{
-    HttpResponse, HttpTransport, MAX_ARTIFACT_BYTES, MAX_METADATA_BYTES, sha256_hex, sha512_hex,
-    verify_sha256, verify_sha512,
+pub use crate::{
+    error::FetchError,
+    fetcher::{
+        FetchContext, FetchContextBuilder, FetchEngine, FetchOptions, FetchedPackage,
+        LatestVersion, PinPolicy, SourceFetcher, fetch_context_builder, fetch_package,
+    },
+    mirror::{MirrorConfig, MirrorMode},
+    transport::{
+        HttpResponse, HttpTransport, MAX_ARTIFACT_BYTES, MAX_METADATA_BYTES, sha256_hex,
+        sha512_hex, verify_sha256, verify_sha512,
+    },
 };

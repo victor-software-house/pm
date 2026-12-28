@@ -1,7 +1,6 @@
 //! Errors returned by `pm-fetch`.
 
-use std::io;
-use std::path::PathBuf;
+use std::{io, path::PathBuf};
 
 use pm_core::CoreError;
 use pm_store::StoreError;

@@ -1,15 +1,16 @@
 //! Shared `ctl-fixture` harness for `pm-cli` integration tests.
 
-use std::cell::RefCell;
-use std::fs::{self, Permissions};
-use std::io;
-use std::os::unix::fs::PermissionsExt as _;
-use std::path::{Path, PathBuf};
-use std::process::{Command, Output};
+use std::{
+    cell::RefCell,
+    fs::{self, Permissions},
+    io,
+    os::unix::fs::PermissionsExt as _,
+    path::{Path, PathBuf},
+    process::{Command, Output},
+};
 
 use ctl_fixture::{Root, Suite, TestRepo};
-use insta::Settings;
-use insta::internals::SettingsBindDropGuard;
+use insta::{Settings, internals::SettingsBindDropGuard};
 use rstest::fixture;
 
 /// Shared `insta` snapshot settings masking dynamic SHAs, BLAKE3 hashes, and

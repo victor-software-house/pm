@@ -1,15 +1,17 @@
 //! Concrete archive and directory readers (`tar`, `tar.gz`, `tar.zst`,
 //! `tar.xz`, `zip`, local dir).
 
-use std::fs::{self, File};
 #[cfg(any(feature = "tar", feature = "zip"))]
 use std::io;
 #[cfg(feature = "zip")]
 use std::io::Read as _;
 #[cfg(feature = "zip")]
 use std::io::Seek;
-use std::os::unix::fs::{PermissionsExt as _, symlink};
-use std::path::{Path, PathBuf};
+use std::{
+    fs::{self, File},
+    os::unix::fs::{PermissionsExt as _, symlink},
+    path::{Path, PathBuf},
+};
 
 use bok::EnumStr;
 #[cfg(feature = "tar")]
@@ -47,49 +49,40 @@ impl ArchiveFormat {
     /// Detects format from magic bytes first, then filename suffix.
     #[must_use]
     pub fn detect(name: &str, head: &[u8]) -> Self {
-        if head.starts_with(&[0x1f, 0x8b]) {
-            return Self::TarGz;
-        }
-        if head.starts_with(&[0x28, 0xb5, 0x2f, 0xfd]) {
-            return Self::TarZst;
-        }
-        if head.starts_with(&[0xfd, 0x37, 0x7a, 0x58, 0x5a, 0x00]) {
-            return Self::TarXz;
-        }
-        if head.starts_with(&[b'P', b'K', 0x03, 0x04]) {
-            return Self::Zip;
-        }
-        if head.get(257..262) == Some(b"ustar") {
-            return Self::Tar;
-        }
-        let path = Path::new(name);
-        let ext = path.extension().and_then(|raw| raw.to_str());
-        if ext.is_some_and(|e| e.eq_ignore_ascii_case("tgz")) || has_tar_ext(path, ext, "gz") {
-            return Self::TarGz;
-        }
-        if ext.is_some_and(|e| e.eq_ignore_ascii_case("tzst")) || has_tar_ext(path, ext, "zst") {
-            return Self::TarZst;
-        }
-        if ext.is_some_and(|e| e.eq_ignore_ascii_case("txz")) || has_tar_ext(path, ext, "xz") {
-            return Self::TarXz;
-        }
-        if ext.is_some_and(|e| e.eq_ignore_ascii_case("tar")) {
-            return Self::Tar;
-        }
-        if ext.is_some_and(|e| e.eq_ignore_ascii_case("zip")) {
-            return Self::Zip;
-        }
-        Self::RawFile
+        detect_by_magic(head).unwrap_or_else(|| detect_by_name(name))
     }
 }
 
-fn has_tar_ext(path: &Path, ext: Option<&str>, suffix: &str) -> bool {
-    ext.is_some_and(|e| e.eq_ignore_ascii_case(suffix))
-        && path
-            .file_stem()
-            .and_then(|stem| Path::new(stem).extension())
-            .and_then(|raw| raw.to_str())
-            .is_some_and(|e| e.eq_ignore_ascii_case("tar"))
+fn detect_by_magic(head: &[u8]) -> Option<ArchiveFormat> {
+    match head {
+        [0x1f, 0x8b, ..] => Some(ArchiveFormat::TarGz),
+        [0x28, 0xb5, 0x2f, 0xfd, ..] => Some(ArchiveFormat::TarZst),
+        [0xfd, 0x37, 0x7a, 0x58, 0x5a, 0x00, ..] => Some(ArchiveFormat::TarXz),
+        [b'P', b'K', 0x03, 0x04, ..] => Some(ArchiveFormat::Zip),
+        _ if head.get(257..262) == Some(b"ustar") => Some(ArchiveFormat::Tar),
+        _ => None,
+    }
+}
+
+fn detect_by_name(name: &str) -> ArchiveFormat {
+    let path = Path::new(name);
+    let ext = path
+        .extension()
+        .and_then(|raw| raw.to_str())
+        .map(str::to_ascii_lowercase);
+    let stem_is_tar = path
+        .file_stem()
+        .and_then(|stem| Path::new(stem).extension())
+        .and_then(|raw| raw.to_str())
+        .is_some_and(|e| e.eq_ignore_ascii_case("tar"));
+    match (ext.as_deref(), stem_is_tar) {
+        (Some("tgz"), _) | (Some("gz"), true) => ArchiveFormat::TarGz,
+        (Some("tzst"), _) | (Some("zst"), true) => ArchiveFormat::TarZst,
+        (Some("txz"), _) | (Some("xz"), true) => ArchiveFormat::TarXz,
+        (Some("tar"), _) => ArchiveFormat::Tar,
+        (Some("zip"), _) => ArchiveFormat::Zip,
+        _ => ArchiveFormat::RawFile,
+    }
 }
 
 #[cfg(feature = "tar")]

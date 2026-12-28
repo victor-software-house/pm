@@ -1,11 +1,12 @@
 //! Data-driven projection definitions, layout rules, and built-in presets.
 
-use std::collections::BTreeMap;
-use std::fmt;
+use std::{collections::BTreeMap, fmt};
 
 use bok::{Builder, EnumStr, With};
-use serde::de::{Error as DeError, MapAccess, Visitor};
-use serde::{Deserialize, Deserializer, Serialize, Serializer};
+use serde::{
+    Deserialize, Deserializer, Serialize, Serializer,
+    de::{Error as DeError, MapAccess, Visitor},
+};
 
 use crate::error::CoreError;
 
@@ -300,14 +301,14 @@ impl ProjectionRegistry {
             }
         }
 
-        let projection = Projection {
-            name: name.to_owned(),
-            dir: normalized_dir,
-            resource_prefix: spec.resource_prefix.clone(),
-            env_var: spec.env_var.clone(),
-            env_mode: spec.env_mode,
-            layout: spec.layout.clone(),
-        };
+        let projection = Projection::builder()
+            .name(name.to_owned())
+            .dir(normalized_dir)
+            .maybe_resource_prefix(spec.resource_prefix.clone())
+            .maybe_env_var(spec.env_var.clone())
+            .env_mode(spec.env_mode)
+            .layout(spec.layout.clone())
+            .build();
         self.projections.insert(name.to_owned(), projection);
         Ok(())
     }
@@ -331,14 +332,28 @@ impl ProjectionRegistry {
             }
             return Ok(());
         }
-        let spec = ProjectionSpec {
-            dir: projection.dir.clone(),
-            resource_prefix: projection.resource_prefix.clone(),
-            env_var: projection.env_var.clone(),
-            env_mode: projection.env_mode,
-            layout: projection.layout.clone(),
-        };
-        self.register(&projection.name, &spec)
+        validate_projection_name(&projection.name)?;
+        let normalized_dir = normalize_projection_dir(&projection.name, &projection.dir)?;
+        if let Some(prefix) = &projection.resource_prefix {
+            validate_resource_prefix(&projection.name, prefix)?;
+        }
+        if let Some(env_var) = &projection.env_var {
+            validate_env_var(&projection.name, env_var)?;
+        }
+        validate_layout_rule(&projection.name, &projection.layout)?;
+        for existing in self.projections.values() {
+            if existing.name != projection.name && existing.dir == normalized_dir {
+                return Err(CoreError::DuplicateProjectionDir {
+                    first: existing.name.clone(),
+                    second: projection.name.clone(),
+                    dir: normalized_dir,
+                });
+            }
+        }
+        let mut normalized = projection.clone();
+        normalized.dir = normalized_dir;
+        self.projections.insert(projection.name.clone(), normalized);
+        Ok(())
     }
 
     /// Looks up a projection by name.
@@ -356,29 +371,27 @@ impl ProjectionRegistry {
 /// Validates a relative path component list with no leading slash, backslash,
 /// empty segment, `.`, or `..`.
 pub(crate) fn normalize_safe_rel_path(raw: &str) -> Result<String, &'static str> {
-    if raw.is_empty() {
-        return Err("path must not be empty");
-    }
-    if raw.bytes().any(|byte| byte < 0x20 || byte == 0x7f) {
-        return Err("path must not contain control characters");
-    }
-    if raw.starts_with('/') || raw.starts_with('\\') {
-        return Err("path must be relative");
-    }
-    if raw.contains('\\') {
-        return Err("path must use '/' separators");
-    }
-    let mut parts = Vec::new();
-    for segment in raw.split('/') {
-        if segment.is_empty() {
-            return Err("path must not contain empty segments or trailing '/'");
+    let has_ctrl = raw.bytes().any(|byte| byte < 0x20 || byte == 0x7f);
+    let starts_sep = raw.starts_with('/') || raw.starts_with('\\');
+    match (raw.is_empty(), has_ctrl, starts_sep, raw.contains('\\')) {
+        (true, _, _, _) => Err("path must not be empty"),
+        (false, true, _, _) => Err("path must not contain control characters"),
+        (false, false, true, _) => Err("path must be relative"),
+        (false, false, false, true) => Err("path must use '/' separators"),
+        (false, false, false, false) => {
+            let mut parts = Vec::new();
+            for segment in raw.split('/') {
+                if segment.is_empty() {
+                    return Err("path must not contain empty segments or trailing '/'");
+                }
+                if segment == "." || segment == ".." {
+                    return Err("path must not contain '.' or '..' segments");
+                }
+                parts.push(segment);
+            }
+            Ok(parts.join("/"))
         }
-        if segment == "." || segment == ".." {
-            return Err("path must not contain '.' or '..' segments");
-        }
-        parts.push(segment);
     }
-    Ok(parts.join("/"))
 }
 
 fn validate_projection_name(name: &str) -> Result<(), CoreError> {

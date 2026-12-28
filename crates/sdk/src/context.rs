@@ -1,7 +1,9 @@
 //! Project discovery, mode enums, and manifest or lockfile loaders.
 
-use std::path::{Path, PathBuf};
-use std::{env, fs};
+use std::{
+    env, fs,
+    path::{Path, PathBuf},
+};
 
 use bok::{Builder, EnumStr, With};
 #[cfg(any(feature = "toml", feature = "yaml", feature = "json"))]

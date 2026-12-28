@@ -1,7 +1,6 @@
 //! Tests for shell env text and profile merge rules.
 
-use std::collections::BTreeMap;
-use std::path::PathBuf;
+use std::{collections::BTreeMap, path::PathBuf};
 
 use pm_core::EnvMode;
 use pm_store::EnvBinding;

@@ -7,27 +7,28 @@ mod ingest;
 mod trust;
 mod verify;
 
-use std::cmp::Ordering;
-use std::fmt::Write as _;
+use std::{cmp::Ordering, fmt::Write as _};
 
 use bok::{Builder, EnumStr, With};
 use jiff::Timestamp;
-use packslip::model::{Statement, list_url, repository, repository_subpath};
-use packslip::sigstore;
+use packslip::{
+    model::{Statement, list_url, repository, repository_subpath},
+    sigstore,
+};
 use pm_core::{LockedPackage, LockedSigner, PackageSource, Projection, ResolvedPackage};
 use pm_store::{StoredTree, TreeStore};
 use serde::Deserialize;
 
-use self::ingest::ingest_verified_statement;
-pub use self::trust::TrustRootSource;
 #[cfg(feature = "tuf-root")]
 pub use self::trust::TufMode;
-pub use self::verify::verify_and_resolve_release_list;
-use self::verify::verify_release_bundle;
-use crate::error::FetchError;
-use crate::fetcher::{FetchContext, FetchedPackage, LatestVersion, SourceFetcher};
-use crate::mirror::MirrorConfig;
-use crate::transport::{HttpTransport, MAX_METADATA_BYTES, verify_sha256, verify_sha512};
+use self::{ingest::ingest_verified_statement, verify::verify_release_bundle};
+pub use self::{trust::TrustRootSource, verify::verify_and_resolve_release_list};
+use crate::{
+    error::FetchError,
+    fetcher::{FetchContext, FetchedPackage, LatestVersion, SourceFetcher},
+    mirror::MirrorConfig,
+    transport::{HttpTransport, MAX_METADATA_BYTES, verify_sha256, verify_sha512},
+};
 
 /// Concrete [`SourceFetcher`] for `packslip:` sources.
 #[derive(Debug, Default, Clone, Copy)]
@@ -53,40 +54,39 @@ impl SourceFetcher for PackslipFetcher {
                 project: project.clone(),
                 reason: "packslip package is missing 'version'".to_owned(),
             })?;
-        let req = PackslipRequest {
-            project,
-            version,
-            mount: &pkg.mount,
-            projection: &pkg.projection,
-            resource: pkg.resource.as_deref(),
-            subpath: pkg.subpath.as_deref(),
-            strip_prefix: pkg.strip_prefix,
-            fingerprint: pkg.fingerprint.as_deref(),
-            pubkey: pkg.pubkey.as_deref(),
-            previous_signer: previous_lock.and_then(|item| item.signer.as_ref()),
-        };
-        let ps_opts = PackslipOptions {
-            mirror: ctx.options.mirror,
-            log_policy: ctx.options.log_policy,
-            trust_root: ctx.options.trust_root,
-        };
+        let req = PackslipRequest::builder()
+            .project(project)
+            .version(version)
+            .mount(&pkg.mount)
+            .projection(&pkg.projection)
+            .maybe_resource(pkg.resource.as_deref())
+            .maybe_subpath(pkg.subpath.as_deref())
+            .strip_prefix(pkg.strip_prefix)
+            .maybe_fingerprint(pkg.fingerprint.as_deref())
+            .maybe_pubkey(pkg.pubkey.as_deref())
+            .maybe_previous_signer(previous_lock.and_then(|item| item.signer.as_ref()))
+            .build();
+        let ps_opts = PackslipOptions::builder()
+            .mirror(ctx.options.mirror)
+            .log_policy(ctx.options.log_policy)
+            .trust_root(ctx.options.trust_root)
+            .build();
         let fetched = fetch_packslip(ctx.transport, ctx.store, &req, &ps_opts)?;
-        let locked = LockedPackage {
-            source: pkg.raw_source.clone(),
-            version: version.to_owned(),
-            projection: pkg.projection.name.clone(),
-            mount: pkg.mount.clone(),
-            resource: pkg.resource.clone(),
-            subpath: pkg.subpath.clone(),
-            resource_subpath: fetched.resource_subpath,
-            strip_prefix: pkg.strip_prefix,
-            signer: Some(fetched.signer),
-            archive_sha256: fetched.archive_sha256,
-            source_commit: fetched.source_commit,
-            manifest_digest: None,
-            tree_blake3: fetched.stored.tree_blake3.clone(),
-            dependencies: pkg.dependencies.clone(),
-        };
+        let locked = LockedPackage::builder()
+            .source(pkg.raw_source.clone())
+            .version(version.to_owned())
+            .projection(pkg.projection.name.clone())
+            .mount(pkg.mount.clone())
+            .maybe_resource(pkg.resource.clone())
+            .maybe_subpath(pkg.subpath.clone())
+            .maybe_resource_subpath(fetched.resource_subpath)
+            .strip_prefix(pkg.strip_prefix)
+            .signer(fetched.signer)
+            .maybe_archive_sha256(fetched.archive_sha256)
+            .maybe_source_commit(fetched.source_commit)
+            .tree_blake3(fetched.stored.tree_blake3.clone())
+            .dependencies(pkg.dependencies.clone())
+            .build();
         Ok(FetchedPackage {
             stored: fetched.stored,
             locked,
@@ -105,23 +105,23 @@ impl SourceFetcher for PackslipFetcher {
                 reason: "expected a packslip: package source".to_owned(),
             });
         };
-        let req = PackslipRequest {
-            project,
-            version: pkg.version.as_deref().unwrap_or("0.0.0"),
-            mount: &pkg.mount,
-            projection: &pkg.projection,
-            resource: pkg.resource.as_deref(),
-            subpath: pkg.subpath.as_deref(),
-            strip_prefix: pkg.strip_prefix,
-            fingerprint: pkg.fingerprint.as_deref(),
-            pubkey: pkg.pubkey.as_deref(),
-            previous_signer: previous_lock.and_then(|item| item.signer.as_ref()),
-        };
-        let ps_opts = PackslipOptions {
-            mirror: ctx.options.mirror,
-            log_policy: ctx.options.log_policy,
-            trust_root: ctx.options.trust_root,
-        };
+        let req = PackslipRequest::builder()
+            .project(project)
+            .version(pkg.version.as_deref().unwrap_or("0.0.0"))
+            .mount(&pkg.mount)
+            .projection(&pkg.projection)
+            .maybe_resource(pkg.resource.as_deref())
+            .maybe_subpath(pkg.subpath.as_deref())
+            .strip_prefix(pkg.strip_prefix)
+            .maybe_fingerprint(pkg.fingerprint.as_deref())
+            .maybe_pubkey(pkg.pubkey.as_deref())
+            .maybe_previous_signer(previous_lock.and_then(|item| item.signer.as_ref()))
+            .build();
+        let ps_opts = PackslipOptions::builder()
+            .mirror(ctx.options.mirror)
+            .log_policy(ctx.options.log_policy)
+            .trust_root(ctx.options.trust_root)
+            .build();
         let version = discover_latest_version(ctx.transport, &req, &ps_opts)?;
         Ok(LatestVersion::Resolved(version))
     }

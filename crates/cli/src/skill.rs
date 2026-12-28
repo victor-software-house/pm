@@ -1,7 +1,9 @@
 //! Skill doc and command metadata for `pm`.
 
-use ctl_core::catalog::{CommandHints, CommandMeta, ErrorKindDoc};
-use ctl_core::prelude::*;
+use ctl_core::{
+    catalog::{CommandHints, CommandMeta, ErrorKindDoc},
+    prelude::*,
+};
 
 /// Builds the skill doc for `pm skill`.
 pub(crate) fn doc() -> SkillDoc {

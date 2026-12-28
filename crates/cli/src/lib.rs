@@ -6,8 +6,7 @@ mod completions;
 mod presentation;
 mod skill;
 
-use ctl_core::prelude::*;
-use ctl_core::shell;
+use ctl_core::{prelude::*, shell};
 
 use crate::cli::{Cli, Command};
 

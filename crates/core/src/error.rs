@@ -1,8 +1,7 @@
 //! Error types returned by `pm-core` parsing, validation, and resolution.
 
 use thiserror::Error;
-use toml::de::Error as TomlDeError;
-use toml::ser::Error as TomlSerError;
+use toml::{de::Error as TomlDeError, ser::Error as TomlSerError};
 
 /// Error produced while parsing, validating, or resolving `pm` metadata.
 #[derive(Debug, Error)]

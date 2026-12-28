@@ -1,7 +1,6 @@
 //! Tree fetch, mount build, and nested manifest helpers.
 
-use std::fs;
-use std::path::Path;
+use std::{fs, path::Path};
 
 use pm_core::{
     CoreError, LockedPackage, Lockfile, Manifest, PackageSource, Projection, ProjectionRegistry,
@@ -12,9 +11,11 @@ use pm_fetch::{FetchContext, FetchOptions, MirrorConfig, PinPolicy};
 use pm_fetch::{TrustRootSource, TufMode};
 use pm_store::{CommitOutcome, ProjectionMount, StorePaths};
 
-use crate::context::{OfflineMode, ProjectContext, load_lockfile};
-use crate::error::SdkError;
-use crate::workspace::WorkspaceBackend;
+use crate::{
+    context::{OfflineMode, ProjectContext, load_lockfile},
+    error::SdkError,
+    workspace::WorkspaceBackend,
+};
 
 pub(super) fn sync_from_existing_lock(
     ctx: &ProjectContext,
@@ -150,22 +151,21 @@ pub(super) fn resolved_package_from_lock(
             digest: _,
         } => (None, None),
     };
-    Ok(ResolvedPackage {
-        key: key.to_owned(),
-        raw_source: source.as_canonical_string(),
-        source,
-        version,
-        rev,
-        projection,
-        mount: locked.mount.clone(),
-        resource: locked.resource.clone(),
-        subpath: locked.subpath.clone(),
-        strip_prefix: locked.strip_prefix,
-        fingerprint: spec.and_then(|item| item.fingerprint.clone()),
-        pubkey: spec.and_then(|item| item.pubkey.clone()),
-        dependencies: locked.dependencies.clone(),
-        requested_by: Vec::new(),
-    })
+    Ok(ResolvedPackage::builder()
+        .key(key.to_owned())
+        .raw_source(source.as_canonical_string())
+        .source(source)
+        .maybe_version(version)
+        .maybe_rev(rev)
+        .projection(projection)
+        .mount(locked.mount.clone())
+        .maybe_resource(locked.resource.clone())
+        .maybe_subpath(locked.subpath.clone())
+        .strip_prefix(locked.strip_prefix)
+        .maybe_fingerprint(spec.and_then(|item| item.fingerprint.clone()))
+        .maybe_pubkey(spec.and_then(|item| item.pubkey.clone()))
+        .dependencies(locked.dependencies.clone())
+        .build())
 }
 
 pub(super) fn collect_projections_from_store(

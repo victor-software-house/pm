@@ -7,13 +7,15 @@ use pm_core::is_valid_git_commit_sha;
 use pm_store::{ArchiveFormat, StripPrefix, TreeStore};
 
 use super::{FetchedPackslip, PackslipRequest};
-use crate::error::FetchError;
 #[cfg(feature = "git")]
 use crate::fetcher::PinPolicy;
 #[cfg(feature = "git")]
 use crate::git::fetch_git;
-use crate::mirror::MirrorConfig;
-use crate::transport::{HttpTransport, MAX_ARTIFACT_BYTES, verify_sha256, verify_sha512};
+use crate::{
+    error::FetchError,
+    mirror::MirrorConfig,
+    transport::{HttpTransport, MAX_ARTIFACT_BYTES, verify_sha256, verify_sha512},
+};
 
 pub(super) fn ingest_verified_statement(
     transport: &dyn HttpTransport,

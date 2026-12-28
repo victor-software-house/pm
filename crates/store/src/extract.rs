@@ -9,12 +9,14 @@ mod safety;
 #[cfg(test)]
 mod tests;
 
-use std::fs::{self, File};
 #[cfg(any(feature = "tar", feature = "zip"))]
 use std::io::{Cursor, Read, Seek};
-use std::path::{Path, PathBuf};
-use std::process;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::{
+    fs::{self, File},
+    path::{Path, PathBuf},
+    process,
+    sync::atomic::{AtomicU64, Ordering},
+};
 
 use bok::EnumStr;
 #[cfg(feature = "gzip")]
@@ -26,19 +28,23 @@ use ruzstd::decoding::StreamingDecoder;
 use unixd_os::lock::KeyLockGuard;
 
 pub use self::archive::ArchiveFormat;
-use self::archive::copy_dir_safe;
 #[cfg(feature = "tar")]
 use self::archive::extract_tar_stream;
 #[cfg(feature = "zip")]
 use self::archive::extract_zip_reader;
 #[cfg(any(feature = "tar", feature = "zip"))]
 use self::safety::resolve_stripped_root;
-use self::safety::{ExtractBudget, copy_bounded, write_regular_file};
-use crate::error::StoreError;
-use crate::hash::{
-    fsync_dir, hash_tree, remove_readonly_tree, set_root_readonly, set_tree_readonly_contents,
+use self::{
+    archive::copy_dir_safe,
+    safety::{ExtractBudget, copy_bounded, write_regular_file},
 };
-use crate::paths::StorePaths;
+use crate::{
+    error::StoreError,
+    hash::{
+        fsync_dir, hash_tree, remove_readonly_tree, set_root_readonly, set_tree_readonly_contents,
+    },
+    paths::StorePaths,
+};
 
 static STAGE_SEQ: AtomicU64 = AtomicU64::new(1);
 

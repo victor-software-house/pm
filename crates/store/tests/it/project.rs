@@ -1,11 +1,12 @@
 //! Tests for symlink roots, layout rules, atomic swap, and store cleanup.
 
-use std::fs;
-use std::io::{self, Error as IoError, Write as _};
+use std::{
+    fs,
+    io::{self, Error as IoError, Write as _},
+};
 
 use ctl_fixture::{Root, suite};
-use flate2::Compression;
-use flate2::write::GzEncoder;
+use flate2::{Compression, write::GzEncoder};
 use pm_core::{EnvMode, LayoutRule, Projection, presets};
 use pm_store::{
     ArchiveFormat, FsStore, GcMode, ProjectionMount, RootPlacement, StoreError, StorePaths,

@@ -3,8 +3,10 @@
 use std::path::PathBuf;
 
 use clap::{Args, Parser, Subcommand, ValueEnum, ValueHint};
-use ctl_core::completion::CompletionCommand;
-use ctl_core::prelude::{DryRunArgs, EnvPrefix as _, OutputArgs};
+use ctl_core::{
+    completion::CompletionCommand,
+    prelude::{DryRunArgs, EnvPrefix as _, OutputArgs},
+};
 use serde::Serialize;
 
 use crate::completions::{package_completer, projection_completer};

@@ -1,10 +1,13 @@
 //! Directory paths for the `pm` store, roots, and locks.
 
-use std::fs::OpenOptions;
-use std::io::{Error as IoError, Write as _};
-use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU64, Ordering};
-use std::{env, fs, process};
+use std::{
+    env,
+    fs::{self, OpenOptions},
+    io::{Error as IoError, Write as _},
+    path::{Path, PathBuf},
+    process,
+    sync::atomic::{AtomicU64, Ordering},
+};
 
 use bok::{Getters, With};
 use unixd_os::private::{
@@ -152,18 +155,17 @@ pub fn path_hash32(path: &Path) -> String {
 
 pub(crate) fn canonical_or_abs(path: &Path) -> Result<PathBuf, StoreError> {
     if let Ok(canon) = fs::canonicalize(path) {
-        return Ok(canon);
-    }
-    if let (Some(parent), Some(name)) = (path.parent(), path.file_name())
+        Ok(canon)
+    } else if let (Some(parent), Some(name)) = (path.parent(), path.file_name())
         && let Ok(canon_parent) = fs::canonicalize(parent)
     {
-        return Ok(canon_parent.join(name));
+        Ok(canon_parent.join(name))
+    } else if path.is_absolute() {
+        Ok(path.to_path_buf())
+    } else {
+        let cwd = env::current_dir().map_err(|err| StoreError::io(path, err))?;
+        Ok(cwd.join(path))
     }
-    if path.is_absolute() {
-        return Ok(path.to_path_buf());
-    }
-    let cwd = env::current_dir().map_err(|err| StoreError::io(path, err))?;
-    Ok(cwd.join(path))
 }
 
 fn resolve_xdg(

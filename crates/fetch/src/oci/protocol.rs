@@ -3,11 +3,9 @@
 //! Handles ref parsing, Bearer and Basic auth via `docker_credential`, and
 //! layer format checks.
 
-use std::collections::BTreeMap;
-use std::path::Path;
+use std::{collections::BTreeMap, path::Path};
 
-use base64::Engine as _;
-use base64::engine::general_purpose::STANDARD as BASE64_STANDARD;
+use base64::{Engine as _, engine::general_purpose::STANDARD as BASE64_STANDARD};
 use docker_credential::DockerCredential;
 use oci_spec::image::{Descriptor, ImageIndex, ImageManifest};
 use pm_store::ArchiveFormat;
@@ -15,9 +13,11 @@ use serde::Deserialize;
 use serde_json::Value;
 
 use super::{OciCredentials, OciTransport, RegistryCredential};
-use crate::error::FetchError;
-use crate::mirror::MirrorConfig;
-use crate::transport::{HttpResponse, HttpTransport, MAX_METADATA_BYTES, sha256_hex};
+use crate::{
+    error::FetchError,
+    mirror::MirrorConfig,
+    transport::{HttpResponse, HttpTransport, MAX_METADATA_BYTES, sha256_hex},
+};
 
 pub(super) const OCI_MANIFEST_ACCEPT: &str = "application/vnd.oci.image.manifest.v1+json, application/vnd.oci.image.index.v1+json, application/vnd.docker.distribution.manifest.v2+json, application/vnd.docker.distribution.manifest.list.v2+json";
 
@@ -183,33 +183,82 @@ pub(super) fn get_with_oci_auth(
 ) -> Result<HttpResponse, FetchError> {
     let first =
         send_with_optional_auth(transport, url, headers, bearer_token.as_deref(), max_bytes)?;
-    if first.status != 401 {
-        return Ok(first);
-    }
-
-    let Some(challenge) = first.headers.get("www-authenticate") else {
+    let Some(challenge) = (first.status == 401)
+        .then(|| first.headers.get("www-authenticate"))
+        .flatten()
+    else {
         return Ok(first);
     };
     if is_basic_challenge(challenge) {
-        if is_safe_url(url, oci_transport)
-            && let Some(target_host) = url_authority(url)
-            && let Some(reg_cred) = lookup_scoped_credential(registry, &target_host, credentials)
-        {
-            let basic = encode_basic_header(&reg_cred);
-            return send_with_auth_header(transport, url, headers, &basic, max_bytes);
-        }
-        return Ok(first);
+        return retry_basic_auth(
+            transport,
+            url,
+            registry,
+            headers,
+            max_bytes,
+            oci_transport,
+            credentials,
+            first,
+        );
     }
 
-    let Some(raw_token_url) = parse_bearer_challenge_url(challenge, oci_transport) else {
-        return Ok(first);
-    };
-    let token_url = mirror.rewrite(&raw_token_url);
+    match parse_bearer_challenge_url(challenge, oci_transport) {
+        Some(raw_token_url) => {
+            let token = fetch_bearer_token(
+                transport,
+                url,
+                registry,
+                &raw_token_url,
+                mirror,
+                oci_transport,
+                credentials,
+            )?;
+            *bearer_token = Some(token);
+            send_with_optional_auth(transport, url, headers, bearer_token.as_deref(), max_bytes)
+        }
+        None => Ok(first),
+    }
+}
+
+#[expect(
+    clippy::too_many_arguments,
+    reason = "basic-auth retry needs the original request arguments and fallback response"
+)]
+fn retry_basic_auth(
+    transport: &dyn HttpTransport,
+    url: &str,
+    registry: &str,
+    headers: &[(&str, &str)],
+    max_bytes: u64,
+    oci_transport: OciTransport,
+    credentials: OciCredentials<'_>,
+    fallback: HttpResponse,
+) -> Result<HttpResponse, FetchError> {
+    if is_safe_url(url, oci_transport)
+        && let Some(target_host) = url_authority(url)
+        && let Some(reg_cred) = lookup_scoped_credential(registry, &target_host, credentials)
+    {
+        let basic = encode_basic_header(&reg_cred);
+        return send_with_auth_header(transport, url, headers, &basic, max_bytes);
+    }
+    Ok(fallback)
+}
+
+fn fetch_bearer_token(
+    transport: &dyn HttpTransport,
+    url: &str,
+    registry: &str,
+    raw_token_url: &str,
+    mirror: &MirrorConfig,
+    oci_transport: OciTransport,
+    credentials: OciCredentials<'_>,
+) -> Result<String, FetchError> {
+    let token_url = mirror.rewrite(raw_token_url);
     let token_cred = if is_safe_url(&token_url, oci_transport)
         && let Some(token_host) = url_authority(&token_url)
     {
         let registry_same = url_authority(url).is_some_and(|h| h.eq_ignore_ascii_case(registry));
-        let token_same = url_authority(&raw_token_url).as_deref() == Some(token_host.as_str());
+        let token_same = url_authority(raw_token_url).as_deref() == Some(token_host.as_str());
         if registry_same && token_same {
             lookup_scoped_credential(registry, registry, credentials)
         } else if matches!(credentials, OciCredentials::DockerConfig) {
@@ -236,15 +285,13 @@ pub(super) fn get_with_oci_auth(
             reference: url.to_owned(),
             reason: format!("bearer token response was not valid JSON: {err}"),
         })?;
-    let Some(token) = parsed.token.or(parsed.access_token) else {
-        return Err(FetchError::OciProtocol {
+    parsed
+        .token
+        .or(parsed.access_token)
+        .ok_or_else(|| FetchError::OciProtocol {
             reference: url.to_owned(),
             reason: "bearer token response omitted 'token' and 'access_token'".to_owned(),
-        });
-    };
-
-    *bearer_token = Some(token);
-    send_with_optional_auth(transport, url, headers, bearer_token.as_deref(), max_bytes)
+        })
 }
 
 fn url_authority(raw: &str) -> Option<String> {
@@ -377,32 +424,29 @@ pub(super) fn select_index_entry(entries: &[Descriptor]) -> Option<&Descriptor> 
 
 pub(super) fn detect_oci_layer_format(layer: &Descriptor, bytes: &[u8]) -> ArchiveFormat {
     let media = layer.media_type().to_string().to_ascii_lowercase();
-    if media.contains("tar+gzip") || media.ends_with("+gzip") {
-        return ArchiveFormat::TarGz;
-    }
-    if media.contains("tar+zstd") || media.ends_with("+zstd") {
-        return ArchiveFormat::TarZst;
-    }
-    if media.contains("tar+xz") || media.ends_with("+xz") {
-        return ArchiveFormat::TarXz;
-    }
-    if Path::new(&media)
+    let is_gzip = media.contains("tar+gzip") || media.ends_with("+gzip");
+    let is_zstd = media.contains("tar+zstd") || media.ends_with("+zstd");
+    let is_xz = media.contains("tar+xz") || media.ends_with("+xz");
+    let is_tar = Path::new(&media)
         .extension()
         .is_some_and(|ext| ext.eq_ignore_ascii_case("tar"))
         || media.contains("application/x-tar")
-        || media.ends_with("+tar")
-    {
-        return ArchiveFormat::Tar;
+        || media.ends_with("+tar");
+    match (is_gzip, is_zstd, is_xz, is_tar, media.contains("zip")) {
+        (true, _, _, _, _) => ArchiveFormat::TarGz,
+        (false, true, _, _, _) => ArchiveFormat::TarZst,
+        (false, false, true, _, _) => ArchiveFormat::TarXz,
+        (false, false, false, true, _) => ArchiveFormat::Tar,
+        (false, false, false, false, true) => ArchiveFormat::Zip,
+        (false, false, false, false, false) => {
+            let title = layer
+                .annotations()
+                .as_ref()
+                .and_then(|map| map.get("org.opencontainers.image.title"))
+                .map_or("", String::as_str);
+            ArchiveFormat::detect(title, bytes)
+        }
     }
-    if media.contains("zip") {
-        return ArchiveFormat::Zip;
-    }
-    let title = layer
-        .annotations()
-        .as_ref()
-        .and_then(|map| map.get("org.opencontainers.image.title"))
-        .map_or("", String::as_str);
-    ArchiveFormat::detect(title, bytes)
 }
 
 #[cfg(test)]

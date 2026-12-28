@@ -138,26 +138,26 @@ url = "https://github.com/Fission-AI/OpenSpec/releases/download/v2.4.2/openspec-
 url_api = "https://api.github.com/repos/Fission-AI/OpenSpec/releases/assets/917356731"
 
 [[tools."github:victor-software-house/hakkiri"]]
-version = "0.2.2"
+version = "0.2.4"
 backend = "github:victor-software-house/hakkiri"
-specifiers = ["0.2.2"]
+specifiers = ["0.2.4"]
 
 [tools."github:victor-software-house/hakkiri"."platforms.linux-arm64"]
-checksum = "sha256:ec18e05e14d1380f3eacd549946de6e2e6a9569e284791911774feeb101c78ff"
-url = "https://github.com/victor-software-house/hakkiri/releases/download/v0.2.2/hakkiri_0.2.2_linux_arm64.tar.gz"
-url_api = "https://api.github.com/repos/victor-software-house/hakkiri/releases/assets/918969123"
+checksum = "sha256:2cb20f5f0d9504b87297b7a52368256032f9ced6567de4733ee25792ce460919"
+url = "https://github.com/victor-software-house/hakkiri/releases/download/v0.2.4/hakkiri_0.2.4_linux_arm64.tar.gz"
+url_api = "https://api.github.com/repos/victor-software-house/hakkiri/releases/assets/931751647"
 provenance = "github-attestations"
 
 [tools."github:victor-software-house/hakkiri"."platforms.linux-x64"]
-checksum = "sha256:d6386aa86a6062febdf27f52da520b2e20d03b4b9afada92543cb109dd5d9943"
-url = "https://github.com/victor-software-house/hakkiri/releases/download/v0.2.2/hakkiri_0.2.2_linux_x64.tar.gz"
-url_api = "https://api.github.com/repos/victor-software-house/hakkiri/releases/assets/918969219"
+checksum = "sha256:4189a6f4fa27516dbd4f8f83caadb5fffb032d074e9283fbe659b0c56b0239d0"
+url = "https://github.com/victor-software-house/hakkiri/releases/download/v0.2.4/hakkiri_0.2.4_linux_x64.tar.gz"
+url_api = "https://api.github.com/repos/victor-software-house/hakkiri/releases/assets/931751793"
 provenance = "github-attestations"
 
 [tools."github:victor-software-house/hakkiri"."platforms.macos-arm64"]
-checksum = "sha256:16667173d93e2bbcd5b5c02969160c36e38df5a50b0b90a59b14687b01523ec3"
-url = "https://github.com/victor-software-house/hakkiri/releases/download/v0.2.2/hakkiri_0.2.2_macos_arm64.tar.gz"
-url_api = "https://api.github.com/repos/victor-software-house/hakkiri/releases/assets/918969029"
+checksum = "sha256:b75ec905e5f41bf87ddb205c9d0dabf11b98a72aef3d1f5cfd2f1cefa1462734"
+url = "https://github.com/victor-software-house/hakkiri/releases/download/v0.2.4/hakkiri_0.2.4_macos_arm64.tar.gz"
+url_api = "https://api.github.com/repos/victor-software-house/hakkiri/releases/assets/931751555"
 provenance = "github-attestations"
 
 [[tools."github:victor-software-house/qctl"]]
@@ -207,25 +207,25 @@ url = "https://github.com/nushell/nushell/releases/download/0.118.0/nu-0.118.0-a
 url_api = "https://api.github.com/repos/nushell/nushell/releases/assets/907856310"
 
 [[tools."packslip:victor-software-house/verctl"]]
-version = "0.10.0-rc.15"
+version = "0.10.0-rc.24"
 backend = "packslip:victor-software-house/verctl"
-specifiers = ["0.10.0-rc.15"]
+specifiers = ["0.10.0-rc.24"]
 
 [tools."packslip:victor-software-house/verctl"."platforms.linux-arm64"]
-checksum = "sha256:5b9ac8aa4331c341d9451d1d6e64cd1cd8bf7c13c1d4dbb38fa6e73bb118b600"
-url = "https://github.com/victor-software-house/verctl/releases/download/v0.10.0-rc.15/ver_0.10.0-rc.15_linux_arm64.tar.gz"
+checksum = "sha256:db786638554cad2339893463a6b9e8075c00aca50cf32be142ea047b3c4019f5"
+url = "https://github.com/victor-software-house/verctl/releases/download/v0.10.0-rc.24/ver_0.10.0-rc.24_linux_arm64.tar.gz"
 signer = "sigstore-oidc:https://github.com/victor-software-house/verctl/.github/workflows/release.yml"
 repository_ids = { repository = "1336420517" }
 
 [tools."packslip:victor-software-house/verctl"."platforms.linux-x64"]
-checksum = "sha256:0fac08b25e55f2e58f8a8b6902e4964ad21bdfb079a3d018feb9e223d202248a"
-url = "https://github.com/victor-software-house/verctl/releases/download/v0.10.0-rc.15/ver_0.10.0-rc.15_linux_x64.tar.gz"
+checksum = "sha256:be712eedea4e25a71b67a3b411dcb03cb702a85c412997b67f9cf7623c233ce2"
+url = "https://github.com/victor-software-house/verctl/releases/download/v0.10.0-rc.24/ver_0.10.0-rc.24_linux_x64.tar.gz"
 signer = "sigstore-oidc:https://github.com/victor-software-house/verctl/.github/workflows/release.yml"
 repository_ids = { repository = "1336420517" }
 
 [tools."packslip:victor-software-house/verctl"."platforms.macos-arm64"]
-checksum = "sha256:2e7b2fedbccf0137c1e610601b7ba2635c38b675bdae0c2a3f2dd0cb1b13418d"
-url = "https://github.com/victor-software-house/verctl/releases/download/v0.10.0-rc.15/ver_0.10.0-rc.15_macos_arm64.tar.gz"
+checksum = "sha256:164954c5ea4c6d9a3ebe71bd7205802f7df67766acf0ca30b069ad7a36d3915b"
+url = "https://github.com/victor-software-house/verctl/releases/download/v0.10.0-rc.24/ver_0.10.0-rc.24_macos_arm64.tar.gz"
 signer = "sigstore-oidc:https://github.com/victor-software-house/verctl/.github/workflows/release.yml"
 repository_ids = { repository = "1336420517" }
 

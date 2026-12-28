@@ -5,17 +5,18 @@ use std::path::PathBuf;
 use ctl_fixture::suite;
 #[cfg(all(feature = "yaml", feature = "json"))]
 use indoc::indoc;
-use pm_sdk::core::{LockedPackage, ResolvedPackage};
-use pm_sdk::fetch::{
-    FetchContext, FetchError, FetchedPackage, HttpResponse, HttpTransport, LatestVersion,
-    SourceFetcher,
-};
-use pm_sdk::store::{FsStore, StorePaths, TreeStore};
 use pm_sdk::{
     AddPackageSpec, EnvShell, GlobalProfileMode, LockMode, OfflineMode, PackageStatus, PathQuery,
     PlacementChoice, ProfileTarget, ProjectContext, SdkError, StorePresence, UpdateStatus,
-    WorkspaceBackend, add_package, check_workspace, list_packages, load_manifest, remove_package,
-    resolve_env, resolve_path, sync_workspace, verify_workspace,
+    WorkspaceBackend, add_package, check_workspace,
+    core::{LockedPackage, ResolvedPackage},
+    fetch::{
+        FetchContext, FetchError, FetchedPackage, HttpResponse, HttpTransport, LatestVersion,
+        SourceFetcher,
+    },
+    list_packages, load_manifest, remove_package, resolve_env, resolve_path,
+    store::{FsStore, StorePaths, TreeStore},
+    sync_workspace, verify_workspace,
 };
 
 struct StubHttp;
@@ -48,22 +49,16 @@ impl SourceFetcher for StubBackend {
         ctx: &FetchContext<'_>,
     ) -> Result<FetchedPackage, FetchError> {
         let stored = ctx.store.ingest_directory(&self.source_dir)?;
-        let locked = LockedPackage {
-            source: pkg.raw_source.clone(),
-            version: pkg.rev.clone().unwrap_or_else(|| "a".repeat(40)),
-            projection: pkg.projection.name.clone(),
-            mount: pkg.mount.clone(),
-            resource: pkg.resource.clone(),
-            subpath: pkg.subpath.clone(),
-            resource_subpath: None,
-            strip_prefix: pkg.strip_prefix,
-            signer: None,
-            archive_sha256: None,
-            source_commit: None,
-            manifest_digest: None,
-            tree_blake3: stored.tree_blake3.clone(),
-            dependencies: Vec::new(),
-        };
+        let locked = LockedPackage::builder()
+            .source(pkg.raw_source.clone())
+            .version(pkg.rev.clone().unwrap_or_else(|| "a".repeat(40)))
+            .projection(pkg.projection.name.clone())
+            .mount(pkg.mount.clone())
+            .maybe_resource(pkg.resource.clone())
+            .maybe_subpath(pkg.subpath.clone())
+            .strip_prefix(pkg.strip_prefix)
+            .tree_blake3(stored.tree_blake3.clone())
+            .build();
         Ok(FetchedPackage { stored, locked })
     }
 

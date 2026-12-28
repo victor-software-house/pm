@@ -11,10 +11,15 @@ use pm_fetch::{
 };
 use pm_store::{ArchiveFormat, FsStore, StorePaths, StripPrefix, TreeStore};
 
-use super::hydrate::{build_projection_mounts, resolved_package_from_lock};
-use super::{WorkspaceBackend, inspect_active_mounts, lock_workspace, sync_workspace};
-use crate::context::{LockMode, OfflineMode, PlacementChoice, ProjectContext};
-use crate::error::SdkError;
+use super::{
+    WorkspaceBackend,
+    hydrate::{build_projection_mounts, resolved_package_from_lock},
+    inspect_active_mounts, lock_workspace, sync_workspace,
+};
+use crate::{
+    context::{LockMode, OfflineMode, PlacementChoice, ProjectContext},
+    error::SdkError,
+};
 
 struct StubTransport;
 
@@ -80,22 +85,16 @@ impl SourceFetcher for StubBackend {
                 } else {
                     stored.tree_blake3.clone()
                 };
-                let locked = LockedPackage {
-                    source: pkg.raw_source.clone(),
-                    version: pkg.rev.clone().unwrap_or_else(|| "a".repeat(40)),
-                    projection: pkg.projection.name.clone(),
-                    mount: pkg.mount.clone(),
-                    resource: pkg.resource.clone(),
-                    subpath: pkg.subpath.clone(),
-                    resource_subpath: None,
-                    strip_prefix: pkg.strip_prefix,
-                    signer: None,
-                    archive_sha256: None,
-                    source_commit: None,
-                    manifest_digest: None,
-                    tree_blake3: hash,
-                    dependencies: Vec::new(),
-                };
+                let locked = LockedPackage::builder()
+                    .source(pkg.raw_source.clone())
+                    .version(pkg.rev.clone().unwrap_or_else(|| "a".repeat(40)))
+                    .projection(pkg.projection.name.clone())
+                    .mount(pkg.mount.clone())
+                    .maybe_resource(pkg.resource.clone())
+                    .maybe_subpath(pkg.subpath.clone())
+                    .strip_prefix(pkg.strip_prefix)
+                    .tree_blake3(hash)
+                    .build();
                 Ok(FetchedPackage { stored, locked })
             }
         }

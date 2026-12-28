@@ -1,9 +1,11 @@
 //! Path checks, link bounds, and size limits for archive extract.
 
-use std::fs::{self, File, Permissions};
-use std::io::{self, ErrorKind, Write as _};
-use std::os::unix::fs::PermissionsExt as _;
-use std::path::{Component, Path, PathBuf};
+use std::{
+    fs::{self, File, Permissions},
+    io::{self, ErrorKind, Write as _},
+    os::unix::fs::PermissionsExt as _,
+    path::{Component, Path, PathBuf},
+};
 
 use crate::error::StoreError;
 #[cfg(any(feature = "tar", feature = "zip"))]

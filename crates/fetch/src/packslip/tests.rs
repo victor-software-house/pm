@@ -1,9 +1,11 @@
 //! Unit tests for `packslip` forge candidate URLs and `SemVer` ordering.
 
-use std::cmp::Ordering;
-use std::collections::BTreeMap;
-use std::io::{Error as IoError, ErrorKind};
-use std::path::Path;
+use std::{
+    cmp::Ordering,
+    collections::BTreeMap,
+    io::{Error as IoError, ErrorKind},
+    path::Path,
+};
 
 use pm_core::presets;
 use rstest::rstest;

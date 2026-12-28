@@ -3,21 +3,25 @@
 use std::str::FromStr as _;
 
 use jiff::Timestamp;
-use packslip::fingerprint::Fingerprint;
-use packslip::forge::{
-    Check as ForgeCheck, Expected as ForgeExpected, ForgePin, same_project, same_workflow,
-};
-use packslip::minisign::PublicKey;
-use packslip::model::{Attestor, ReleaseListStatement, Scheme};
-use packslip::sigstore::{self, Policy, SourceRepository, Trust};
-use packslip::verify::{
-    Options as VerifyOptions, Verified, verify, verify_forge, verify_forge_release_list,
-    verify_release_list,
+use packslip::{
+    fingerprint::Fingerprint,
+    forge::{
+        Check as ForgeCheck, Expected as ForgeExpected, ForgePin, same_project, same_workflow,
+    },
+    minisign::PublicKey,
+    model::{Attestor, ReleaseListStatement, Scheme},
+    sigstore::{self, Policy, SourceRepository, Trust},
+    verify::{
+        Options as VerifyOptions, Verified, verify, verify_forge, verify_forge_release_list,
+        verify_release_list,
+    },
 };
 use pm_core::LockedSigner;
 
-use super::trust::load_trusted_root;
-use super::{LogPolicy, PackslipOptions, PackslipRequest, ResolvedReleaseBundle, is_forge_project};
+use super::{
+    LogPolicy, PackslipOptions, PackslipRequest, ResolvedReleaseBundle, is_forge_project,
+    trust::load_trusted_root,
+};
 use crate::error::FetchError;
 
 pub(super) struct VerifiedBundleOutcome {
@@ -133,35 +137,30 @@ fn verify_release_list_statement(
             .list
     };
 
-    if !same_project(&list_stmt.predicate.project, req.project) {
-        return Err(FetchError::ReleaseList {
-            project: req.project.to_owned(),
-            reason: format!(
-                "release list is for '{}', expected '{}'",
-                list_stmt.predicate.project, req.project
-            ),
-        });
-    }
-
-    if !list_stmt.is_current(now) {
-        return Err(FetchError::ReleaseList {
-            project: req.project.to_owned(),
-            reason: format!(
-                "release list expired at '{}'",
-                list_stmt.predicate.expires_at
-            ),
-        });
-    }
-
-    if let Some(prev_seq) = req.previous_signer.and_then(|signer| signer.list_sequence)
+    let reason = if !same_project(&list_stmt.predicate.project, req.project) {
+        Some(format!(
+            "release list is for '{}', expected '{}'",
+            list_stmt.predicate.project, req.project
+        ))
+    } else if !list_stmt.is_current(now) {
+        Some(format!(
+            "release list expired at '{}'",
+            list_stmt.predicate.expires_at
+        ))
+    } else if let Some(prev_seq) = req.previous_signer.and_then(|signer| signer.list_sequence)
         && list_stmt.predicate.sequence < prev_seq
     {
+        Some(format!(
+            "release list sequence {} is older than locked sequence {prev_seq}",
+            list_stmt.predicate.sequence
+        ))
+    } else {
+        None
+    };
+    if let Some(reason) = reason {
         return Err(FetchError::ReleaseList {
             project: req.project.to_owned(),
-            reason: format!(
-                "release list sequence {} is older than locked sequence {prev_seq}",
-                list_stmt.predicate.sequence
-            ),
+            reason,
         });
     }
 
@@ -201,24 +200,19 @@ pub(super) fn check_signer_continuity(
         reason,
     };
 
-    if prev.scheme == "sigstore-oidc" && current.scheme == "sigstore-key" {
-        return Err(err(
-            "refusing signer downgrade from 'sigstore-oidc' to 'sigstore-key'".to_owned(),
-        ));
-    }
-
-    if prev.attested_by.as_deref().unwrap_or("vendor") == "vendor"
-        && current.attested_by.as_deref() == Some("repackager")
-    {
-        return Err(err(
-            "refusing attestor downgrade from 'vendor' to 'repackager'".to_owned(),
-        ));
-    }
-
-    if prev.pin_workflow && !current.pin_workflow {
-        return Err(err(
-            "refusing pin_workflow downgrade from true to false".to_owned()
-        ));
+    let downgrade_reason = match (
+        prev.scheme == "sigstore-oidc" && current.scheme == "sigstore-key",
+        prev.attested_by.as_deref().unwrap_or("vendor") == "vendor"
+            && current.attested_by.as_deref() == Some("repackager"),
+        prev.pin_workflow && !current.pin_workflow,
+    ) {
+        (true, _, _) => Some("refusing signer downgrade from 'sigstore-oidc' to 'sigstore-key'"),
+        (false, true, _) => Some("refusing attestor downgrade from 'vendor' to 'repackager'"),
+        (false, false, true) => Some("refusing pin_workflow downgrade from true to false"),
+        (false, false, false) => None,
+    };
+    if let Some(reason) = downgrade_reason {
+        return Err(err(reason.to_owned()));
     }
 
     if let (Some(prev_fp), Some(cur_fp)) = (&prev.fingerprint, &current.fingerprint)
@@ -229,52 +223,63 @@ pub(super) fn check_signer_continuity(
         )));
     }
 
-    if prev.scheme == "sigstore-key" && current.scheme == "sigstore-key" {
-        if !prev.key_id.eq_ignore_ascii_case(&current.key_id) {
-            return Err(err(format!(
+    match (prev.scheme.as_str(), current.scheme.as_str()) {
+        ("sigstore-key", "sigstore-key") if !prev.key_id.eq_ignore_ascii_case(&current.key_id) => {
+            Err(err(format!(
                 "minisign key_id changed from '{}' to '{}'",
+                prev.key_id, current.key_id
+            )))
+        }
+        ("sigstore-oidc", "sigstore-oidc") => {
+            check_oidc_continuity(project, prev, current, forge_check)
+        }
+        _ => Ok(()),
+    }
+}
+
+fn check_oidc_continuity(
+    project: &str,
+    prev: &LockedSigner,
+    current: &LockedSigner,
+    forge_check: Option<&ForgeCheck>,
+) -> Result<(), FetchError> {
+    let err = |reason: String| FetchError::SignerPolicy {
+        project: project.to_owned(),
+        reason,
+    };
+    if let (Some(prev_iss), Some(cur_iss)) = (&prev.issuer, &current.issuer)
+        && prev_iss != cur_iss
+    {
+        return Err(err(format!(
+            "OIDC issuer changed from '{prev_iss}' to '{cur_iss}'"
+        )));
+    }
+    if prev.pin_workflow {
+        let continues = forge_check.map_or_else(
+            || {
+                let prev_pin = previous_forge_pin(project, Some(prev));
+                let cur_pin = current.repository_id.as_deref().map(|repo_id| {
+                    ForgePin::of(
+                        current.signed_project.as_deref().unwrap_or(project),
+                        repo_id,
+                    )
+                });
+                same_workflow(
+                    &prev.key_id,
+                    prev_pin.as_ref(),
+                    &current.key_id,
+                    cur_pin.as_ref(),
+                )
+            },
+            |check| check.continues_signer(&prev.key_id),
+        );
+        if !continues {
+            return Err(err(format!(
+                "signing workflow changed from '{}' to '{}' while pin_workflow is enabled",
                 prev.key_id, current.key_id
             )));
         }
-        return Ok(());
     }
-
-    if prev.scheme == "sigstore-oidc" && current.scheme == "sigstore-oidc" {
-        if let (Some(prev_iss), Some(cur_iss)) = (&prev.issuer, &current.issuer)
-            && prev_iss != cur_iss
-        {
-            return Err(err(format!(
-                "OIDC issuer changed from '{prev_iss}' to '{cur_iss}'"
-            )));
-        }
-        if prev.pin_workflow {
-            let continues = forge_check.map_or_else(
-                || {
-                    let prev_pin = previous_forge_pin(project, Some(prev));
-                    let cur_pin = current.repository_id.as_deref().map(|repo_id| {
-                        ForgePin::of(
-                            current.signed_project.as_deref().unwrap_or(project),
-                            repo_id,
-                        )
-                    });
-                    same_workflow(
-                        &prev.key_id,
-                        prev_pin.as_ref(),
-                        &current.key_id,
-                        cur_pin.as_ref(),
-                    )
-                },
-                |check| check.continues_signer(&prev.key_id),
-            );
-            if !continues {
-                return Err(err(format!(
-                    "signing workflow changed from '{}' to '{}' while pin_workflow is enabled",
-                    prev.key_id, current.key_id
-                )));
-            }
-        }
-    }
-
     Ok(())
 }
 
@@ -305,17 +310,13 @@ fn verify_with_minisign_key(
         });
     }
 
-    let signer = LockedSigner {
-        scheme: verified.scheme.to_string(),
-        issuer: None,
-        key_id: verified.key_id.clone(),
-        pin_workflow: verified.pin_workflow,
-        repository_id: None,
-        signed_project: Some(verified.project.clone()),
-        fingerprint: Some(pk.fingerprint()),
-        attested_by: Some(attestor_label(verified.attested_by).to_owned()),
-        list_sequence: req.previous_signer.and_then(|prev| prev.list_sequence),
-    };
+    let mut signer = build_locked_signer(
+        &verified,
+        None,
+        Some(pk.fingerprint()),
+        req.previous_signer.and_then(|prev| prev.list_sequence),
+    );
+    signer.issuer = None;
 
     Ok(VerifiedBundleOutcome {
         verified,
@@ -351,27 +352,39 @@ fn verify_with_forge_oidc(
         source_repo.as_ref(),
     )?;
 
-    let signer = LockedSigner {
-        scheme: forge_verified.verified.scheme.to_string(),
-        issuer: forge_verified.verified.issuer.clone(),
-        key_id: forge_verified.verified.key_id.clone(),
-        pin_workflow: forge_verified.verified.pin_workflow,
-        repository_id: forge_verified
+    let signer = build_locked_signer(
+        &forge_verified.verified,
+        forge_verified
             .check
             .pin
             .as_ref()
             .map(|pin| pin.repository_id.clone()),
-        signed_project: Some(forge_verified.verified.project.clone()),
         fingerprint,
-        attested_by: Some(attestor_label(forge_verified.verified.attested_by).to_owned()),
-        list_sequence: req.previous_signer.and_then(|prev| prev.list_sequence),
-    };
+        req.previous_signer.and_then(|prev| prev.list_sequence),
+    );
 
     Ok(VerifiedBundleOutcome {
         verified: forge_verified.verified,
         signer,
         forge_check: Some(forge_verified.check),
     })
+}
+
+fn build_locked_signer(
+    verified: &Verified,
+    repository_id: Option<String>,
+    fingerprint: Option<String>,
+    list_sequence: Option<u64>,
+) -> LockedSigner {
+    let mut signer = LockedSigner::new(verified.scheme.to_string(), verified.key_id.clone());
+    signer.issuer = verified.issuer.clone();
+    signer.pin_workflow = verified.pin_workflow;
+    signer.repository_id = repository_id;
+    signer.signed_project = Some(verified.project.clone());
+    signer.fingerprint = fingerprint;
+    signer.attested_by = Some(attestor_label(verified.attested_by).to_owned());
+    signer.list_sequence = list_sequence;
+    signer
 }
 
 fn verify_domain_oidc(
@@ -410,17 +423,12 @@ fn verify_domain_oidc(
         source_repo.as_ref(),
     )?;
 
-    let signer = LockedSigner {
-        scheme: verified.scheme.to_string(),
-        issuer: verified.issuer.clone(),
-        key_id: verified.key_id.clone(),
-        pin_workflow: verified.pin_workflow,
-        repository_id: source_repo.and_then(|repo| repo.id),
-        signed_project: Some(verified.project.clone()),
+    let signer = build_locked_signer(
+        &verified,
+        source_repo.and_then(|repo| repo.id),
         fingerprint,
-        attested_by: Some(attestor_label(verified.attested_by).to_owned()),
-        list_sequence: req.previous_signer.and_then(|prev| prev.list_sequence),
-    };
+        req.previous_signer.and_then(|prev| prev.list_sequence),
+    );
 
     Ok(VerifiedBundleOutcome {
         verified,

@@ -2,16 +2,21 @@
 
 mod drift;
 
-use std::collections::{BTreeMap, BTreeSet};
-use std::fmt;
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    fmt,
+};
 
+use bok::{Builder, With};
 use serde::{Deserialize, Serialize};
 
 use self::drift::{check_locked_source_pin, compare_locked_fields, validate_locked_hashes};
-use crate::error::CoreError;
-use crate::manifest::{Manifest, PackageSpec};
-use crate::projection::normalize_safe_rel_path;
-use crate::source::PackageSource;
+use crate::{
+    error::CoreError,
+    manifest::{Manifest, PackageSpec},
+    projection::normalize_safe_rel_path,
+    source::PackageSource,
+};
 
 /// Current `pm.lock` schema version.
 pub const LOCKFILE_VERSION: u32 = 1;
@@ -47,8 +52,26 @@ pub struct LockedSigner {
     pub list_sequence: Option<u64>,
 }
 
+impl LockedSigner {
+    /// Creates a minimal signer pin with optional metadata fields unset.
+    #[must_use]
+    pub const fn new(scheme: String, key_id: String) -> Self {
+        Self {
+            scheme,
+            issuer: None,
+            key_id,
+            pin_workflow: false,
+            repository_id: None,
+            signed_project: None,
+            fingerprint: None,
+            attested_by: None,
+            list_sequence: None,
+        }
+    }
+}
+
 /// One locked package under `[packages.<key>]` in `pm.lock`.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Builder, With)]
 #[serde(deny_unknown_fields)]
 pub struct LockedPackage {
     /// Upstream source string.
@@ -71,6 +94,7 @@ pub struct LockedPackage {
     pub resource_subpath: Option<String>,
     /// Strip top folder flag from `pm.toml`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[bok(default, with = |strip: Option<bool>| strip)]
     pub strip_prefix: Option<bool>,
     /// Signer pin (required for `packslip:` sources).
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -88,6 +112,7 @@ pub struct LockedPackage {
     pub tree_blake3: String,
     /// Sorted child package keys from this package's `pm.toml`.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[bok(default)]
     pub dependencies: Vec<String>,
 }
 

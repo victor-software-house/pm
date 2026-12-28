@@ -3,18 +3,15 @@
 //! Shares the same `reqwest` + `rustls` stack already linked by `packslip` so
 //! the binary carries one HTTP client stack.
 
-use std::collections::BTreeMap;
-use std::io::Read as _;
-use std::time::Duration;
-use std::{env, fmt};
+use std::{collections::BTreeMap, env, fmt, io::Read as _, time::Duration};
 
 use bok::{Builder, With};
-use reqwest::Url;
-use reqwest::blocking::Client;
-use reqwest::redirect::Policy as RedirectPolicy;
+use reqwest::{Url, blocking::Client, redirect::Policy as RedirectPolicy};
 
-use crate::error::FetchError;
-use crate::transport::{HttpResponse, HttpTransport};
+use crate::{
+    error::FetchError,
+    transport::{HttpResponse, HttpTransport},
+};
 
 const MAX_REDIRECTS: usize = 10;
 
@@ -103,13 +100,11 @@ impl HttpAuthConfig {
         url_str: &str,
         existing: &[(&str, &str)],
     ) -> Vec<(&'static str, String)> {
-        let Ok(url) = Url::parse(url_str) else {
-            return Vec::new();
-        };
-        if url.scheme() != "https" {
-            return Vec::new();
-        }
-        let Some(host) = url.host_str().map(str::to_ascii_lowercase) else {
+        let Some(host) = Url::parse(url_str)
+            .ok()
+            .filter(|url| url.scheme() == "https")
+            .and_then(|url| url.host_str().map(str::to_ascii_lowercase))
+        else {
             return Vec::new();
         };
         let has_auth = existing

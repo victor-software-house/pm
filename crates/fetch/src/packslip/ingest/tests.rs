@@ -14,9 +14,11 @@ use super::{
     is_supported_packslip_format, select_artifact_for_resource, select_packslip_resource,
     select_platform_neutral_artifact,
 };
-use crate::mirror::MirrorConfig;
-use crate::transport::{HttpResponse, HttpTransport, sha256_hex};
-use crate::{FetchError, PackslipRequest};
+use crate::{
+    FetchError, PackslipRequest,
+    mirror::MirrorConfig,
+    transport::{HttpResponse, HttpTransport, sha256_hex},
+};
 
 struct EmptyTransport;
 

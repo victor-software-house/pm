@@ -1,7 +1,6 @@
 //! Error types for `pm-store`.
 
-use std::io;
-use std::path::PathBuf;
+use std::{io, path::PathBuf};
 
 use thiserror::Error;
 use unixd_os::lock::LockError;

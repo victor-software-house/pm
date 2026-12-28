@@ -6,15 +6,19 @@ mod oci;
 mod packslip_latest;
 mod packslip_source;
 
-use std::collections::BTreeMap;
-use std::io::{self, Error as IoError, ErrorKind};
-use std::sync::Arc;
-use std::thread::{self, JoinHandle};
+use std::{
+    collections::BTreeMap,
+    io::{self, Error as IoError, ErrorKind},
+    sync::Arc,
+    thread::{self, JoinHandle},
+};
 
 use ctl_fixture::Root;
-use packslip::dsse::{Envelope, IN_TOTO_PAYLOAD_TYPE};
-use packslip::minisign::SecretKey;
-use packslip::sigstore::key_hint;
+use packslip::{
+    dsse::{Envelope, IN_TOTO_PAYLOAD_TYPE},
+    minisign::SecretKey,
+    sigstore::key_hint,
+};
 use pm_fetch::{FetchError, HttpResponse, HttpTransport};
 use pm_store::{FsStore, StorePaths};
 use serde_json::{Value, json};

@@ -1,10 +1,10 @@
 //! Drift and hash checks for [`crate::Lockfile`].
 
-use crate::error::CoreError;
-use crate::lock::{LockDrift, LockedPackage};
-use crate::manifest::PackageSpec;
-use crate::source::{
-    PackageSource, is_valid_git_commit_sha, is_valid_hex_hash64, is_valid_sha256_digest,
+use crate::{
+    error::CoreError,
+    lock::{LockDrift, LockedPackage},
+    manifest::PackageSpec,
+    source::{PackageSource, is_valid_git_commit_sha, is_valid_hex_hash64, is_valid_sha256_digest},
 };
 
 pub(super) fn check_locked_source_pin(
@@ -134,51 +134,63 @@ pub(super) fn compare_locked_fields(
     }
 }
 
+fn ensure_digest(
+    key: &str,
+    field: &'static str,
+    digest: &str,
+    valid: fn(&str) -> bool,
+    reason: &'static str,
+) -> Result<(), CoreError> {
+    if valid(digest) {
+        Ok(())
+    } else {
+        Err(CoreError::InvalidDigest {
+            package: key.to_owned(),
+            field,
+            digest: digest.to_owned(),
+            reason: reason.to_owned(),
+        })
+    }
+}
+
 pub(super) fn validate_locked_hashes(
     key: &str,
     source: &PackageSource,
     entry: &LockedPackage,
 ) -> Result<(), CoreError> {
-    if !is_valid_hex_hash64(&entry.tree_blake3) {
-        return Err(CoreError::InvalidDigest {
-            package: key.to_owned(),
-            field: "tree_blake3",
-            digest: entry.tree_blake3.clone(),
-            reason: "expected 64 lowercase hex characters".to_owned(),
-        });
+    ensure_digest(
+        key,
+        "tree_blake3",
+        &entry.tree_blake3,
+        is_valid_hex_hash64,
+        "expected 64 lowercase hex characters",
+    )?;
+    if let Some(sha) = &entry.archive_sha256 {
+        ensure_digest(
+            key,
+            "archive_sha256",
+            sha,
+            is_valid_hex_hash64,
+            "expected 64 lowercase hex characters",
+        )?;
     }
-
-    if let Some(sha) = &entry.archive_sha256
-        && !is_valid_hex_hash64(sha)
-    {
-        return Err(CoreError::InvalidDigest {
-            package: key.to_owned(),
-            field: "archive_sha256",
-            digest: sha.clone(),
-            reason: "expected 64 lowercase hex characters".to_owned(),
-        });
+    if let Some(commit) = &entry.source_commit {
+        ensure_digest(
+            key,
+            "source_commit",
+            commit,
+            is_valid_git_commit_sha,
+            "expected 40 lowercase hex characters",
+        )?;
     }
-
-    if let Some(commit) = &entry.source_commit
-        && !is_valid_git_commit_sha(commit)
-    {
-        return Err(CoreError::InvalidDigest {
-            package: key.to_owned(),
-            field: "source_commit",
-            digest: commit.clone(),
-            reason: "expected 40 lowercase hex characters".to_owned(),
-        });
-    }
-
-    if let Some(digest) = &entry.manifest_digest
-        && !is_valid_sha256_digest(digest)
-    {
-        return Err(CoreError::InvalidDigest {
-            package: key.to_owned(),
-            field: "manifest_digest",
-            digest: digest.clone(),
-            reason: "expected 'sha256:<64 lowercase hex>'".to_owned(),
-        });
+    if let Some(digest) = &entry.manifest_digest {
+        ensure_digest(
+            key,
+            "manifest_digest",
+            digest,
+            is_valid_sha256_digest,
+            "expected 'sha256:<64 lowercase hex>'",
+        )?;
     }
 
     match source {

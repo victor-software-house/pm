@@ -2,9 +2,7 @@
 
 mod env;
 
-use std::collections::BTreeMap;
-use std::num::NonZeroU8;
-use std::path::PathBuf;
+use std::{collections::BTreeMap, num::NonZeroU8, path::PathBuf};
 
 use anyhow::{Error, Result};
 use ctl_core::app::CommandError;
@@ -18,14 +16,15 @@ use pm_sdk::{
 };
 use pm_store::{GcMode, StorePaths, store_gc, store_status};
 
-use crate::cli::{
-    AddArgs, Cli, Command, InitArgs, OutdatedArgs, PathArgs, RemoveArgs, StoreArgs, StoreCommand,
-    SyncArgs, UpdateArgs,
-};
-use crate::presentation::{
-    InitReport, ListReport, ListRow, LockReport, OutdatedReport, OutdatedRow, PathReport, Report,
-    StoreGcReport, StoreStatusReport, SyncCheckReport, SyncReport, UpdateReport, UpdateRow,
-    VerifyReport, VerifyRow,
+use crate::{
+    cli::{
+        AddArgs, Cli, Command, InitArgs, OutdatedArgs, PathArgs, RemoveArgs, StoreArgs,
+        StoreCommand, SyncArgs, UpdateArgs,
+    },
+    presentation::{
+        InitReport, ListReport, LockReport, OutdatedReport, PathReport, Report, StoreGcReport,
+        StoreStatusReport, SyncCheckReport, SyncReport, UpdateReport, VerifyReport,
+    },
 };
 
 const USAGE_EXIT_CODE: NonZeroU8 = NonZeroU8::MIN.saturating_add(1);
@@ -184,19 +183,19 @@ fn run_sync_check(ctx: &ProjectContext, args: &SyncArgs) -> Result<SyncCheckRepo
 }
 
 fn run_add(ctx: &ProjectContext, args: &AddArgs) -> Result<SyncReport> {
-    let spec = AddPackageSpec {
-        source: args.source.clone(),
-        projection: args.projection.clone(),
-        name: args.name.clone(),
-        version: args.version.clone(),
-        rev: args.rev.clone(),
-        mount: args.mount.clone(),
-        resource: args.resource.clone(),
-        subpath: args.subpath.clone(),
-        fingerprint: args.fingerprint.clone(),
-        pubkey: args.pubkey.clone(),
-        strip_prefix: args.no_strip_prefix.then_some(false),
-    };
+    let spec = AddPackageSpec::builder()
+        .source(args.source.clone())
+        .projection(args.projection.clone())
+        .maybe_name(args.name.clone())
+        .maybe_version(args.version.clone())
+        .maybe_rev(args.rev.clone())
+        .maybe_mount(args.mount.clone())
+        .maybe_resource(args.resource.clone())
+        .maybe_subpath(args.subpath.clone())
+        .maybe_fingerprint(args.fingerprint.clone())
+        .maybe_pubkey(args.pubkey.clone())
+        .strip_prefix(args.no_strip_prefix.then_some(false))
+        .build();
     let placement = if args.local {
         PlacementChoice::ForceLocal
     } else {
@@ -233,16 +232,7 @@ fn run_outdated(ctx: &ProjectContext, args: &OutdatedArgs) -> Result<OutdatedRep
     Ok(OutdatedReport {
         outdated_count: outcome.outdated_count,
         check: args.check,
-        packages: outcome
-            .packages
-            .into_iter()
-            .map(|row| OutdatedRow {
-                package: row.package,
-                current: row.current,
-                latest: row.latest,
-                status: row.status.as_str().to_owned(),
-            })
-            .collect(),
+        packages: outcome.packages,
     })
 }
 
@@ -263,20 +253,7 @@ fn run_update(ctx: &ProjectContext, args: &UpdateArgs) -> Result<UpdateReport> {
         &backend,
     )
     .map_err(map_sdk_error)?;
-    Ok(UpdateReport {
-        dry_run: outcome.dry_run,
-        updated_count: outcome.updated_count,
-        packages: outcome
-            .packages
-            .into_iter()
-            .map(|row| UpdateRow {
-                package: row.package,
-                from: row.from,
-                to: row.to,
-                status: row.status.as_str().to_owned(),
-            })
-            .collect(),
-    })
+    Ok(UpdateReport(outcome))
 }
 
 fn run_path(ctx: &ProjectContext, args: &PathArgs) -> Result<PathReport> {
@@ -298,39 +275,12 @@ fn run_path(ctx: &ProjectContext, args: &PathArgs) -> Result<PathReport> {
 
 fn run_list(ctx: &ProjectContext) -> Result<ListReport> {
     let outcome = list_packages(ctx).map_err(map_sdk_error)?;
-    Ok(ListReport {
-        locked: outcome.locked,
-        packages: outcome
-            .packages
-            .into_iter()
-            .map(|row| ListRow {
-                package: row.package,
-                projection: row.projection,
-                mount: row.mount,
-                version: row.version,
-                store: row.store.as_str().to_owned(),
-                tree_blake3: row.tree_blake3,
-            })
-            .collect(),
-    })
+    Ok(ListReport(outcome))
 }
 
 fn run_verify(ctx: &ProjectContext) -> Result<VerifyReport> {
     let outcome = verify_workspace(ctx).map_err(map_sdk_error)?;
-    Ok(VerifyReport {
-        verified_count: outcome.verified_count,
-        failed_count: outcome.failed_count,
-        packages: outcome
-            .packages
-            .into_iter()
-            .map(|row| VerifyRow {
-                package: row.package,
-                tree_blake3: row.tree_blake3,
-                ok: row.ok,
-                detail: row.detail,
-            })
-            .collect(),
-    })
+    Ok(VerifyReport(outcome))
 }
 
 fn run_store(paths: &StorePaths, args: &StoreArgs) -> Result<Report> {
@@ -338,15 +288,7 @@ fn run_store(paths: &StorePaths, args: &StoreArgs) -> Result<Report> {
         StoreCommand::Status => {
             let status = store_status(paths)
                 .map_err(|err| runtime_error(format!("failed to scan store: {err}")))?;
-            Ok(Report::StoreStatus(StoreStatusReport {
-                store_dir: status.store_dir.display().to_string(),
-                tree_count: status.tree_count,
-                total_bytes: status.total_bytes,
-                live_root_count: status.live_root_count,
-                live_tree_count: status.live_tree_count,
-                unreferenced_tree_count: status.unreferenced_tree_count,
-                reclaimable_bytes: status.reclaimable_bytes,
-            }))
+            Ok(Report::StoreStatus(StoreStatusReport(status)))
         }
         StoreCommand::Gc(gc_args) => {
             let mode = if gc_args.dry_run.dry_run { GcMode::DryRun } else { GcMode::Apply };
@@ -354,10 +296,7 @@ fn run_store(paths: &StorePaths, args: &StoreArgs) -> Result<Report> {
                 .map_err(|err| runtime_error(format!("store gc failed: {err}")))?;
             Ok(Report::StoreGc(StoreGcReport {
                 dry_run: gc_args.dry_run.dry_run,
-                removed_trees: report.removed_trees,
-                reclaimed_bytes: report.reclaimed_bytes,
-                pruned_roots: report.pruned_roots,
-                live_trees: report.live_trees,
+                report,
             }))
         }
     }
