@@ -37,6 +37,16 @@ pub struct AddPackageSpec {
     pub strip_prefix: Option<bool>,
 }
 
+impl AddPackageSpec {
+    /// Overrides the optional `strip_prefix` setting (`Some(false)` keeps the
+    /// top-level folder).
+    #[must_use]
+    pub const fn with_strip_prefix(mut self, strip_prefix: Option<bool>) -> Self {
+        self.strip_prefix = strip_prefix;
+        self
+    }
+}
+
 /// Infers a `[packages.<key>]` name from explicit fields or the source URI.
 #[must_use]
 pub fn resolve_package_key(spec: &AddPackageSpec) -> String {

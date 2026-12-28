@@ -127,10 +127,10 @@ pub(super) fn check_upstream_versions(
             .mount(spec.effective_mount(key).to_owned())
             .maybe_resource(spec.resource.clone())
             .maybe_subpath(spec.subpath.clone())
-            .strip_prefix(spec.strip_prefix)
             .maybe_fingerprint(spec.fingerprint.clone())
             .maybe_pubkey(spec.pubkey.clone())
-            .build();
+            .build()
+            .with_strip_prefix(spec.strip_prefix);
         let prev_lock = lockfile.and_then(|lock| lock.packages.get(key));
         let current = prev_lock
             .map(|entry| entry.version.clone())

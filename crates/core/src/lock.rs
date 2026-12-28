@@ -73,6 +73,7 @@ impl LockedSigner {
 /// One locked package under `[packages.<key>]` in `pm.lock`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Builder, With)]
 #[serde(deny_unknown_fields)]
+#[bok(builder(except(strip_prefix)), with(except(strip_prefix)))]
 pub struct LockedPackage {
     /// Upstream source string.
     pub source: String,
@@ -94,7 +95,6 @@ pub struct LockedPackage {
     pub resource_subpath: Option<String>,
     /// Strip top folder flag from `pm.toml`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[bok(default, with = |strip: Option<bool>| strip)]
     pub strip_prefix: Option<bool>,
     /// Signer pin (required for `packslip:` sources).
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -117,6 +117,14 @@ pub struct LockedPackage {
 }
 
 impl LockedPackage {
+    /// Overrides the optional `strip_prefix` setting (`Some(false)` keeps the
+    /// top-level folder).
+    #[must_use]
+    pub const fn with_strip_prefix(mut self, strip_prefix: Option<bool>) -> Self {
+        self.strip_prefix = strip_prefix;
+        self
+    }
+
     /// Returns true if extract strips one top folder.
     #[must_use]
     pub fn should_strip_prefix(&self) -> bool {

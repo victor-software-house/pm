@@ -92,9 +92,9 @@ impl SourceFetcher for StubBackend {
                     .mount(pkg.mount.clone())
                     .maybe_resource(pkg.resource.clone())
                     .maybe_subpath(pkg.subpath.clone())
-                    .strip_prefix(pkg.strip_prefix)
                     .tree_blake3(hash)
-                    .build();
+                    .build()
+                    .with_strip_prefix(pkg.strip_prefix);
                 Ok(FetchedPackage { stored, locked })
             }
         }

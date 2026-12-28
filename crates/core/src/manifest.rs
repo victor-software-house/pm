@@ -339,15 +339,16 @@ fn validate_package_entry(
     }
 
     let mount_key = (spec.projection.clone(), normalized_mount.clone());
-    match claimed_mounts.insert(mount_key, key.to_owned()) {
-        Some(first) => Err(CoreError::MountConflict {
-            projection: spec.projection.clone(),
-            mount: normalized_mount,
-            first,
-            second: key.to_owned(),
-        }),
-        None => Ok(()),
-    }
+    claimed_mounts
+        .insert(mount_key, key.to_owned())
+        .map_or(Ok(()), |first| {
+            Err(CoreError::MountConflict {
+                projection: spec.projection.clone(),
+                mount: normalized_mount,
+                first,
+                second: key.to_owned(),
+            })
+        })
 }
 
 fn validate_packslip_pin(key: &str, spec: &PackageSpec) -> Result<(), CoreError> {

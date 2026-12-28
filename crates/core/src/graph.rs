@@ -13,6 +13,7 @@ use crate::{
 
 /// One package node in the graph.
 #[derive(Debug, Clone, PartialEq, Eq, Builder, With)]
+#[bok(builder(except(strip_prefix)), with(except(strip_prefix)))]
 pub struct ResolvedPackage {
     /// Package key.
     pub key: String,
@@ -33,7 +34,6 @@ pub struct ResolvedPackage {
     /// Subpath inside the store tree.
     pub subpath: Option<String>,
     /// Strip top folder flag from `pm.toml`.
-    #[bok(default, with = |strip: Option<bool>| strip)]
     pub strip_prefix: Option<bool>,
     /// Optional keyless `packslip` signer fingerprint pin (`ps1_...`).
     pub fingerprint: Option<String>,
@@ -48,6 +48,14 @@ pub struct ResolvedPackage {
 }
 
 impl ResolvedPackage {
+    /// Overrides the optional `strip_prefix` setting (`Some(false)` keeps the
+    /// top-level folder).
+    #[must_use]
+    pub const fn with_strip_prefix(mut self, strip_prefix: Option<bool>) -> Self {
+        self.strip_prefix = strip_prefix;
+        self
+    }
+
     /// Returns true if extract strips one top folder.
     #[must_use]
     pub fn should_strip_prefix(&self) -> bool {
@@ -260,11 +268,11 @@ impl ResolverState {
             .mount(mount)
             .maybe_resource(spec.resource.clone())
             .maybe_subpath(subpath)
-            .strip_prefix(spec.strip_prefix)
             .maybe_fingerprint(spec.fingerprint.clone())
             .maybe_pubkey(spec.pubkey.clone())
             .requested_by(vec![requester.to_owned()])
-            .build())
+            .build()
+            .with_strip_prefix(spec.strip_prefix))
     }
 }
 

@@ -61,11 +61,11 @@ impl SourceFetcher for PackslipFetcher {
             .projection(&pkg.projection)
             .maybe_resource(pkg.resource.as_deref())
             .maybe_subpath(pkg.subpath.as_deref())
-            .strip_prefix(pkg.strip_prefix)
             .maybe_fingerprint(pkg.fingerprint.as_deref())
             .maybe_pubkey(pkg.pubkey.as_deref())
             .maybe_previous_signer(previous_lock.and_then(|item| item.signer.as_ref()))
-            .build();
+            .build()
+            .with_strip_prefix(pkg.strip_prefix);
         let ps_opts = PackslipOptions::builder()
             .mirror(ctx.options.mirror)
             .log_policy(ctx.options.log_policy)
@@ -80,13 +80,13 @@ impl SourceFetcher for PackslipFetcher {
             .maybe_resource(pkg.resource.clone())
             .maybe_subpath(pkg.subpath.clone())
             .maybe_resource_subpath(fetched.resource_subpath)
-            .strip_prefix(pkg.strip_prefix)
             .signer(fetched.signer)
             .maybe_archive_sha256(fetched.archive_sha256)
             .maybe_source_commit(fetched.source_commit)
             .tree_blake3(fetched.stored.tree_blake3.clone())
             .dependencies(pkg.dependencies.clone())
-            .build();
+            .build()
+            .with_strip_prefix(pkg.strip_prefix);
         Ok(FetchedPackage {
             stored: fetched.stored,
             locked,
@@ -112,11 +112,11 @@ impl SourceFetcher for PackslipFetcher {
             .projection(&pkg.projection)
             .maybe_resource(pkg.resource.as_deref())
             .maybe_subpath(pkg.subpath.as_deref())
-            .strip_prefix(pkg.strip_prefix)
             .maybe_fingerprint(pkg.fingerprint.as_deref())
             .maybe_pubkey(pkg.pubkey.as_deref())
             .maybe_previous_signer(previous_lock.and_then(|item| item.signer.as_ref()))
-            .build();
+            .build()
+            .with_strip_prefix(pkg.strip_prefix);
         let ps_opts = PackslipOptions::builder()
             .mirror(ctx.options.mirror)
             .log_policy(ctx.options.log_policy)
@@ -177,6 +177,16 @@ pub struct PackslipRequest<'a> {
     pub pubkey: Option<&'a str>,
     /// Locked signer pin from `pm.lock` for no-downgrade checks.
     pub previous_signer: Option<&'a LockedSigner>,
+}
+
+impl PackslipRequest<'_> {
+    /// Overrides the optional `strip_prefix` setting (`Some(false)` keeps the
+    /// top-level folder).
+    #[must_use]
+    pub const fn with_strip_prefix(mut self, strip_prefix: Option<bool>) -> Self {
+        self.strip_prefix = strip_prefix;
+        self
+    }
 }
 
 /// Verified `packslip:` artifact or resource ingested into `pm-store`.
@@ -439,11 +449,10 @@ fn discover_latest_version(
         repository(req.project),
         req.project.strip_prefix("gitlab.com/"),
     ) {
-        (Some((_, owner, repo)), _) => match repository_subpath(req.project) {
-            Some(subpath) => {
+        (Some((_, owner, repo)), _) => {
+            if let Some(subpath) = repository_subpath(req.project) {
                 discover_github_subpath_latest(transport, req, opts, owner, repo, subpath)
-            }
-            None => {
+            } else {
                 let raw_url =
                     format!("https://api.github.com/repos/{owner}/{repo}/releases/latest");
                 let url = opts.mirror.rewrite(&raw_url);
@@ -459,7 +468,7 @@ fn discover_latest_version(
                     })?;
                 normalize_release_tag(req.project, &release.tag_name)
             }
-        },
+        }
         (None, Some(path)) => {
             let encoded = encode_url_path_component(path);
             let raw_url =

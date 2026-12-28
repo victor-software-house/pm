@@ -161,11 +161,11 @@ pub(super) fn resolved_package_from_lock(
         .mount(locked.mount.clone())
         .maybe_resource(locked.resource.clone())
         .maybe_subpath(locked.subpath.clone())
-        .strip_prefix(locked.strip_prefix)
         .maybe_fingerprint(spec.and_then(|item| item.fingerprint.clone()))
         .maybe_pubkey(spec.and_then(|item| item.pubkey.clone()))
         .dependencies(locked.dependencies.clone())
-        .build())
+        .build()
+        .with_strip_prefix(locked.strip_prefix))
 }
 
 pub(super) fn collect_projections_from_store(

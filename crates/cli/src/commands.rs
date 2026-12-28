@@ -194,8 +194,8 @@ fn run_add(ctx: &ProjectContext, args: &AddArgs) -> Result<SyncReport> {
         .maybe_subpath(args.subpath.clone())
         .maybe_fingerprint(args.fingerprint.clone())
         .maybe_pubkey(args.pubkey.clone())
-        .strip_prefix(args.no_strip_prefix.then_some(false))
-        .build();
+        .build()
+        .with_strip_prefix(args.no_strip_prefix.then_some(false));
     let placement = if args.local {
         PlacementChoice::ForceLocal
     } else {
