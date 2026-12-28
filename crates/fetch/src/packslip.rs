@@ -61,11 +61,11 @@ impl SourceFetcher for PackslipFetcher {
             .projection(&pkg.projection)
             .maybe_resource(pkg.resource.as_deref())
             .maybe_subpath(pkg.subpath.as_deref())
-            .strip_prefix(pkg.strip_prefix)
             .maybe_fingerprint(pkg.fingerprint.as_deref())
             .maybe_pubkey(pkg.pubkey.as_deref())
             .maybe_previous_signer(previous_lock.and_then(|item| item.signer.as_ref()))
-            .build();
+            .build()
+            .with_strip_prefix(pkg.strip_prefix);
         let ps_opts = PackslipOptions::builder()
             .mirror(ctx.options.mirror)
             .log_policy(ctx.options.log_policy)
@@ -80,13 +80,13 @@ impl SourceFetcher for PackslipFetcher {
             .maybe_resource(pkg.resource.clone())
             .maybe_subpath(pkg.subpath.clone())
             .maybe_resource_subpath(fetched.resource_subpath)
-            .strip_prefix(pkg.strip_prefix)
             .signer(fetched.signer)
             .maybe_archive_sha256(fetched.archive_sha256)
             .maybe_source_commit(fetched.source_commit)
             .tree_blake3(fetched.stored.tree_blake3.clone())
             .dependencies(pkg.dependencies.clone())
-            .build();
+            .build()
+            .with_strip_prefix(pkg.strip_prefix);
         Ok(FetchedPackage {
             stored: fetched.stored,
             locked,
@@ -112,11 +112,11 @@ impl SourceFetcher for PackslipFetcher {
             .projection(&pkg.projection)
             .maybe_resource(pkg.resource.as_deref())
             .maybe_subpath(pkg.subpath.as_deref())
-            .strip_prefix(pkg.strip_prefix)
             .maybe_fingerprint(pkg.fingerprint.as_deref())
             .maybe_pubkey(pkg.pubkey.as_deref())
             .maybe_previous_signer(previous_lock.and_then(|item| item.signer.as_ref()))
-            .build();
+            .build()
+            .with_strip_prefix(pkg.strip_prefix);
         let ps_opts = PackslipOptions::builder()
             .mirror(ctx.options.mirror)
             .log_policy(ctx.options.log_policy)
@@ -153,6 +153,7 @@ pub struct PackslipOptions<'a> {
 
 /// Request parameters for fetching and verifying a `packslip:` package.
 #[derive(Debug, Clone, Copy, Builder, With)]
+#[bok(builder(except(strip_prefix)), with(except(strip_prefix)))]
 pub struct PackslipRequest<'a> {
     /// Canonical project name (`github.com/owner/repo`, `mise.jdx.dev`, etc.).
     pub project: &'a str,
@@ -169,7 +170,6 @@ pub struct PackslipRequest<'a> {
     /// `pm.toml`.
     pub subpath: Option<&'a str>,
     /// Strip top-level folder flag from `pm.toml`.
-    #[bok(default, with = |strip: Option<bool>| strip)]
     pub strip_prefix: Option<bool>,
     /// Optional keyless signer fingerprint pre-pin (`ps1_...`).
     pub fingerprint: Option<&'a str>,
@@ -177,6 +177,16 @@ pub struct PackslipRequest<'a> {
     pub pubkey: Option<&'a str>,
     /// Locked signer pin from `pm.lock` for no-downgrade checks.
     pub previous_signer: Option<&'a LockedSigner>,
+}
+
+impl PackslipRequest<'_> {
+    /// Overrides the optional `strip_prefix` setting (`Some(false)` keeps the
+    /// top-level folder).
+    #[must_use]
+    pub const fn with_strip_prefix(mut self, strip_prefix: Option<bool>) -> Self {
+        self.strip_prefix = strip_prefix;
+        self
+    }
 }
 
 /// Verified `packslip:` artifact or resource ingested into `pm-store`.
@@ -301,21 +311,18 @@ fn discover_and_download_bundle(
         for raw_url in candidates {
             let url = opts.mirror.rewrite(&raw_url);
             let resp = transport.get(&url, &[], MAX_METADATA_BYTES)?;
-            if (200..300).contains(&resp.status) {
-                let text =
-                    String::from_utf8(resp.body).map_err(|err| FetchError::PackslipVerify {
-                        project: req.project.to_owned(),
-                        reason: format!("bundle is not valid UTF-8: {err}"),
-                    })?;
-                return Ok((text, None));
+            match resp.status {
+                200..300 => {
+                    let text =
+                        String::from_utf8(resp.body).map_err(|err| FetchError::PackslipVerify {
+                            project: req.project.to_owned(),
+                            reason: format!("bundle is not valid UTF-8: {err}"),
+                        })?;
+                    return Ok((text, None));
+                }
+                404 => last_status = Some((url, resp.status)),
+                status => return Err(FetchError::HttpStatus { url, status }),
             }
-            if resp.status != 404 {
-                return Err(FetchError::HttpStatus {
-                    url,
-                    status: resp.status,
-                });
-            }
-            last_status = Some((url, resp.status));
         }
         let (url, status) = last_status.unwrap_or_else(|| (req.project.to_owned(), 404));
         return Err(FetchError::HttpStatus { url, status });
@@ -348,34 +355,31 @@ fn discover_and_download_bundle(
 }
 
 fn forge_bundle_candidates(project: &str, version: &str) -> Vec<String> {
-    if let Some((_, owner, repo)) = repository(project) {
-        let mut tags = Vec::new();
-        if let Some(subpath) = repository_subpath(project) {
-            tags.push(format!("{subpath}-v{version}"));
-            tags.push(format!("{subpath}-{version}"));
+    match (repository(project), project.strip_prefix("gitlab.com/")) {
+        (Some((_, owner, repo)), _) => {
+            let mut tags = Vec::new();
+            if let Some(subpath) = repository_subpath(project) {
+                tags.push(format!("{subpath}-v{version}"));
+                tags.push(format!("{subpath}-{version}"));
+            }
+            tags.push(format!("v{version}"));
+            tags.push(version.to_owned());
+            tags.into_iter()
+                .map(|tag| {
+                    format!("https://github.com/{owner}/{repo}/releases/download/{tag}/packslip.sigstore.json")
+                })
+                .collect()
         }
-        tags.push(format!("v{version}"));
-        tags.push(version.to_owned());
-        return tags
-            .into_iter()
-            .map(|tag| {
-                format!("https://github.com/{owner}/{repo}/releases/download/{tag}/packslip.sigstore.json")
-            })
-            .collect();
-    }
-
-    if let Some(path) = project.strip_prefix("gitlab.com/") {
-        return vec![
+        (None, Some(path)) => vec![
             format!(
                 "https://gitlab.com/{path}/-/releases/v{version}/downloads/packslip.sigstore.json"
             ),
             format!(
                 "https://gitlab.com/{path}/-/releases/{version}/downloads/packslip.sigstore.json"
             ),
-        ];
+        ],
+        (None, None) => Vec::new(),
     }
-
-    Vec::new()
 }
 
 const MAX_RELEASE_PAGES: usize = 5;
@@ -441,52 +445,61 @@ fn discover_latest_version(
     req: &PackslipRequest<'_>,
     opts: &PackslipOptions<'_>,
 ) -> Result<String, FetchError> {
-    if let Some((_, owner, repo)) = repository(req.project) {
-        if let Some(subpath) = repository_subpath(req.project) {
-            return discover_github_subpath_latest(transport, req, opts, owner, repo, subpath);
+    match (
+        repository(req.project),
+        req.project.strip_prefix("gitlab.com/"),
+    ) {
+        (Some((_, owner, repo)), _) => {
+            if let Some(subpath) = repository_subpath(req.project) {
+                discover_github_subpath_latest(transport, req, opts, owner, repo, subpath)
+            } else {
+                let raw_url =
+                    format!("https://api.github.com/repos/{owner}/{repo}/releases/latest");
+                let url = opts.mirror.rewrite(&raw_url);
+                let bytes = transport.get_ok(
+                    &url,
+                    &[("Accept", "application/vnd.github+json")],
+                    MAX_METADATA_BYTES,
+                )?;
+                let release: ForgeLatestRelease =
+                    serde_json::from_slice(&bytes).map_err(|err| FetchError::ReleaseList {
+                        project: req.project.to_owned(),
+                        reason: format!("invalid GitHub release JSON: {err}"),
+                    })?;
+                normalize_release_tag(req.project, &release.tag_name)
+            }
         }
-        let raw_url = format!("https://api.github.com/repos/{owner}/{repo}/releases/latest");
-        let url = opts.mirror.rewrite(&raw_url);
-        let bytes = transport.get_ok(
-            &url,
-            &[("Accept", "application/vnd.github+json")],
-            MAX_METADATA_BYTES,
-        )?;
-        let release: ForgeLatestRelease =
-            serde_json::from_slice(&bytes).map_err(|err| FetchError::ReleaseList {
+        (None, Some(path)) => {
+            let encoded = encode_url_path_component(path);
+            let raw_url =
+                format!("https://gitlab.com/api/v4/projects/{encoded}/releases/permalink/latest");
+            let url = opts.mirror.rewrite(&raw_url);
+            let bytes = transport.get_ok(&url, &[], MAX_METADATA_BYTES)?;
+            let release: ForgeLatestRelease =
+                serde_json::from_slice(&bytes).map_err(|err| FetchError::ReleaseList {
+                    project: req.project.to_owned(),
+                    reason: format!("invalid GitLab release JSON: {err}"),
+                })?;
+            normalize_release_tag(req.project, &release.tag_name)
+        }
+        (None, None) => {
+            let host = req.project.split('/').next().unwrap_or(req.project);
+            let raw_list_url = list_url(host, req.project);
+            let rewritten_list_url = opts.mirror.rewrite(&raw_list_url);
+            let list_bytes = transport.get_ok(&rewritten_list_url, &[], MAX_METADATA_BYTES)?;
+            let list_json =
+                String::from_utf8(list_bytes).map_err(|err| FetchError::ReleaseList {
+                    project: req.project.to_owned(),
+                    reason: format!("release list is not valid UTF-8: {err}"),
+                })?;
+            let versions =
+                verify::verified_release_list_versions(req, &list_json, Timestamp::now(), opts)?;
+            pick_highest_semver(&versions).ok_or_else(|| FetchError::ReleaseList {
                 project: req.project.to_owned(),
-                reason: format!("invalid GitHub release JSON: {err}"),
-            })?;
-        return normalize_release_tag(req.project, &release.tag_name);
+                reason: "no active non-yanked versions found in release list".to_owned(),
+            })
+        }
     }
-
-    if let Some(path) = req.project.strip_prefix("gitlab.com/") {
-        let encoded = encode_url_path_component(path);
-        let raw_url =
-            format!("https://gitlab.com/api/v4/projects/{encoded}/releases/permalink/latest");
-        let url = opts.mirror.rewrite(&raw_url);
-        let bytes = transport.get_ok(&url, &[], MAX_METADATA_BYTES)?;
-        let release: ForgeLatestRelease =
-            serde_json::from_slice(&bytes).map_err(|err| FetchError::ReleaseList {
-                project: req.project.to_owned(),
-                reason: format!("invalid GitLab release JSON: {err}"),
-            })?;
-        return normalize_release_tag(req.project, &release.tag_name);
-    }
-
-    let host = req.project.split('/').next().unwrap_or(req.project);
-    let raw_list_url = list_url(host, req.project);
-    let rewritten_list_url = opts.mirror.rewrite(&raw_list_url);
-    let list_bytes = transport.get_ok(&rewritten_list_url, &[], MAX_METADATA_BYTES)?;
-    let list_json = String::from_utf8(list_bytes).map_err(|err| FetchError::ReleaseList {
-        project: req.project.to_owned(),
-        reason: format!("release list is not valid UTF-8: {err}"),
-    })?;
-    let versions = verify::verified_release_list_versions(req, &list_json, Timestamp::now(), opts)?;
-    pick_highest_semver(&versions).ok_or_else(|| FetchError::ReleaseList {
-        project: req.project.to_owned(),
-        reason: "no active non-yanked versions found in release list".to_owned(),
-    })
 }
 
 fn normalize_release_tag(project: &str, tag: &str) -> Result<String, FetchError> {

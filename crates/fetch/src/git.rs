@@ -82,10 +82,10 @@ impl SourceFetcher for GitFetcher {
             .mount(pkg.mount.clone())
             .maybe_resource(pkg.resource.clone())
             .maybe_subpath(pkg.subpath.clone())
-            .strip_prefix(pkg.strip_prefix)
             .tree_blake3(fetched.stored.tree_blake3.clone())
             .dependencies(pkg.dependencies.clone())
-            .build();
+            .build()
+            .with_strip_prefix(pkg.strip_prefix);
         Ok(FetchedPackage {
             stored: fetched.stored,
             locked,

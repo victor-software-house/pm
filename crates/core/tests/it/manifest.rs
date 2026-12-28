@@ -462,8 +462,8 @@ fn bok_builders_enums_and_toml_presets_roundtrip() {
         .version("1.2.3")
         .projection("nu")
         .mount("demo")
-        .strip_prefix(Some(false))
-        .build();
+        .build()
+        .with_strip_prefix(Some(false));
     assert!(!spec.should_strip_prefix());
     assert_eq!(spec.effective_mount("fallback"), "demo");
 
@@ -478,4 +478,49 @@ fn bok_builders_enums_and_toml_presets_roundtrip() {
     let builtins = presets::builtins();
     let names: Vec<&str> = builtins.iter().map(|proj| proj.name.as_str()).collect();
     assert_eq!(names, vec!["nu", "kiban", "skills", "assets"]);
+}
+
+#[rstest]
+#[case::oci_with_rev(
+    "oci:ghcr.io/example/pack@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+    &[r#"rev = "deadbeef""#],
+    "not 'rev'"
+)]
+#[case::oci_with_fingerprint(
+    "oci:ghcr.io/example/pack@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+    &[r#"fingerprint = "ps1_aaaaaaaaaaaaaaaaaaaaaaaaaa""#],
+    "does not accept 'fingerprint' or 'pubkey'"
+)]
+#[case::git_with_empty_rev(
+    "git:https://github.com/example/pack.git",
+    &[r#"rev = "   ""#],
+    "requires a non-empty 'rev'"
+)]
+#[case::git_with_fingerprint(
+    "git:https://github.com/example/pack.git",
+    &[
+        r#"rev = "0123456789abcdef0123456789abcdef01234567""#,
+        r#"fingerprint = "ps1_aaaaaaaaaaaaaaaaaaaaaaaaaa""#,
+    ],
+    "does not accept 'fingerprint' or 'pubkey'"
+)]
+fn rejects_invalid_oci_and_git_source_pins(
+    #[case] source: &str,
+    #[case] extra: &[&str],
+    #[case] expected: &str,
+) {
+    let mut raw = formatdoc! {r#"
+        [packages.demo]
+        source = "{source}"
+        projection = "nu"
+    "#};
+    for line in extra {
+        raw.push_str(line);
+        raw.push('\n');
+    }
+    let err = Manifest::parse(&raw).expect_err("invalid pin must be rejected");
+    assert!(
+        matches!(err, CoreError::InvalidPin { ref package, ref reason } if package == "demo" && reason.contains(expected)),
+        "expected InvalidPin containing {expected:?}, got: {err}"
+    );
 }
