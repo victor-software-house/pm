@@ -17,7 +17,7 @@ repository = "https://github.com/victor-software-house/pm"
 
 [workspace.dependencies]
 anyhow = { version = "1.0.105", default-features = false, features = ["std"] }
-base64 = { version = "0.22.1", default-features = false, features = ["std"] }
+base64 = { version = "0.23.0", default-features = false, features = ["std"] }
 blake3 = { version = "1.8.9", default-features = false, features = ["std"] }
 bok = { version = "0.0.1", default-features = false }
 clap = { version = "4.6.10", default-features = false, features = [
@@ -44,7 +44,7 @@ insta = { version = "=1.49.0", default-features = false, features = [
   "filters",
 ] }
 jiff = { version = "1.1.1", default-features = false, features = ["std"] }
-lzma-rust2 = { version = "0.26.1", default-features = false, features = [
+lzma-rust2 = { version = "0.27.0", default-features = false, features = [
   "std",
   "xz",
 ] }
