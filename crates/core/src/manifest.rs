@@ -339,15 +339,15 @@ fn validate_package_entry(
     }
 
     let mount_key = (spec.projection.clone(), normalized_mount.clone());
-    if let Some(first) = claimed_mounts.insert(mount_key, key.to_owned()) {
-        return Err(CoreError::MountConflict {
+    match claimed_mounts.insert(mount_key, key.to_owned()) {
+        Some(first) => Err(CoreError::MountConflict {
             projection: spec.projection.clone(),
             mount: normalized_mount,
             first,
             second: key.to_owned(),
-        });
+        }),
+        None => Ok(()),
     }
-    Ok(())
 }
 
 fn validate_packslip_pin(key: &str, spec: &PackageSpec) -> Result<(), CoreError> {
@@ -392,43 +392,38 @@ fn validate_package_pin(
     source: &PackageSource,
     spec: &PackageSpec,
 ) -> Result<(), CoreError> {
+    let has_sig = spec.fingerprint.is_some() || spec.pubkey.is_some();
     match source {
-        PackageSource::Packslip { project: _ } => validate_packslip_pin(key, spec)?,
+        PackageSource::Packslip { project: _ } => validate_packslip_pin(key, spec),
         PackageSource::Oci {
             reference: _,
             digest: _,
-        } => {
-            if spec.rev.is_some() {
-                return Err(CoreError::InvalidPin {
-                    package: key.to_owned(),
-                    reason: "oci source pins via '@sha256:<digest>' in 'source', not 'rev'"
-                        .to_owned(),
-                });
-            }
-            if spec.fingerprint.is_some() || spec.pubkey.is_some() {
-                return Err(CoreError::InvalidPin {
-                    package: key.to_owned(),
-                    reason: "oci source does not accept 'fingerprint' or 'pubkey'".to_owned(),
-                });
-            }
-        }
+        } => match (spec.rev.is_some(), has_sig) {
+            (true, _) => Err(CoreError::InvalidPin {
+                package: key.to_owned(),
+                reason: "oci source pins via '@sha256:<digest>' in 'source', not 'rev'".to_owned(),
+            }),
+            (false, true) => Err(CoreError::InvalidPin {
+                package: key.to_owned(),
+                reason: "oci source does not accept 'fingerprint' or 'pubkey'".to_owned(),
+            }),
+            (false, false) => Ok(()),
+        },
         PackageSource::Git { url: _ } => {
             let rev = spec.rev.as_deref().map_or_default(str::trim);
-            if rev.is_empty() {
-                return Err(CoreError::InvalidPin {
+            match (rev.is_empty(), has_sig) {
+                (true, _) => Err(CoreError::InvalidPin {
                     package: key.to_owned(),
                     reason: "git source requires a non-empty 'rev'".to_owned(),
-                });
-            }
-            if spec.fingerprint.is_some() || spec.pubkey.is_some() {
-                return Err(CoreError::InvalidPin {
+                }),
+                (false, true) => Err(CoreError::InvalidPin {
                     package: key.to_owned(),
                     reason: "git source does not accept 'fingerprint' or 'pubkey'".to_owned(),
-                });
+                }),
+                (false, false) => Ok(()),
             }
         }
     }
-    Ok(())
 }
 
 fn is_valid_packslip_fingerprint(value: &str) -> bool {

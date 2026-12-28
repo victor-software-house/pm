@@ -155,16 +155,19 @@ pub fn path_hash32(path: &Path) -> String {
 
 pub(crate) fn canonical_or_abs(path: &Path) -> Result<PathBuf, StoreError> {
     if let Ok(canon) = fs::canonicalize(path) {
-        Ok(canon)
-    } else if let (Some(parent), Some(name)) = (path.parent(), path.file_name())
-        && let Ok(canon_parent) = fs::canonicalize(parent)
-    {
-        Ok(canon_parent.join(name))
-    } else if path.is_absolute() {
-        Ok(path.to_path_buf())
-    } else {
-        let cwd = env::current_dir().map_err(|err| StoreError::io(path, err))?;
-        Ok(cwd.join(path))
+        return Ok(canon);
+    }
+    match (
+        path.parent()
+            .and_then(|parent| fs::canonicalize(parent).ok()),
+        path.file_name(),
+        path.is_absolute(),
+    ) {
+        (Some(canon_parent), Some(name), _) => Ok(canon_parent.join(name)),
+        (_, _, true) => Ok(path.to_path_buf()),
+        (_, _, false) => env::current_dir()
+            .map(|cwd| cwd.join(path))
+            .map_err(|err| StoreError::io(path, err)),
     }
 }
 

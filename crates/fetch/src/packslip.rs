@@ -301,21 +301,18 @@ fn discover_and_download_bundle(
         for raw_url in candidates {
             let url = opts.mirror.rewrite(&raw_url);
             let resp = transport.get(&url, &[], MAX_METADATA_BYTES)?;
-            if (200..300).contains(&resp.status) {
-                let text =
-                    String::from_utf8(resp.body).map_err(|err| FetchError::PackslipVerify {
-                        project: req.project.to_owned(),
-                        reason: format!("bundle is not valid UTF-8: {err}"),
-                    })?;
-                return Ok((text, None));
+            match resp.status {
+                200..300 => {
+                    let text =
+                        String::from_utf8(resp.body).map_err(|err| FetchError::PackslipVerify {
+                            project: req.project.to_owned(),
+                            reason: format!("bundle is not valid UTF-8: {err}"),
+                        })?;
+                    return Ok((text, None));
+                }
+                404 => last_status = Some((url, resp.status)),
+                status => return Err(FetchError::HttpStatus { url, status }),
             }
-            if resp.status != 404 {
-                return Err(FetchError::HttpStatus {
-                    url,
-                    status: resp.status,
-                });
-            }
-            last_status = Some((url, resp.status));
         }
         let (url, status) = last_status.unwrap_or_else(|| (req.project.to_owned(), 404));
         return Err(FetchError::HttpStatus { url, status });
@@ -348,34 +345,31 @@ fn discover_and_download_bundle(
 }
 
 fn forge_bundle_candidates(project: &str, version: &str) -> Vec<String> {
-    if let Some((_, owner, repo)) = repository(project) {
-        let mut tags = Vec::new();
-        if let Some(subpath) = repository_subpath(project) {
-            tags.push(format!("{subpath}-v{version}"));
-            tags.push(format!("{subpath}-{version}"));
+    match (repository(project), project.strip_prefix("gitlab.com/")) {
+        (Some((_, owner, repo)), _) => {
+            let mut tags = Vec::new();
+            if let Some(subpath) = repository_subpath(project) {
+                tags.push(format!("{subpath}-v{version}"));
+                tags.push(format!("{subpath}-{version}"));
+            }
+            tags.push(format!("v{version}"));
+            tags.push(version.to_owned());
+            tags.into_iter()
+                .map(|tag| {
+                    format!("https://github.com/{owner}/{repo}/releases/download/{tag}/packslip.sigstore.json")
+                })
+                .collect()
         }
-        tags.push(format!("v{version}"));
-        tags.push(version.to_owned());
-        return tags
-            .into_iter()
-            .map(|tag| {
-                format!("https://github.com/{owner}/{repo}/releases/download/{tag}/packslip.sigstore.json")
-            })
-            .collect();
-    }
-
-    if let Some(path) = project.strip_prefix("gitlab.com/") {
-        return vec![
+        (None, Some(path)) => vec![
             format!(
                 "https://gitlab.com/{path}/-/releases/v{version}/downloads/packslip.sigstore.json"
             ),
             format!(
                 "https://gitlab.com/{path}/-/releases/{version}/downloads/packslip.sigstore.json"
             ),
-        ];
+        ],
+        (None, None) => Vec::new(),
     }
-
-    Vec::new()
 }
 
 const MAX_RELEASE_PAGES: usize = 5;
@@ -441,52 +435,62 @@ fn discover_latest_version(
     req: &PackslipRequest<'_>,
     opts: &PackslipOptions<'_>,
 ) -> Result<String, FetchError> {
-    if let Some((_, owner, repo)) = repository(req.project) {
-        if let Some(subpath) = repository_subpath(req.project) {
-            return discover_github_subpath_latest(transport, req, opts, owner, repo, subpath);
+    match (
+        repository(req.project),
+        req.project.strip_prefix("gitlab.com/"),
+    ) {
+        (Some((_, owner, repo)), _) => match repository_subpath(req.project) {
+            Some(subpath) => {
+                discover_github_subpath_latest(transport, req, opts, owner, repo, subpath)
+            }
+            None => {
+                let raw_url =
+                    format!("https://api.github.com/repos/{owner}/{repo}/releases/latest");
+                let url = opts.mirror.rewrite(&raw_url);
+                let bytes = transport.get_ok(
+                    &url,
+                    &[("Accept", "application/vnd.github+json")],
+                    MAX_METADATA_BYTES,
+                )?;
+                let release: ForgeLatestRelease =
+                    serde_json::from_slice(&bytes).map_err(|err| FetchError::ReleaseList {
+                        project: req.project.to_owned(),
+                        reason: format!("invalid GitHub release JSON: {err}"),
+                    })?;
+                normalize_release_tag(req.project, &release.tag_name)
+            }
+        },
+        (None, Some(path)) => {
+            let encoded = encode_url_path_component(path);
+            let raw_url =
+                format!("https://gitlab.com/api/v4/projects/{encoded}/releases/permalink/latest");
+            let url = opts.mirror.rewrite(&raw_url);
+            let bytes = transport.get_ok(&url, &[], MAX_METADATA_BYTES)?;
+            let release: ForgeLatestRelease =
+                serde_json::from_slice(&bytes).map_err(|err| FetchError::ReleaseList {
+                    project: req.project.to_owned(),
+                    reason: format!("invalid GitLab release JSON: {err}"),
+                })?;
+            normalize_release_tag(req.project, &release.tag_name)
         }
-        let raw_url = format!("https://api.github.com/repos/{owner}/{repo}/releases/latest");
-        let url = opts.mirror.rewrite(&raw_url);
-        let bytes = transport.get_ok(
-            &url,
-            &[("Accept", "application/vnd.github+json")],
-            MAX_METADATA_BYTES,
-        )?;
-        let release: ForgeLatestRelease =
-            serde_json::from_slice(&bytes).map_err(|err| FetchError::ReleaseList {
+        (None, None) => {
+            let host = req.project.split('/').next().unwrap_or(req.project);
+            let raw_list_url = list_url(host, req.project);
+            let rewritten_list_url = opts.mirror.rewrite(&raw_list_url);
+            let list_bytes = transport.get_ok(&rewritten_list_url, &[], MAX_METADATA_BYTES)?;
+            let list_json =
+                String::from_utf8(list_bytes).map_err(|err| FetchError::ReleaseList {
+                    project: req.project.to_owned(),
+                    reason: format!("release list is not valid UTF-8: {err}"),
+                })?;
+            let versions =
+                verify::verified_release_list_versions(req, &list_json, Timestamp::now(), opts)?;
+            pick_highest_semver(&versions).ok_or_else(|| FetchError::ReleaseList {
                 project: req.project.to_owned(),
-                reason: format!("invalid GitHub release JSON: {err}"),
-            })?;
-        return normalize_release_tag(req.project, &release.tag_name);
+                reason: "no active non-yanked versions found in release list".to_owned(),
+            })
+        }
     }
-
-    if let Some(path) = req.project.strip_prefix("gitlab.com/") {
-        let encoded = encode_url_path_component(path);
-        let raw_url =
-            format!("https://gitlab.com/api/v4/projects/{encoded}/releases/permalink/latest");
-        let url = opts.mirror.rewrite(&raw_url);
-        let bytes = transport.get_ok(&url, &[], MAX_METADATA_BYTES)?;
-        let release: ForgeLatestRelease =
-            serde_json::from_slice(&bytes).map_err(|err| FetchError::ReleaseList {
-                project: req.project.to_owned(),
-                reason: format!("invalid GitLab release JSON: {err}"),
-            })?;
-        return normalize_release_tag(req.project, &release.tag_name);
-    }
-
-    let host = req.project.split('/').next().unwrap_or(req.project);
-    let raw_list_url = list_url(host, req.project);
-    let rewritten_list_url = opts.mirror.rewrite(&raw_list_url);
-    let list_bytes = transport.get_ok(&rewritten_list_url, &[], MAX_METADATA_BYTES)?;
-    let list_json = String::from_utf8(list_bytes).map_err(|err| FetchError::ReleaseList {
-        project: req.project.to_owned(),
-        reason: format!("release list is not valid UTF-8: {err}"),
-    })?;
-    let versions = verify::verified_release_list_versions(req, &list_json, Timestamp::now(), opts)?;
-    pick_highest_semver(&versions).ok_or_else(|| FetchError::ReleaseList {
-        project: req.project.to_owned(),
-        reason: "no active non-yanked versions found in release list".to_owned(),
-    })
 }
 
 fn normalize_release_tag(project: &str, tag: &str) -> Result<String, FetchError> {
