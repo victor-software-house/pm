@@ -1,5 +1,5 @@
 # Changes here will be overwritten by Copier; edit with `copier update --data`.
-_commit: v0.0.260
+_commit: v0.0.262
 _src_path: https://github.com/victor-software-house/templates.git
 build_os: linux
 cargo_min_publish_age: 3 days
@@ -11,9 +11,43 @@ clippy_disallowed_types: []
 default_branch: main
 deny_bans:
 -   crate: tokio
-    reason: pm stays synchronous with zero async runtime
+    reason: public pm APIs stay synchronous; tokio is isolated to packslip verification,
+        TUF trust-root refresh, and reqwest HTTP/2
+    wrappers:
+    - pm-fetch
+    - packslip
+    - sigstore-trust-root
+    - hyper
+    - hyper-rustls
+    - hyper-util
+    - reqwest
+    - tokio-rustls
+    - tokio-util
+    - h2
+    - tower
+    - wasm-bindgen-futures
+-   crate: reqwest
+    reason: single shared HTTP/TLS stack isolated inside pm-fetch, packslip, and gix-transport
+    wrappers:
+    - pm-fetch
+    - packslip
+    - sigstore-rekor
+    - sigstore-tuf
+    - gix-transport
 -   crate: packslip
     reason: only pm-fetch links packslip verification directly
+    wrappers:
+    - pm-fetch
+-   crate: gix
+    reason: pure-Rust Git fetching stays isolated in pm-fetch
+    wrappers:
+    - pm-fetch
+-   crate: oci-spec
+    reason: OCI Distribution types stay isolated in pm-fetch
+    wrappers:
+    - pm-fetch
+-   crate: docker_credential
+    reason: Docker credential helper lookup stays isolated in pm-fetch
     wrappers:
     - pm-fetch
 -   crate: blake3
@@ -26,6 +60,15 @@ deny_bans:
     - pm-store
 -   crate: flate2
     reason: archive decompression stays isolated in pm-store
+    wrappers:
+    - pm-store
+    - zip
+-   crate: lzma-rust2
+    reason: xz archive decompression stays isolated in pm-store
+    wrappers:
+    - pm-store
+-   crate: ruzstd
+    reason: zstd archive decompression stays isolated in pm-store
     wrappers:
     - pm-store
 -   crate: zip
@@ -50,6 +93,10 @@ merge_queue: true
 merge_queue_cancel_lower: true
 mise_experimental: true
 mise_project_tools_only: true
+mise_task_dirs:
+- .mise-tasks
+- mise-tasks
+mise_version_override: ''
 nightly_fmt: true
 pieces:
 - hooks

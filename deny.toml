@@ -36,6 +36,11 @@ highlight = "all"
 deny = [
     { crate = "openssl", reason = "TLS is rustls" },
     { crate = "native-tls", reason = "TLS is rustls" },
+    { crate = "miette", reason = "use thiserror 2 and annotate-snippets" },
+    { crate = "snafu", reason = "use thiserror 2 (avoids syn 2)" },
+    { crate = "color-eyre", reason = "use ctl-core and annotate-snippets" },
+    { crate = "ariadne", reason = "use annotate-snippets (shares anstyle)" },
+    { crate = "codespan-reporting", reason = "use annotate-snippets (shares anstyle)" },
     { crate = "tokio", wrappers = ["pm-fetch", "packslip", "sigstore-trust-root", "hyper", "hyper-rustls", "hyper-util", "reqwest", "tokio-rustls", "tokio-util", "h2", "tower", "wasm-bindgen-futures"], reason = "public pm APIs stay synchronous; tokio is isolated to packslip verification, TUF trust-root refresh, and reqwest HTTP/2" },
     { crate = "reqwest", wrappers = ["pm-fetch", "packslip", "sigstore-rekor", "sigstore-tuf", "gix-transport"], reason = "single shared HTTP/TLS stack isolated inside pm-fetch, packslip, and gix-transport" },
     { crate = "packslip", wrappers = ["pm-fetch"], reason = "only pm-fetch links packslip verification directly" },
