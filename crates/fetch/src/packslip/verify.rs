@@ -377,7 +377,7 @@ fn build_locked_signer(
     list_sequence: Option<u64>,
 ) -> LockedSigner {
     let mut signer = LockedSigner::new(verified.scheme.to_string(), verified.key_id.clone());
-    signer.issuer = verified.issuer.clone();
+    signer.issuer.clone_from(&verified.issuer);
     signer.pin_workflow = verified.pin_workflow;
     signer.repository_id = repository_id;
     signer.signed_project = Some(verified.project.clone());
