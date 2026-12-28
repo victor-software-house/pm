@@ -4,8 +4,10 @@ use std::collections::BTreeMap;
 
 use ctl_fixture::suite;
 use jiff::Timestamp;
-use packslip::minisign::{SecretKey, key_id_hex};
-use packslip::model::{RELEASES_PREDICATE_TYPE, STATEMENT_TYPE};
+use packslip::{
+    minisign::{SecretKey, key_id_hex},
+    model::{RELEASES_PREDICATE_TYPE, STATEMENT_TYPE},
+};
 use pm_core::{LockedSigner, PackageSource, ResolvedPackage, presets};
 use pm_fetch::{
     FetchContext, FetchError, FetchOptions, LatestVersion, LogPolicy, MirrorConfig, MirrorMode,

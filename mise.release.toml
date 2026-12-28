@@ -2,7 +2,7 @@
 # Published verctl and packslip tarballs only. No rust.
 
 [tools]
-"packslip:victor-software-house/verctl" = { version = "0.10.0-rc.13", lazy = true, lazy_bins = [
+"packslip:victor-software-house/verctl" = { version = "0.10.0-rc.24", lazy = true, lazy_bins = [
   "ver",
 ] }
 packslip = { version = "1.11.5", lazy = true, lazy_bins = ["packslip"] }

@@ -1,13 +1,17 @@
 //! Tests for `pm` reports and exit codes.
 
-use std::collections::BTreeMap;
+use std::{collections::BTreeMap, path::PathBuf};
 
 use ctl_core::prelude::{Outcome, Present as _};
+use pm_sdk::{
+    ListEntry, ListOutcome, OutdatedEntry, PackageStatus, StorePresence, UpdateEntry,
+    UpdateOutcome, UpdateStatus, VerifyEntry, VerifyOutcome,
+};
+use pm_store::{GcReport, StoreStatus};
 
 use super::{
-    EnvReport, InitReport, ListReport, ListRow, LockReport, OutdatedReport, OutdatedRow,
-    PathReport, Report, StoreGcReport, StoreStatusReport, SyncCheckReport, SyncReport,
-    UpdateReport, UpdateRow, VerifyReport, VerifyRow,
+    EnvReport, InitReport, ListReport, LockReport, OutdatedReport, PathReport, Report,
+    StoreGcReport, StoreStatusReport, SyncCheckReport, SyncReport, UpdateReport, VerifyReport,
 };
 use crate::cli::EnvShell;
 
@@ -98,47 +102,53 @@ fn renders_outdated_update_and_list_reports() {
             Report::Outdated(OutdatedReport {
                 outdated_count: 1,
                 check: true,
-                packages: vec![OutdatedRow {
-                    package: "pkg".to_owned(),
-                    current: "1.0.0".to_owned(),
-                    latest: "2.0.0".to_owned(),
-                    status: "outdated".to_owned(),
-                }],
+                packages: vec![
+                    OutdatedEntry::builder()
+                        .package("pkg".to_owned())
+                        .current("1.0.0".to_owned())
+                        .latest("2.0.0".to_owned())
+                        .status(PackageStatus::Outdated)
+                        .build(),
+                ],
             }),
             Outcome::Error,
         ),
         (
-            Report::Update(UpdateReport {
+            Report::Update(UpdateReport(UpdateOutcome {
                 dry_run: true,
                 updated_count: 1,
-                packages: vec![UpdateRow {
-                    package: "pkg".to_owned(),
-                    from: "1.0.0".to_owned(),
-                    to: "2.0.0".to_owned(),
-                    status: "would-update".to_owned(),
-                }],
-            }),
+                packages: vec![
+                    UpdateEntry::builder()
+                        .package("pkg".to_owned())
+                        .from("1.0.0".to_owned())
+                        .to("2.0.0".to_owned())
+                        .status(UpdateStatus::WouldUpdate)
+                        .build(),
+                ],
+            })),
             Outcome::Success,
         ),
         (
-            Report::List(ListReport {
+            Report::List(ListReport(ListOutcome {
                 locked: false,
                 packages: Vec::new(),
-            }),
+            })),
             Outcome::Success,
         ),
         (
-            Report::List(ListReport {
+            Report::List(ListReport(ListOutcome {
                 locked: true,
-                packages: vec![ListRow {
-                    package: "pkg".to_owned(),
-                    projection: "nu".to_owned(),
-                    mount: "pkg".to_owned(),
-                    version: "1.0.0".to_owned(),
-                    store: "present".to_owned(),
-                    tree_blake3: "abc".to_owned(),
-                }],
-            }),
+                packages: vec![
+                    ListEntry::builder()
+                        .package("pkg".to_owned())
+                        .projection("nu".to_owned())
+                        .mount("pkg".to_owned())
+                        .version("1.0.0".to_owned())
+                        .store(StorePresence::Present)
+                        .tree_blake3("abc".to_owned())
+                        .build(),
+                ],
+            })),
             Outcome::Success,
         ),
     ]);
@@ -148,45 +158,49 @@ fn renders_outdated_update_and_list_reports() {
 fn renders_verify_and_store_reports() {
     check_cases(vec![
         (
-            Report::Verify(VerifyReport {
+            Report::Verify(VerifyReport(VerifyOutcome {
                 verified_count: 1,
                 failed_count: 1,
                 packages: vec![
-                    VerifyRow {
+                    VerifyEntry {
                         package: "ok".to_owned(),
                         tree_blake3: "aaa".to_owned(),
                         ok: true,
                         detail: "verified".to_owned(),
                     },
-                    VerifyRow {
+                    VerifyEntry {
                         package: "bad".to_owned(),
                         tree_blake3: "bbb".to_owned(),
                         ok: false,
                         detail: "hash mismatch".to_owned(),
                     },
                 ],
-            }),
+            })),
             Outcome::Error,
         ),
         (
-            Report::StoreStatus(StoreStatusReport {
-                store_dir: "/tmp/store".to_owned(),
-                tree_count: 2,
-                total_bytes: 100,
-                live_root_count: 1,
-                live_tree_count: 1,
-                unreferenced_tree_count: 1,
-                reclaimable_bytes: 50,
-            }),
+            Report::StoreStatus(StoreStatusReport(
+                StoreStatus::builder()
+                    .store_dir(PathBuf::from("/tmp/store"))
+                    .tree_count(2)
+                    .total_bytes(100)
+                    .live_root_count(1)
+                    .live_tree_count(1)
+                    .unreferenced_tree_count(1)
+                    .reclaimable_bytes(50)
+                    .build(),
+            )),
             Outcome::Success,
         ),
         (
             Report::StoreGc(StoreGcReport {
                 dry_run: false,
-                removed_trees: vec!["deadbeef".to_owned()],
-                reclaimed_bytes: 50,
-                pruned_roots: 1,
-                live_trees: 1,
+                report: GcReport {
+                    removed_trees: vec!["deadbeef".to_owned()],
+                    reclaimed_bytes: 50,
+                    pruned_roots: 1,
+                    live_trees: 1,
+                },
             }),
             Outcome::Success,
         ),

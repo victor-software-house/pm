@@ -50,17 +50,15 @@ fn fetches_verified_oci_artifact_with_bearer_auth_and_rejects_unpinned_or_tamper
     let blob_path = format!("/v2/org/pack/blobs/{layer_digest}");
 
     let server = spawn_http_server(6, move |path, headers| {
-        if path.starts_with("/token") {
-            return MockResponse::ok_json(
-                serde_json::to_vec(&json!({ "token": "secret-tok" })).unwrap_or_default(),
-            );
-        }
-
         let authed = headers
             .get("authorization")
             .is_some_and(|val| val == "Bearer secret-tok");
-        if !authed && path == manifest_path {
-            return MockResponse {
+        if path.starts_with("/token") {
+            MockResponse::ok_json(
+                serde_json::to_vec(&json!({ "token": "secret-tok" })).unwrap_or_default(),
+            )
+        } else if !authed && path == manifest_path {
+            MockResponse {
                 status: 401,
                 headers: vec![(
                     "WWW-Authenticate".to_owned(),
@@ -70,19 +68,17 @@ fn fetches_verified_oci_artifact_with_bearer_auth_and_rejects_unpinned_or_tamper
                     ),
                 )],
                 body: Vec::new(),
-            };
-        }
-
-        if path == manifest_path || path == "/v2/org/pack/manifests/v1" {
-            return MockResponse::ok_json(manifest_bytes.clone());
-        }
-        if path == blob_path {
-            return MockResponse::ok(layer_tar.clone());
-        }
-        MockResponse {
-            status: 404,
-            headers: Vec::new(),
-            body: Vec::new(),
+            }
+        } else if path == manifest_path || path == "/v2/org/pack/manifests/v1" {
+            MockResponse::ok_json(manifest_bytes.clone())
+        } else if path == blob_path {
+            MockResponse::ok(layer_tar.clone())
+        } else {
+            MockResponse {
+                status: 404,
+                headers: Vec::new(),
+                body: Vec::new(),
+            }
         }
     })
     .expect("spawn oci registry");
@@ -293,8 +289,7 @@ fn oci_fetcher_runs_against_in_memory_transport_without_tcp() {
 
 #[test]
 fn rewrites_bearer_token_url_without_leaking_origin_basic_auth() {
-    use std::collections::BTreeMap;
-    use std::fs;
+    use std::{collections::BTreeMap, fs};
 
     let suite = ctl_fixture::suite!();
     let root = suite.scenario("mirror-bearer");
@@ -322,24 +317,23 @@ fn rewrites_bearer_token_url_without_leaking_origin_basic_auth() {
     let blob_path = format!("/v2/org/pack/blobs/{layer_digest}");
 
     let server = spawn_http_server(4, move |path, headers| {
-        if path.starts_with("/token") {
-            if headers.contains_key("authorization") {
-                return MockResponse {
-                    status: 403,
-                    headers: Vec::new(),
-                    body: b"origin basic auth leaked to mirror".to_vec(),
-                };
-            }
-            return MockResponse::ok_json(
-                serde_json::to_vec(&json!({ "token": "tok-mirrored" })).unwrap_or_default(),
-            );
-        }
-
         let authed = headers
             .get("authorization")
             .is_some_and(|val| val == "Bearer tok-mirrored");
-        if !authed && path == manifest_path {
-            return MockResponse {
+        if path.starts_with("/token") {
+            if headers.contains_key("authorization") {
+                MockResponse {
+                    status: 403,
+                    headers: Vec::new(),
+                    body: b"origin basic auth leaked to mirror".to_vec(),
+                }
+            } else {
+                MockResponse::ok_json(
+                    serde_json::to_vec(&json!({ "token": "tok-mirrored" })).unwrap_or_default(),
+                )
+            }
+        } else if !authed && path == manifest_path {
+            MockResponse {
                 status: 401,
                 headers: vec![(
                     "WWW-Authenticate".to_owned(),
@@ -347,18 +341,17 @@ fn rewrites_bearer_token_url_without_leaking_origin_basic_auth() {
                         .to_owned(),
                 )],
                 body: Vec::new(),
-            };
-        }
-        if path == manifest_path {
-            return MockResponse::ok_json(manifest_bytes.clone());
-        }
-        if path == blob_path {
-            return MockResponse::ok(layer_tar.clone());
-        }
-        MockResponse {
-            status: 404,
-            headers: Vec::new(),
-            body: Vec::new(),
+            }
+        } else if path == manifest_path {
+            MockResponse::ok_json(manifest_bytes.clone())
+        } else if path == blob_path {
+            MockResponse::ok(layer_tar.clone())
+        } else {
+            MockResponse {
+                status: 404,
+                headers: Vec::new(),
+                body: Vec::new(),
+            }
         }
     })
     .expect("spawn mirror server");
@@ -423,27 +416,27 @@ fn sends_explicit_basic_auth_to_matching_unrewritten_registry_token_host() {
     let blob_path = format!("/v2/org/pack/blobs/{layer_digest}");
 
     let server = spawn_http_server(4, move |path, headers| {
+        let authed = headers
+            .get("authorization")
+            .is_some_and(|val| val == "Bearer tok-direct");
         if path.starts_with("/token") {
             let has_basic = headers
                 .get("authorization")
                 .is_some_and(|val| val == "Basic cm9ib3Q6c2VjcmV0");
-            if !has_basic {
-                return MockResponse {
+            if has_basic {
+                MockResponse::ok_json(
+                    serde_json::to_vec(&json!({ "token": "tok-direct" })).unwrap_or_default(),
+                )
+            } else {
+                MockResponse {
                     status: 403,
                     headers: Vec::new(),
                     body: Vec::new(),
-                };
+                }
             }
-            return MockResponse::ok_json(
-                serde_json::to_vec(&json!({ "token": "tok-direct" })).unwrap_or_default(),
-            );
-        }
-        let authed = headers
-            .get("authorization")
-            .is_some_and(|val| val == "Bearer tok-direct");
-        if !authed && path == manifest_path {
+        } else if !authed && path == manifest_path {
             let host = headers.get("host").map_or("", String::as_str);
-            return MockResponse {
+            MockResponse {
                 status: 401,
                 headers: vec![(
                     "WWW-Authenticate".to_owned(),
@@ -452,15 +445,14 @@ fn sends_explicit_basic_auth_to_matching_unrewritten_registry_token_host() {
                     ),
                 )],
                 body: Vec::new(),
-            };
+            }
+        } else if path == manifest_path {
+            MockResponse::ok_json(manifest_bytes.clone())
+        } else if path == blob_path {
+            MockResponse::ok(layer_tar.clone())
+        } else {
+            MockResponse::not_found()
         }
-        if path == manifest_path {
-            return MockResponse::ok_json(manifest_bytes.clone());
-        }
-        if path == blob_path {
-            return MockResponse::ok(layer_tar.clone());
-        }
-        MockResponse::not_found()
     })
     .expect("spawn registry server");
 

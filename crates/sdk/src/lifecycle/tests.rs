@@ -13,9 +13,7 @@ use pm_store::{FsStore, StorePaths, TreeStore};
 use super::upstream::{
     UpstreamCheck, check_upstream_versions, pin_unselected_packages, select_packages,
 };
-use crate::context::ProjectContext;
-use crate::error::SdkError;
-use crate::workspace::WorkspaceBackend;
+use crate::{context::ProjectContext, error::SdkError, workspace::WorkspaceBackend};
 
 fn pkg_spec(
     source: &str,

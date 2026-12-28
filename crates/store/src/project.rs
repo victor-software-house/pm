@@ -1,20 +1,25 @@
 //! Generic symlink projection builder and atomic root swap.
 
-use std::collections::BTreeMap;
-use std::io::ErrorKind;
-use std::os::unix::fs::symlink;
-use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU64, Ordering};
-use std::{fs, process};
+use std::{
+    collections::BTreeMap,
+    fs,
+    io::ErrorKind,
+    os::unix::fs::symlink,
+    path::{Path, PathBuf},
+    process,
+    sync::atomic::{AtomicU64, Ordering},
+};
 
 use bok::{Builder, With};
 use pm_core::{EnvMode, Projection};
 use unixd_os::lock::KeyLockGuard;
 
-use crate::error::StoreError;
-use crate::hash::{fsync_dir, remove_readonly_tree};
-use crate::layout::validate_layout;
-use crate::paths::{StorePaths, canonical_or_abs, path_hash32};
+use crate::{
+    error::StoreError,
+    hash::{fsync_dir, remove_readonly_tree},
+    layout::validate_layout,
+    paths::{StorePaths, canonical_or_abs, path_hash32},
+};
 
 static GEN_SEQ: AtomicU64 = AtomicU64::new(1);
 

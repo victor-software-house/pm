@@ -1,8 +1,10 @@
 //! Unit tests for safe `gix` tree writes.
 
 use ctl_fixture::suite;
-use gix::objs::tree::{Entry, EntryKind};
-use gix::objs::{Blob, Tree};
+use gix::objs::{
+    Blob, Tree,
+    tree::{Entry, EntryKind},
+};
 
 use super::{materialize_tree, write_pending_symlinks};
 use crate::FetchError;

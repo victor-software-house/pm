@@ -2,13 +2,17 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use crate::error::CoreError;
-use crate::manifest::{Manifest, PackageSpec};
-use crate::projection::{Projection, ProjectionRegistry, normalize_safe_rel_path};
-use crate::source::PackageSource;
+use bok::{Builder, With};
+
+use crate::{
+    error::CoreError,
+    manifest::{Manifest, PackageSpec},
+    projection::{Projection, ProjectionRegistry, normalize_safe_rel_path},
+    source::PackageSource,
+};
 
 /// One package node in the graph.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Builder, With)]
 pub struct ResolvedPackage {
     /// Package key.
     pub key: String,
@@ -29,14 +33,17 @@ pub struct ResolvedPackage {
     /// Subpath inside the store tree.
     pub subpath: Option<String>,
     /// Strip top folder flag from `pm.toml`.
+    #[bok(default, with = |strip: Option<bool>| strip)]
     pub strip_prefix: Option<bool>,
     /// Optional keyless `packslip` signer fingerprint pin (`ps1_...`).
     pub fingerprint: Option<String>,
     /// Optional minisign public key pin for `sigstore-key` `packslip` bundles.
     pub pubkey: Option<String>,
     /// Direct child keys from this package's `pm.toml`.
+    #[bok(default)]
     pub dependencies: Vec<String>,
     /// Parent keys that need this package.
+    #[bok(default)]
     pub requested_by: Vec<String>,
 }
 
@@ -87,42 +94,69 @@ where
 {
     root.validate()?;
     let mut state = ResolverState {
-        projections: root.projection_registry()?,
-        packages: BTreeMap::new(),
+        graph: ResolvedGraph {
+            projections: root.projection_registry()?,
+            packages: BTreeMap::new(),
+            order: Vec::new(),
+        },
         claimed_mounts: BTreeMap::new(),
         visiting: Vec::new(),
         visited: BTreeSet::new(),
-        order: Vec::new(),
     };
 
     for (key, spec) in &root.packages {
         state.visit_package("<root>", key, spec, &mut load_nested)?;
     }
 
-    for pkg in state.packages.values_mut() {
+    for pkg in state.graph.packages.values_mut() {
         pkg.dependencies.sort();
         pkg.dependencies.dedup();
         pkg.requested_by.sort();
         pkg.requested_by.dedup();
     }
 
-    Ok(ResolvedGraph {
-        projections: state.projections,
-        packages: state.packages,
-        order: state.order,
-    })
+    Ok(state.graph)
 }
 
 struct ResolverState {
-    projections: ProjectionRegistry,
-    packages: BTreeMap<String, ResolvedPackage>,
+    graph: ResolvedGraph,
     claimed_mounts: BTreeMap<(String, String), String>,
     visiting: Vec<String>,
     visited: BTreeSet<String>,
-    order: Vec<String>,
 }
 
 impl ResolverState {
+    fn check_cycle(&self, key: &str) -> Result<(), CoreError> {
+        let Some(cycle_start) = self.visiting.iter().position(|item| item == key) else {
+            return Ok(());
+        };
+        let mut chain: Vec<&str> = self
+            .visiting
+            .get(cycle_start..)
+            .unwrap_or_default()
+            .iter()
+            .map(String::as_str)
+            .collect();
+        chain.push(key);
+        Err(CoreError::DependencyCycle {
+            cycle: chain.join(" -> "),
+        })
+    }
+
+    fn claim_mount(&mut self, key: &str, candidate: &ResolvedPackage) -> Result<(), CoreError> {
+        let mount_key = (candidate.projection.name.clone(), candidate.mount.clone());
+        if let Some(existing_key) = self.claimed_mounts.get(&mount_key) {
+            return Err(CoreError::MountConflict {
+                projection: candidate.projection.name.clone(),
+                mount: candidate.mount.clone(),
+                first: existing_key.clone(),
+                second: key.to_owned(),
+            });
+        }
+        self.claimed_mounts.insert(mount_key, key.to_owned());
+        Ok(())
+    }
+
     fn visit_package<F>(
         &mut self,
         requester: &str,
@@ -133,23 +167,10 @@ impl ResolverState {
     where
         F: FnMut(&ResolvedPackage) -> Result<Option<Manifest>, CoreError>,
     {
-        if let Some(cycle_start) = self.visiting.iter().position(|item| item == key) {
-            let mut chain: Vec<&str> = self
-                .visiting
-                .get(cycle_start..)
-                .unwrap_or_default()
-                .iter()
-                .map(String::as_str)
-                .collect();
-            chain.push(key);
-            return Err(CoreError::DependencyCycle {
-                cycle: chain.join(" -> "),
-            });
-        }
-
+        self.check_cycle(key)?;
         let candidate = self.build_resolved(key, spec, requester)?;
 
-        if let Some(existing) = self.packages.get_mut(key) {
+        if let Some(existing) = self.graph.packages.get_mut(key) {
             if !existing.same_identity(&candidate) {
                 return Err(CoreError::NestedConflict {
                     package: key.to_owned(),
@@ -161,18 +182,10 @@ impl ResolverState {
             return Ok(());
         }
 
-        let mount_key = (candidate.projection.name.clone(), candidate.mount.clone());
-        if let Some(existing_key) = self.claimed_mounts.get(&mount_key) {
-            return Err(CoreError::MountConflict {
-                projection: candidate.projection.name,
-                mount: candidate.mount,
-                first: existing_key.clone(),
-                second: key.to_owned(),
-            });
-        }
-
-        self.claimed_mounts.insert(mount_key, key.to_owned());
-        self.packages.insert(key.to_owned(), candidate.clone());
+        self.claim_mount(key, &candidate)?;
+        self.graph
+            .packages
+            .insert(key.to_owned(), candidate.clone());
         self.visiting.push(key.to_owned());
 
         let nested = load_nested(&candidate)?;
@@ -181,7 +194,7 @@ impl ResolverState {
             nested_manifest.validate()?;
             let nested_registry = nested_manifest.projection_registry()?;
             for (_, proj) in nested_registry.iter() {
-                self.projections.merge_checked(proj)?;
+                self.graph.projections.merge_checked(proj)?;
             }
             for (child_key, child_spec) in &nested_manifest.packages {
                 child_keys.push(child_key.clone());
@@ -190,11 +203,11 @@ impl ResolverState {
         }
 
         let _ = self.visiting.pop();
-        if let Some(entry) = self.packages.get_mut(key) {
+        if let Some(entry) = self.graph.packages.get_mut(key) {
             entry.dependencies = child_keys;
         }
         if self.visited.insert(key.to_owned()) {
-            self.order.push(key.to_owned());
+            self.graph.order.push(key.to_owned());
         }
 
         Ok(())
@@ -206,13 +219,14 @@ impl ResolverState {
         spec: &PackageSpec,
         requester: &str,
     ) -> Result<ResolvedPackage, CoreError> {
-        let projection =
-            self.projections
-                .get(&spec.projection)
-                .ok_or_else(|| CoreError::UnknownProjection {
-                    package: key.to_owned(),
-                    projection: spec.projection.clone(),
-                })?;
+        let projection = self
+            .graph
+            .projections
+            .get(&spec.projection)
+            .ok_or_else(|| CoreError::UnknownProjection {
+                package: key.to_owned(),
+                projection: spec.projection.clone(),
+            })?;
         let source = PackageSource::parse(key, &spec.source)?;
         let raw_mount = spec.effective_mount(key);
         let mount = normalize_safe_rel_path(raw_mount).map_err(|reason| {
@@ -236,46 +250,48 @@ impl ResolverState {
             })
             .transpose()?;
 
-        Ok(ResolvedPackage {
-            key: key.to_owned(),
-            raw_source: source.as_canonical_string(),
-            source,
-            version: spec.version.clone(),
-            rev: spec.rev.clone(),
-            projection: projection.clone(),
-            mount,
-            resource: spec.resource.clone(),
-            subpath,
-            strip_prefix: spec.strip_prefix,
-            fingerprint: spec.fingerprint.clone(),
-            pubkey: spec.pubkey.clone(),
-            dependencies: Vec::new(),
-            requested_by: vec![requester.to_owned()],
-        })
+        Ok(ResolvedPackage::builder()
+            .key(key.to_owned())
+            .raw_source(source.as_canonical_string())
+            .source(source)
+            .maybe_version(spec.version.clone())
+            .maybe_rev(spec.rev.clone())
+            .projection(projection.clone())
+            .mount(mount)
+            .maybe_resource(spec.resource.clone())
+            .maybe_subpath(subpath)
+            .strip_prefix(spec.strip_prefix)
+            .maybe_fingerprint(spec.fingerprint.clone())
+            .maybe_pubkey(spec.pubkey.clone())
+            .requested_by(vec![requester.to_owned()])
+            .build())
     }
 }
 
 fn describe_mismatch(existing: &ResolvedPackage, candidate: &ResolvedPackage) -> String {
-    if existing.source != candidate.source {
-        return format!(
+    match (
+        existing.source != candidate.source,
+        existing.version != candidate.version,
+        existing.rev != candidate.rev,
+        existing.projection != candidate.projection || existing.mount != candidate.mount,
+    ) {
+        (true, _, _, _) => format!(
             "source '{}' conflicts with '{}'",
             candidate.raw_source, existing.raw_source
-        );
-    }
-    if existing.version != candidate.version {
-        return format!(
+        ),
+        (false, true, _, _) => format!(
             "version {:?} conflicts with {:?}",
             candidate.version, existing.version
-        );
-    }
-    if existing.rev != candidate.rev {
-        return format!("rev {:?} conflicts with {:?}", candidate.rev, existing.rev);
-    }
-    if existing.projection != candidate.projection || existing.mount != candidate.mount {
-        return format!(
+        ),
+        (false, false, true, _) => {
+            format!("rev {:?} conflicts with {:?}", candidate.rev, existing.rev)
+        }
+        (false, false, false, true) => format!(
             "projection/mount '{}/{}' conflicts with '{}/{}'",
             candidate.projection.name, candidate.mount, existing.projection.name, existing.mount
-        );
+        ),
+        (false, false, false, false) => {
+            "resource, subpath, or strip_prefix differs from earlier requirement".to_owned()
+        }
     }
-    "resource, subpath, or strip_prefix differs from earlier requirement".to_owned()
 }

@@ -1,16 +1,16 @@
 //! Read-only sync check helpers for symlink roots and store trees.
 
-use std::collections::BTreeMap;
-use std::fs;
-use std::path::Path;
+use std::{collections::BTreeMap, fs, path::Path};
 
 use pm_core::Manifest;
 use pm_store::resolve_root_path;
 
-use crate::context::{PlacementChoice, ProjectContext, load_lockfile, load_manifest};
-use crate::error::SdkError;
-use crate::lifecycle::SyncCheckOutcome;
-use crate::workspace::inspect_active_mounts;
+use crate::{
+    context::{PlacementChoice, ProjectContext, load_lockfile, load_manifest},
+    error::SdkError,
+    lifecycle::SyncCheckOutcome,
+    workspace::inspect_active_mounts,
+};
 
 /// Checks lockfile, store trees, and symlink roots without writing disk or
 /// using the network.

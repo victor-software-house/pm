@@ -1,8 +1,7 @@
 //! URL mirror and replacement rules from `pm.toml` and env vars
 //! (`PM_MIRROR_URL`, `PM_URL_REPLACEMENTS`, `PM_NO_MIRROR`).
 
-use std::collections::BTreeMap;
-use std::env;
+use std::{collections::BTreeMap, env};
 
 use bok::EnumStr;
 use regex_lite::Regex;
@@ -136,41 +135,39 @@ impl MirrorConfig {
             return url.to_owned();
         }
 
-        for rule in &self.regex_rules {
-            if rule.pattern.is_match(url) {
-                return rule
-                    .pattern
-                    .replace(url, rule.replacement.as_str())
-                    .into_owned();
-            }
-        }
+        self.rewrite_regex(url)
+            .or_else(|| self.rewrite_prefix(url))
+            .or_else(|| {
+                let base = self.env_mirror_url.as_deref()?;
+                let stripped = strip_http_scheme(url)?;
+                Some(format!("{base}/{stripped}"))
+            })
+            .unwrap_or_else(|| url.to_owned())
+    }
 
-        let longest = self
+    fn rewrite_regex(&self, url: &str) -> Option<String> {
+        self.regex_rules.iter().find_map(|rule| {
+            rule.pattern.is_match(url).then(|| {
+                rule.pattern
+                    .replace(url, rule.replacement.as_str())
+                    .into_owned()
+            })
+        })
+    }
+
+    fn rewrite_prefix(&self, url: &str) -> Option<String> {
+        let (prefix, target) = self
             .prefixes
             .iter()
             .filter(|(prefix, _)| !prefix.is_empty() && url.starts_with(prefix.as_str()))
-            .max_by_key(|(prefix, _)| prefix.len());
-
-        if let Some((prefix, target)) = longest
-            && let Some(suffix) = url.strip_prefix(prefix.as_str())
-        {
-            let trimmed_target = target.trim_end_matches('/');
-            if suffix.is_empty() {
-                return trimmed_target.to_owned();
-            }
-            if suffix.starts_with('/') {
-                return format!("{trimmed_target}{suffix}");
-            }
-            return format!("{trimmed_target}/{suffix}");
-        }
-
-        if let Some(base) = &self.env_mirror_url
-            && let Some(stripped) = strip_http_scheme(url)
-        {
-            return format!("{base}/{stripped}");
-        }
-
-        url.to_owned()
+            .max_by_key(|(prefix, _)| prefix.len())?;
+        let suffix = url.strip_prefix(prefix.as_str())?;
+        let trimmed_target = target.trim_end_matches('/');
+        Some(match suffix {
+            "" => trimmed_target.to_owned(),
+            rest if rest.starts_with('/') => format!("{trimmed_target}{rest}"),
+            rest => format!("{trimmed_target}/{rest}"),
+        })
     }
 }
 

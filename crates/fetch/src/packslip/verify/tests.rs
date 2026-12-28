@@ -6,15 +6,17 @@ use packslip::model::Attestor;
 use pm_core::{LockedSigner, presets};
 use rstest::rstest;
 
-#[cfg(feature = "tuf-root")]
-use super::super::trust::TufMode;
-use super::super::trust::{TrustRootSource, load_trusted_root};
 use super::{
     attestor_label, check_signer_continuity, domain_oidc_policy, previous_forge_pin,
     strip_workflow_ref, verify_and_resolve_release_list, verify_optional_fingerprint,
     verify_release_bundle,
 };
-use crate::{FetchError, LogPolicy, MirrorConfig, PackslipOptions, PackslipRequest};
+#[cfg(feature = "tuf-root")]
+use crate::packslip::trust::TufMode;
+use crate::{
+    FetchError, LogPolicy, MirrorConfig, PackslipOptions, PackslipRequest,
+    packslip::trust::{TrustRootSource, load_trusted_root},
+};
 
 #[derive(Clone, Copy)]
 enum WorkflowPin {

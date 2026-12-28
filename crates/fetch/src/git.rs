@@ -5,34 +5,44 @@
 //! Rejects traversal and `.git` entries, caps depth and bytes, and stores via
 //! [`TreeStore::ingest_directory`].
 
-use std::collections::BTreeSet;
-use std::ffi::OsStr;
-use std::fmt;
-use std::fs::{self, OpenOptions, Permissions};
-use std::io::Write as _;
-use std::num::NonZeroU32;
-use std::os::unix::ffi::OsStrExt as _;
-use std::os::unix::fs::{PermissionsExt as _, symlink};
-use std::path::{Path, PathBuf};
-use std::sync::atomic::AtomicBool;
+use std::{
+    collections::BTreeSet,
+    ffi::OsStr,
+    fmt,
+    fs::{self, OpenOptions, Permissions},
+    io::Write as _,
+    num::NonZeroU32,
+    os::unix::{
+        ffi::OsStrExt as _,
+        fs::{PermissionsExt as _, symlink},
+    },
+    path::{Path, PathBuf},
+    sync::atomic::AtomicBool,
+};
 
-use gix::bstr::ByteSlice as _;
-use gix::hash::oid as GixOid;
-use gix::objs::tree::EntryKind;
-use gix::progress::Discard;
-use gix::protocol::handshake::Ref as HandshakeRef;
-use gix::remote::Direction;
-use gix::remote::fetch::{Shallow, Tags};
-use gix::remote::ref_map::Options as RefMapOptions;
-use gix::{ObjectId, Repository, Tree};
+use gix::{
+    ObjectId, Repository, Tree,
+    bstr::ByteSlice as _,
+    hash::oid as GixOid,
+    objs::tree::EntryKind,
+    progress::Discard,
+    protocol::handshake::Ref as HandshakeRef,
+    remote::{
+        Direction,
+        fetch::{Shallow, Tags},
+        ref_map::Options as RefMapOptions,
+    },
+};
 use pm_core::{LockedPackage, PackageSource, ResolvedPackage, is_valid_git_commit_sha};
 use pm_store::{StoredTree, TreeStore};
 use tempfile::TempDir;
 
-use crate::error::FetchError;
-use crate::fetcher::{FetchContext, FetchedPackage, LatestVersion, PinPolicy, SourceFetcher};
-use crate::mirror::MirrorConfig;
-use crate::transport::MAX_ARTIFACT_BYTES;
+use crate::{
+    error::FetchError,
+    fetcher::{FetchContext, FetchedPackage, LatestVersion, PinPolicy, SourceFetcher},
+    mirror::MirrorConfig,
+    transport::MAX_ARTIFACT_BYTES,
+};
 
 const MAX_TREE_DEPTH: usize = 64;
 
@@ -65,22 +75,17 @@ impl SourceFetcher for GitFetcher {
             ctx.options.pin_policy,
             ctx.options.mirror,
         )?;
-        let locked = LockedPackage {
-            source: pkg.raw_source.clone(),
-            version: fetched.commit_sha,
-            projection: pkg.projection.name.clone(),
-            mount: pkg.mount.clone(),
-            resource: pkg.resource.clone(),
-            subpath: pkg.subpath.clone(),
-            resource_subpath: None,
-            strip_prefix: pkg.strip_prefix,
-            signer: None,
-            archive_sha256: None,
-            source_commit: None,
-            manifest_digest: None,
-            tree_blake3: fetched.stored.tree_blake3.clone(),
-            dependencies: pkg.dependencies.clone(),
-        };
+        let locked = LockedPackage::builder()
+            .source(pkg.raw_source.clone())
+            .version(fetched.commit_sha)
+            .projection(pkg.projection.name.clone())
+            .mount(pkg.mount.clone())
+            .maybe_resource(pkg.resource.clone())
+            .maybe_subpath(pkg.subpath.clone())
+            .strip_prefix(pkg.strip_prefix)
+            .tree_blake3(fetched.stored.tree_blake3.clone())
+            .dependencies(pkg.dependencies.clone())
+            .build();
         Ok(FetchedPackage {
             stored: fetched.stored,
             locked,

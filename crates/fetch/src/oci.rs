@@ -16,10 +16,12 @@ use self::protocol::{
     ParsedManifest, detect_oci_layer_format, fetch_verified_manifest, get_with_oci_auth,
     parse_oci_manifest_or_index, parse_oci_reference, registry_base_url, select_index_entry,
 };
-use crate::error::FetchError;
-use crate::fetcher::{FetchContext, FetchedPackage, LatestVersion, PinPolicy, SourceFetcher};
-use crate::mirror::MirrorConfig;
-use crate::transport::{HttpTransport, MAX_ARTIFACT_BYTES, verify_sha256};
+use crate::{
+    error::FetchError,
+    fetcher::{FetchContext, FetchedPackage, LatestVersion, PinPolicy, SourceFetcher},
+    mirror::MirrorConfig,
+    transport::{HttpTransport, MAX_ARTIFACT_BYTES, verify_sha256},
+};
 
 /// Explicit credentials for authenticating to an OCI registry.
 #[derive(Clone, PartialEq, Eq)]
@@ -82,37 +84,34 @@ impl SourceFetcher for OciFetcher {
             });
         };
         let strip = if pkg.should_strip_prefix() { StripPrefix::Auto } else { StripPrefix::Keep };
-        let req = OciRequest {
-            reference,
-            digest: digest.as_deref(),
-            strip_prefix: strip,
-            pin_policy: ctx.options.pin_policy,
-            transport: ctx.options.oci_transport,
-            mirror: ctx.options.mirror,
-            credentials: ctx.options.oci_credentials,
-        };
+        let req = OciRequest::builder()
+            .reference(reference)
+            .maybe_digest(digest.as_deref())
+            .strip_prefix(strip)
+            .pin_policy(ctx.options.pin_policy)
+            .transport(ctx.options.oci_transport)
+            .mirror(ctx.options.mirror)
+            .credentials(ctx.options.oci_credentials)
+            .build();
         let fetched = fetch_oci(ctx.transport, ctx.store, &req)?;
         let canonical_source = PackageSource::Oci {
             reference: reference.clone(),
             digest: Some(fetched.manifest_digest.clone()),
         }
         .as_canonical_string();
-        let locked = LockedPackage {
-            source: canonical_source,
-            version: fetched.manifest_digest.clone(),
-            projection: pkg.projection.name.clone(),
-            mount: pkg.mount.clone(),
-            resource: pkg.resource.clone(),
-            subpath: pkg.subpath.clone(),
-            resource_subpath: None,
-            strip_prefix: pkg.strip_prefix,
-            signer: None,
-            archive_sha256: Some(fetched.layer_sha256),
-            source_commit: None,
-            manifest_digest: Some(fetched.manifest_digest),
-            tree_blake3: fetched.stored.tree_blake3.clone(),
-            dependencies: pkg.dependencies.clone(),
-        };
+        let locked = LockedPackage::builder()
+            .source(canonical_source)
+            .version(fetched.manifest_digest.clone())
+            .projection(pkg.projection.name.clone())
+            .mount(pkg.mount.clone())
+            .maybe_resource(pkg.resource.clone())
+            .maybe_subpath(pkg.subpath.clone())
+            .strip_prefix(pkg.strip_prefix)
+            .archive_sha256(fetched.layer_sha256)
+            .manifest_digest(fetched.manifest_digest)
+            .tree_blake3(fetched.stored.tree_blake3.clone())
+            .dependencies(pkg.dependencies.clone())
+            .build();
         Ok(FetchedPackage {
             stored: fetched.stored,
             locked,

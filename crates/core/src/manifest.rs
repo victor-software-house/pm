@@ -14,9 +14,11 @@ use ctl_input::YAML;
 use regex_lite::Regex;
 use serde::{Deserialize, Serialize};
 
-use crate::error::CoreError;
-use crate::projection::{ProjectionRegistry, ProjectionSpec, normalize_safe_rel_path};
-use crate::source::{PackageSource, is_valid_git_commit_sha};
+use crate::{
+    error::CoreError,
+    projection::{ProjectionRegistry, ProjectionSpec, normalize_safe_rel_path},
+    source::{PackageSource, is_valid_git_commit_sha},
+};
 
 /// Where symlink roots live on disk.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, EnumStr)]
@@ -243,56 +245,7 @@ impl Manifest {
         let mut claimed_mounts: BTreeMap<(String, String), String> = BTreeMap::new();
 
         for (key, spec) in &self.packages {
-            validate_package_key(key)?;
-            if registry.get(&spec.projection).is_none() {
-                return Err(CoreError::UnknownProjection {
-                    package: key.clone(),
-                    projection: spec.projection.clone(),
-                });
-            }
-
-            let source = PackageSource::parse(key, &spec.source)?;
-            validate_package_pin(key, &source, spec)?;
-
-            let raw_mount = spec.effective_mount(key);
-            let normalized_mount = normalize_safe_rel_path(raw_mount).map_err(|reason| {
-                CoreError::InvalidRelativePath {
-                    package: key.clone(),
-                    field: "mount",
-                    path: raw_mount.to_owned(),
-                    reason: reason.to_owned(),
-                }
-            })?;
-
-            if let Some(subpath) = &spec.subpath {
-                normalize_safe_rel_path(subpath).map_err(|reason| {
-                    CoreError::InvalidRelativePath {
-                        package: key.clone(),
-                        field: "subpath",
-                        path: subpath.clone(),
-                        reason: reason.to_owned(),
-                    }
-                })?;
-            }
-
-            if let Some(resource) = &spec.resource
-                && (resource.trim().is_empty() || resource.contains(".."))
-            {
-                return Err(CoreError::InvalidPin {
-                    package: key.clone(),
-                    reason: format!("invalid resource selector '{resource}'"),
-                });
-            }
-
-            let mount_key = (spec.projection.clone(), normalized_mount.clone());
-            if let Some(first) = claimed_mounts.insert(mount_key, key.clone()) {
-                return Err(CoreError::MountConflict {
-                    projection: spec.projection.clone(),
-                    mount: normalized_mount,
-                    first,
-                    second: key.clone(),
-                });
-            }
+            validate_package_entry(&registry, &mut claimed_mounts, key, spec)?;
         }
 
         Ok(())
@@ -333,51 +286,106 @@ fn validate_package_key(key: &str) -> Result<(), CoreError> {
     Ok(())
 }
 
+fn validate_package_entry(
+    registry: &ProjectionRegistry,
+    claimed_mounts: &mut BTreeMap<(String, String), String>,
+    key: &str,
+    spec: &PackageSpec,
+) -> Result<(), CoreError> {
+    validate_package_key(key)?;
+    let _ = registry
+        .get(&spec.projection)
+        .ok_or_else(|| CoreError::UnknownProjection {
+            package: key.to_owned(),
+            projection: spec.projection.clone(),
+        })?;
+
+    let source = PackageSource::parse(key, &spec.source)?;
+    validate_package_pin(key, &source, spec)?;
+
+    let raw_mount = spec.effective_mount(key);
+    let normalized_mount =
+        normalize_safe_rel_path(raw_mount).map_err(|reason| CoreError::InvalidRelativePath {
+            package: key.to_owned(),
+            field: "mount",
+            path: raw_mount.to_owned(),
+            reason: reason.to_owned(),
+        })?;
+
+    if let Some(subpath) = &spec.subpath {
+        normalize_safe_rel_path(subpath).map_err(|reason| CoreError::InvalidRelativePath {
+            package: key.to_owned(),
+            field: "subpath",
+            path: subpath.clone(),
+            reason: reason.to_owned(),
+        })?;
+    }
+
+    if let Some(resource) = &spec.resource
+        && (resource.trim().is_empty() || resource.contains(".."))
+    {
+        return Err(CoreError::InvalidPin {
+            package: key.to_owned(),
+            reason: format!("invalid resource selector '{resource}'"),
+        });
+    }
+
+    let mount_key = (spec.projection.clone(), normalized_mount.clone());
+    if let Some(first) = claimed_mounts.insert(mount_key, key.to_owned()) {
+        return Err(CoreError::MountConflict {
+            projection: spec.projection.clone(),
+            mount: normalized_mount,
+            first,
+            second: key.to_owned(),
+        });
+    }
+    Ok(())
+}
+
+fn validate_packslip_pin(key: &str, spec: &PackageSpec) -> Result<(), CoreError> {
+    let version = spec.version.as_deref().map_or_default(str::trim);
+    let bad_fp = spec
+        .fingerprint
+        .as_deref()
+        .is_some_and(|fp| !is_valid_packslip_fingerprint(fp));
+    let empty_pk = spec
+        .pubkey
+        .as_deref()
+        .is_some_and(|pk| pk.trim().is_empty());
+    let reason = match (
+        version.is_empty(),
+        spec.rev.is_some(),
+        spec.fingerprint.is_some() && spec.pubkey.is_some(),
+        bad_fp,
+        empty_pk,
+    ) {
+        (true, _, _, _, _) => Some("packslip source requires a non-empty 'version'"),
+        (false, true, _, _, _) => Some("packslip source does not accept 'rev'"),
+        (false, false, true, _, _) => {
+            Some("packslip source accepts either 'fingerprint' or 'pubkey', not both")
+        }
+        (false, false, false, true, _) => {
+            Some("packslip 'fingerprint' must be 'ps1_<26 lowercase base32 chars>'")
+        }
+        (false, false, false, false, true) => Some("packslip 'pubkey' must not be empty"),
+        (false, false, false, false, false) => None,
+    };
+    if let Some(reason) = reason {
+        return Err(CoreError::InvalidPin {
+            package: key.to_owned(),
+            reason: reason.to_owned(),
+        });
+    }
+    Ok(())
+}
+
 fn validate_package_pin(
     key: &str,
     source: &PackageSource,
     spec: &PackageSpec,
 ) -> Result<(), CoreError> {
     match source {
-        PackageSource::Packslip { project: _ } => {
-            let version = spec.version.as_deref().map_or_default(str::trim);
-            if version.is_empty() {
-                return Err(CoreError::InvalidPin {
-                    package: key.to_owned(),
-                    reason: "packslip source requires a non-empty 'version'".to_owned(),
-                });
-            }
-            if spec.rev.is_some() {
-                return Err(CoreError::InvalidPin {
-                    package: key.to_owned(),
-                    reason: "packslip source does not accept 'rev'".to_owned(),
-                });
-            }
-            if spec.fingerprint.is_some() && spec.pubkey.is_some() {
-                return Err(CoreError::InvalidPin {
-                    package: key.to_owned(),
-                    reason: "packslip source accepts either 'fingerprint' or 'pubkey', not both"
-                        .to_owned(),
-                });
-            }
-            if let Some(fp) = &spec.fingerprint
-                && !is_valid_packslip_fingerprint(fp)
-            {
-                return Err(CoreError::InvalidPin {
-                    package: key.to_owned(),
-                    reason: "packslip 'fingerprint' must be 'ps1_<26 lowercase base32 chars>'"
-                        .to_owned(),
-                });
-            }
-            if let Some(pk) = &spec.pubkey
-                && pk.trim().is_empty()
-            {
-                return Err(CoreError::InvalidPin {
-                    package: key.to_owned(),
-                    reason: "packslip 'pubkey' must not be empty".to_owned(),
-                });
-            }
-        }
+        PackageSource::Packslip { project: _ } => validate_packslip_pin(key, spec)?,
         PackageSource::Oci {
             reference: _,
             digest: _,

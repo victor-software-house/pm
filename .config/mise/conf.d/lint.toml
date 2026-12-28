@@ -40,7 +40,7 @@ file = ".config/mise/scripts/lint/shell-fmt.sh"
 [tasks."lint:prose"]
 description = "Prose style of docs and code comments"
 tags = ["check"]
-tools = { "github:victor-software-house/hakkiri" = "0.2.2" }
+tools = { "github:victor-software-house/hakkiri" = "0.2.4" }
 run = "hakkiri check"
 
 [tasks."lint:workflows"]

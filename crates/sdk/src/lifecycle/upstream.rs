@@ -5,10 +5,11 @@ use pm_core::{Lockfile, Manifest, PackageSource, ResolvedPackage};
 use pm_fetch::is_newer_semver;
 use pm_fetch::{FetchContext, LatestVersion, MirrorConfig, PinPolicy};
 
-use crate::context::ProjectContext;
-use crate::error::SdkError;
-use crate::workspace::WorkspaceBackend;
-use crate::workspace::hydrate::build_fetch_options;
+use crate::{
+    context::ProjectContext,
+    error::SdkError,
+    workspace::{WorkspaceBackend, hydrate::build_fetch_options},
+};
 
 #[derive(Debug, Clone, Copy)]
 pub(super) enum SourceScheme {
@@ -116,22 +117,20 @@ pub(super) fn check_upstream_versions(
                 digest: _,
             } => SourceScheme::Oci,
         };
-        let resolved = ResolvedPackage {
-            key: key.clone(),
-            raw_source: source.as_canonical_string(),
-            source,
-            version: spec.version.clone(),
-            rev: spec.rev.clone(),
-            projection,
-            mount: spec.effective_mount(key).to_owned(),
-            resource: spec.resource.clone(),
-            subpath: spec.subpath.clone(),
-            strip_prefix: spec.strip_prefix,
-            fingerprint: spec.fingerprint.clone(),
-            pubkey: spec.pubkey.clone(),
-            dependencies: Vec::new(),
-            requested_by: Vec::new(),
-        };
+        let resolved = ResolvedPackage::builder()
+            .key(key.clone())
+            .raw_source(source.as_canonical_string())
+            .source(source)
+            .maybe_version(spec.version.clone())
+            .maybe_rev(spec.rev.clone())
+            .projection(projection)
+            .mount(spec.effective_mount(key).to_owned())
+            .maybe_resource(spec.resource.clone())
+            .maybe_subpath(spec.subpath.clone())
+            .strip_prefix(spec.strip_prefix)
+            .maybe_fingerprint(spec.fingerprint.clone())
+            .maybe_pubkey(spec.pubkey.clone())
+            .build();
         let prev_lock = lockfile.and_then(|lock| lock.packages.get(key));
         let current = prev_lock
             .map(|entry| entry.version.clone())

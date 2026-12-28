@@ -1,9 +1,12 @@
 //! Shell tab completions for names in `pm.toml` and `pm.lock`.
 
-use std::collections::BTreeMap;
-use std::ffi::OsString;
-use std::path::{Path, PathBuf};
-use std::{env, fs};
+use std::{
+    collections::BTreeMap,
+    env,
+    ffi::OsString,
+    fs,
+    path::{Path, PathBuf},
+};
 
 use ctl_core::completion::{ArgValueCompleter, CompletionCandidate, candidate, value_completer};
 use pm_core::{Lockfile, Manifest, Projection, ProjectionRegistry};

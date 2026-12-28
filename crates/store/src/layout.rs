@@ -1,7 +1,6 @@
 //! Projection [`LayoutRule`] checks run on store targets before linking.
 
-use std::fs;
-use std::path::Path;
+use std::{fs, path::Path};
 
 use pm_core::LayoutRule;
 

@@ -12,15 +12,13 @@ use bok::{Builder, EnumStr, With};
 use pm_core::{LockedPackage, PackageSource, ResolvedPackage};
 use pm_store::{StoredTree, TreeStore};
 
-use crate::error::FetchError;
 #[cfg(feature = "git")]
 use crate::git::GitFetcher;
-use crate::mirror::MirrorConfig;
 #[cfg(feature = "oci")]
 use crate::oci::{OciCredentials, OciFetcher, OciTransport};
 #[cfg(feature = "packslip")]
 use crate::packslip::{LogPolicy, PackslipFetcher, TrustRootSource};
-use crate::transport::HttpTransport;
+use crate::{error::FetchError, mirror::MirrorConfig, transport::HttpTransport};
 
 /// Controls whether mutable refs (tags, branches) are allowed.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, EnumStr)]

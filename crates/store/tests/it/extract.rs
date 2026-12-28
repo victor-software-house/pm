@@ -1,23 +1,23 @@
 //! Tests for safe archive extract, read-only modes, locks, and hash checks.
 
-use std::fs::{self, Permissions};
-use std::io::{self, Cursor, Error as IoError, Write as _};
-use std::os::unix::fs::PermissionsExt as _;
-use std::path::Path;
-use std::sync::Arc;
-use std::thread;
+use std::{
+    fs::{self, Permissions},
+    io::{self, Cursor, Error as IoError, Write as _},
+    os::unix::fs::PermissionsExt as _,
+    path::Path,
+    sync::Arc,
+    thread,
+};
 
 use ctl_fixture::{Root, suite};
-use flate2::Compression;
-use flate2::write::GzEncoder;
+use flate2::{Compression, write::GzEncoder};
 use indoc::indoc;
 use pm_store::{
     ArchiveFormat, CommitOutcome, StoreError, StorePaths, StripPrefix, hash_tree,
     ingest_archive_bytes, verify_tree,
 };
 use tar::{Builder, EntryType, Header};
-use zip::ZipWriter;
-use zip::write::SimpleFileOptions;
+use zip::{ZipWriter, write::SimpleFileOptions};
 
 fn test_store(root: &Root<'_>) -> StorePaths {
     StorePaths::from_roots(

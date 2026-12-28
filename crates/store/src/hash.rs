@@ -1,15 +1,16 @@
 //! BLAKE3 tree hashing, verification, read-only modes, and size walks.
 
-use std::fs::{self, File, Permissions};
-use std::io::{ErrorKind, Read as _};
-use std::os::unix::fs::PermissionsExt as _;
-use std::path::{Path, PathBuf};
+use std::{
+    fs::{self, File, Permissions},
+    io::{ErrorKind, Read as _},
+    os::unix::fs::PermissionsExt as _,
+    path::{Path, PathBuf},
+};
 
 use blake3::Hasher;
 use unixd_os::private::sync_dir;
 
-use crate::error::StoreError;
-use crate::paths::StorePaths;
+use crate::{error::StoreError, paths::StorePaths};
 
 const HASH_DOMAIN: &[u8] = b"pm-tree-v1\0";
 const READ_BUF_LEN: usize = 64 * 1024;
@@ -122,48 +123,47 @@ pub fn set_tree_readonly(root: &Path) -> Result<(), StoreError> {
 /// dir writable until after cross-directory `rename(2)` completes on Linux.
 pub(crate) fn set_tree_readonly_contents(root: &Path) -> Result<(), StoreError> {
     let meta = fs::symlink_metadata(root).map_err(|err| StoreError::io(root, err))?;
-    if meta.file_type().is_symlink() {
-        return Ok(());
-    }
-    if meta.file_type().is_file() {
-        let mode = normalized_file_mode(&meta);
-        fs::set_permissions(root, Permissions::from_mode(mode))
-            .map_err(|err| StoreError::io(root, err))?;
-        return Ok(());
-    }
-    if !meta.file_type().is_dir() {
-        return Err(StoreError::UnsupportedEntry {
+    let ft = meta.file_type();
+    match (ft.is_symlink(), ft.is_file(), ft.is_dir()) {
+        (true, _, _) => Ok(()),
+        (false, true, _) => {
+            let mode = normalized_file_mode(&meta);
+            fs::set_permissions(root, Permissions::from_mode(mode))
+                .map_err(|err| StoreError::io(root, err))
+        }
+        (false, false, false) => Err(StoreError::UnsupportedEntry {
             path: root.to_path_buf(),
-        });
-    }
-
-    let mut subdirs = Vec::new();
-    let mut stack = vec![root.to_path_buf()];
-    while let Some(dir) = stack.pop() {
-        if dir != root {
-            subdirs.push(dir.clone());
-        }
-        let iter = fs::read_dir(&dir).map_err(|err| StoreError::io(&dir, err))?;
-        for entry in iter {
-            let entry = entry.map_err(|err| StoreError::io(&dir, err))?;
-            let path = entry.path();
-            let entry_meta =
-                fs::symlink_metadata(&path).map_err(|err| StoreError::io(&path, err))?;
-            if entry_meta.file_type().is_dir() {
-                stack.push(path);
-            } else if entry_meta.file_type().is_file() {
-                let mode = normalized_file_mode(&entry_meta);
-                fs::set_permissions(&path, Permissions::from_mode(mode))
-                    .map_err(|err| StoreError::io(&path, err))?;
+        }),
+        (false, false, true) => {
+            let mut subdirs = Vec::new();
+            let mut stack = vec![root.to_path_buf()];
+            while let Some(dir) = stack.pop() {
+                if dir != root {
+                    subdirs.push(dir.clone());
+                }
+                let iter = fs::read_dir(&dir).map_err(|err| StoreError::io(&dir, err))?;
+                for entry in iter {
+                    let entry = entry.map_err(|err| StoreError::io(&dir, err))?;
+                    let path = entry.path();
+                    let entry_meta =
+                        fs::symlink_metadata(&path).map_err(|err| StoreError::io(&path, err))?;
+                    if entry_meta.file_type().is_dir() {
+                        stack.push(path);
+                    } else if entry_meta.file_type().is_file() {
+                        let mode = normalized_file_mode(&entry_meta);
+                        fs::set_permissions(&path, Permissions::from_mode(mode))
+                            .map_err(|err| StoreError::io(&path, err))?;
+                    }
+                }
             }
+
+            for dir in subdirs.into_iter().rev() {
+                fs::set_permissions(&dir, Permissions::from_mode(0o555))
+                    .map_err(|err| StoreError::io(&dir, err))?;
+            }
+            Ok(())
         }
     }
-
-    for dir in subdirs.into_iter().rev() {
-        fs::set_permissions(&dir, Permissions::from_mode(0o555))
-            .map_err(|err| StoreError::io(&dir, err))?;
-    }
-    Ok(())
 }
 
 /// Locks down the root directory itself to `0555` after `rename(2)`.
@@ -260,32 +260,33 @@ fn collect_sorted_entries(
 
 fn hash_entry(hasher: &mut Hasher, rel: &str, full: &Path) -> Result<(), StoreError> {
     let meta = fs::symlink_metadata(full).map_err(|err| StoreError::io(full, err))?;
-    let file_type = meta.file_type();
-    if file_type.is_file() {
-        hasher.update(b"f\0");
-        hasher.update(rel.as_bytes());
-        hasher.update(b"\0");
-        hash_file_contents(hasher, full, &meta)?;
-        return Ok(());
+    let ft = meta.file_type();
+    match (ft.is_file(), ft.is_dir(), ft.is_symlink()) {
+        (true, _, _) => {
+            hasher.update(b"f\0");
+            hasher.update(rel.as_bytes());
+            hasher.update(b"\0");
+            hash_file_contents(hasher, full, &meta)
+        }
+        (false, true, _) => {
+            hasher.update(b"d\0");
+            hasher.update(rel.as_bytes());
+            hasher.update(b"\0");
+            Ok(())
+        }
+        (false, false, true) => {
+            let target = fs::read_link(full).map_err(|err| StoreError::io(full, err))?;
+            hasher.update(b"l\0");
+            hasher.update(rel.as_bytes());
+            hasher.update(b"\0");
+            hasher.update(target.as_os_str().as_encoded_bytes());
+            hasher.update(b"\0");
+            Ok(())
+        }
+        (false, false, false) => Err(StoreError::UnsupportedEntry {
+            path: full.to_path_buf(),
+        }),
     }
-    if file_type.is_dir() {
-        hasher.update(b"d\0");
-        hasher.update(rel.as_bytes());
-        hasher.update(b"\0");
-        return Ok(());
-    }
-    if file_type.is_symlink() {
-        let target = fs::read_link(full).map_err(|err| StoreError::io(full, err))?;
-        hasher.update(b"l\0");
-        hasher.update(rel.as_bytes());
-        hasher.update(b"\0");
-        hasher.update(target.as_os_str().as_encoded_bytes());
-        hasher.update(b"\0");
-        return Ok(());
-    }
-    Err(StoreError::UnsupportedEntry {
-        path: full.to_path_buf(),
-    })
 }
 
 fn hash_file_contents(

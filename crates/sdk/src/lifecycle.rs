@@ -5,29 +5,34 @@ mod check;
 mod tests;
 mod upstream;
 
-use std::collections::BTreeMap;
-use std::io::ErrorKind;
-use std::path::{Path, PathBuf};
-use std::{env, fs};
+use std::{
+    collections::BTreeMap,
+    env, fs,
+    io::ErrorKind,
+    path::{Path, PathBuf},
+};
 
 use bok::{Builder, EnumStr, With};
 use indoc::formatdoc;
 use pm_core::{LayoutMode, Manifest};
+use serde::Serialize;
 
 pub use self::check::check_workspace;
 use self::upstream::{
     SourceScheme, check_upstream_versions, pin_unselected_packages, select_packages,
 };
-use crate::context::{
-    LockMode, OfflineMode, PlacementChoice, ProfileTarget, ProjectContext, discover_store_paths,
-    load_manifest, load_optional_lockfile,
+use crate::{
+    context::{
+        LockMode, OfflineMode, PlacementChoice, ProfileTarget, ProjectContext,
+        discover_store_paths, load_manifest, load_optional_lockfile,
+    },
+    edit::{
+        AddPackageSpec, StagedManifest, resolve_package_key, stage_add_package,
+        stage_remove_package, stage_update_versions, write_text_atomic,
+    },
+    error::SdkError,
+    workspace::{SyncOutcome, WorkspaceBackend, sync_workspace},
 };
-use crate::edit::{
-    AddPackageSpec, StagedManifest, resolve_package_key, stage_add_package, stage_remove_package,
-    stage_update_versions, write_text_atomic,
-};
-use crate::error::SdkError;
-use crate::workspace::{SyncOutcome, WorkspaceBackend, sync_workspace};
 
 /// Whether an existing manifest may be overwritten by [`init_manifest`].
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, EnumStr)]
@@ -92,8 +97,9 @@ impl SyncCheckOutcome {
 }
 
 /// Upstream freshness status for one package in [`OutdatedOutcome`].
-#[derive(Debug, Clone, Copy, PartialEq, Eq, EnumStr)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, EnumStr, Serialize)]
 #[bok(copy)]
+#[serde(rename_all = "kebab-case")]
 pub enum PackageStatus {
     /// Package is pinned to an immutable digest or commit.
     Pinned,
@@ -104,7 +110,7 @@ pub enum PackageStatus {
 }
 
 /// One row of [`OutdatedOutcome`].
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Builder, Serialize)]
 pub struct OutdatedEntry {
     /// Package key.
     pub package: String,
@@ -117,7 +123,7 @@ pub struct OutdatedEntry {
 }
 
 /// Result of [`outdated_packages`].
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct OutdatedOutcome {
     /// Number of outdated packages.
     pub outdated_count: usize,
@@ -126,8 +132,9 @@ pub struct OutdatedOutcome {
 }
 
 /// Outcome status for one package in [`UpdateOutcome`].
-#[derive(Debug, Clone, Copy, PartialEq, Eq, EnumStr)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, EnumStr, Serialize)]
 #[bok(copy)]
+#[serde(rename_all = "kebab-case")]
 pub enum UpdateStatus {
     /// Package is pinned and skipped.
     Pinned,
@@ -140,7 +147,7 @@ pub enum UpdateStatus {
 }
 
 /// One row of [`UpdateOutcome`].
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Builder, Serialize)]
 pub struct UpdateEntry {
     /// Package key.
     pub package: String,
@@ -153,7 +160,7 @@ pub struct UpdateEntry {
 }
 
 /// Result of [`update_packages`].
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct UpdateOutcome {
     /// Whether the update ran in dry-run mode.
     pub dry_run: bool,
@@ -330,12 +337,12 @@ pub fn outdated_packages(
             } else {
                 PackageStatus::UpToDate
             };
-            OutdatedEntry {
-                package: item.key,
-                current: item.current,
-                latest: item.latest,
-                status,
-            }
+            OutdatedEntry::builder()
+                .package(item.key)
+                .current(item.current)
+                .latest(item.latest)
+                .status(status)
+                .build()
         })
         .collect();
 
@@ -392,12 +399,14 @@ pub fn update_packages(
         } else {
             UpdateStatus::UpToDate
         };
-        rows.push(UpdateEntry {
-            package: item.key,
-            from: item.current,
-            to: item.latest,
-            status,
-        });
+        rows.push(
+            UpdateEntry::builder()
+                .package(item.key)
+                .from(item.current)
+                .to(item.latest)
+                .status(status)
+                .build(),
+        );
     }
 
     let updated_count = rows

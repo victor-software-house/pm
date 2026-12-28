@@ -3,8 +3,10 @@
 use std::collections::BTreeMap;
 
 use ctl_fixture::{TestRepo, suite};
-use packslip::minisign::{SecretKey, key_id_hex};
-use packslip::model::{PREDICATE_TYPE, STATEMENT_TYPE};
+use packslip::{
+    minisign::{SecretKey, key_id_hex},
+    model::{PREDICATE_TYPE, STATEMENT_TYPE},
+};
 use pm_core::{LockedSigner, presets};
 use pm_fetch::{
     FetchError, LogPolicy, MirrorConfig, MirrorMode, PackslipOptions, PackslipRequest,

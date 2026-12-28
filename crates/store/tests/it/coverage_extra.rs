@@ -1,11 +1,12 @@
 //! Tests for layouts, files, paths, and cleanup.
 
-use std::io::{self, Cursor, Error as IoError, Write as _};
-use std::os::unix::fs::symlink;
+use std::{
+    io::{self, Cursor, Error as IoError, Write as _},
+    os::unix::fs::symlink,
+};
 
 use ctl_fixture::{Root, fixture, suite};
-use flate2::Compression;
-use flate2::write::GzEncoder;
+use flate2::{Compression, write::GzEncoder};
 use pm_core::{LayoutRule, presets};
 use pm_store::{
     ArchiveFormat, FsStore, GcMode, ProjectionMount, RootPlacement, StoreError, StorePaths,
@@ -15,8 +16,7 @@ use pm_store::{
 };
 use rstest::rstest;
 use tar::{Builder, EntryType, Header};
-use zip::ZipWriter;
-use zip::write::SimpleFileOptions;
+use zip::{ZipWriter, write::SimpleFileOptions};
 
 fn store_paths(root: &Root<'_>) -> StorePaths {
     StorePaths::from_roots(

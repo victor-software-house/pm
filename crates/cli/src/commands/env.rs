@@ -3,8 +3,7 @@
 #[cfg(test)]
 mod tests;
 
-use std::env;
-use std::ffi::OsStr;
+use std::{env, ffi::OsStr};
 
 use anyhow::Result;
 use ctl_core::shell::Shell;
@@ -14,8 +13,10 @@ use pm_sdk::{
 };
 
 use super::map_sdk_error;
-use crate::cli::{EnvArgs, EnvShell};
-use crate::presentation::EnvReport;
+use crate::{
+    cli::{EnvArgs, EnvShell},
+    presentation::EnvReport,
+};
 
 /// Detects the default [`EnvShell`] when `--shell` is omitted.
 #[must_use]

@@ -6,10 +6,9 @@ mod tests;
 
 #[cfg(feature = "http")]
 use std::cell::OnceCell;
-use std::collections::BTreeMap;
-use std::path::PathBuf;
+use std::{collections::BTreeMap, path::PathBuf};
 
-use bok::EnumStr;
+use bok::{Builder, EnumStr};
 use pm_core::{CoreError, LockedPackage, Lockfile, Manifest, ProjectionRegistry, resolve_graph};
 use pm_fetch::{FetchContext, HttpTransport, MirrorConfig, PinPolicy, SourceFetcher};
 #[cfg(feature = "http")]
@@ -20,17 +19,20 @@ use pm_store::{
     CommitOutcome, MaterializedRoot, ProjectionMount, TreeStore, materialize_root,
     resolve_root_path, verify_tree,
 };
+use serde::Serialize;
 
 use self::hydrate::{
     build_fetch_options, build_projection_mounts, collect_projections_from_store,
     read_nested_manifest, sync_from_existing_lock,
 };
-use crate::context::{
-    LockMode, OfflineMode, PlacementChoice, ProjectContext, load_lockfile, load_manifest,
-    load_optional_lockfile,
+use crate::{
+    context::{
+        LockMode, OfflineMode, PlacementChoice, ProjectContext, load_lockfile, load_manifest,
+        load_optional_lockfile,
+    },
+    edit::write_text_atomic,
+    error::SdkError,
 };
-use crate::edit::write_text_atomic;
-use crate::error::SdkError;
 
 /// Trait hooks used by lock, sync, and upstream version checks.
 pub trait WorkspaceBackend {
@@ -119,8 +121,9 @@ pub struct SyncOutcome {
 }
 
 /// Store presence status for one listed package.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, EnumStr)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, EnumStr, Serialize)]
 #[bok(copy)]
+#[serde(rename_all = "kebab-case")]
 pub enum StorePresence {
     /// Tree exists in the local store.
     Present,
@@ -131,7 +134,7 @@ pub enum StorePresence {
 }
 
 /// One package row produced by [`list_packages`].
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Builder, Serialize)]
 pub struct ListEntry {
     /// Package key.
     pub package: String,
@@ -148,7 +151,7 @@ pub struct ListEntry {
 }
 
 /// Result of listing declared or locked packages.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct ListOutcome {
     /// `true` when rows came from `pm.lock`, `false` when read from `pm.toml`.
     pub locked: bool,
@@ -157,7 +160,7 @@ pub struct ListOutcome {
 }
 
 /// One verification result produced by [`verify_workspace`].
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct VerifyEntry {
     /// Package key.
     pub package: String,
@@ -170,7 +173,7 @@ pub struct VerifyEntry {
 }
 
 /// Result of re-hashing every locked store tree.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct VerifyOutcome {
     /// Count of verified packages.
     pub verified_count: usize,
@@ -389,26 +392,26 @@ pub fn resolve_path(
         }
         PathQuery::Package(pkg_name) => {
             let lockfile = load_optional_lockfile(&ctx.lock_path)?;
-            if let Some(lock) = lockfile
-                && let Some(entry) = lock.packages.get(pkg_name)
+            if let Some(entry) = lockfile
+                .as_ref()
+                .and_then(|lock| lock.packages.get(pkg_name))
             {
                 let proj = projections.get(&entry.projection).ok_or_else(|| {
                     SdkError::usage(format!("unknown projection '{}'", entry.projection))
                 })?;
-                return Ok(root_dir.join(&proj.dir).join(&entry.mount));
-            }
-            if let Some(spec) = manifest.packages.get(pkg_name) {
+                Ok(root_dir.join(&proj.dir).join(&entry.mount))
+            } else if let Some(spec) = manifest.packages.get(pkg_name) {
                 let proj = projections.get(&spec.projection).ok_or_else(|| {
                     SdkError::usage(format!("unknown projection '{}'", spec.projection))
                 })?;
-                return Ok(root_dir
+                Ok(root_dir
                     .join(&proj.dir)
-                    .join(spec.effective_mount(pkg_name)));
+                    .join(spec.effective_mount(pkg_name)))
+            } else if let Some(found) = mounts.iter().find(|item| item.mount == pkg_name) {
+                Ok(root_dir.join(&found.projection.dir).join(&found.mount))
+            } else {
+                Err(SdkError::usage(format!("package '{pkg_name}' not found")))
             }
-            if let Some(found) = mounts.iter().find(|item| item.mount == pkg_name) {
-                return Ok(root_dir.join(&found.projection.dir).join(&found.mount));
-            }
-            Err(SdkError::usage(format!("package '{pkg_name}' not found")))
         }
     }
 }
@@ -427,14 +430,14 @@ pub fn list_packages(ctx: &ProjectContext) -> Result<ListOutcome, SdkError> {
             .iter()
             .map(|(key, entry)| {
                 let present = ctx.paths.tree_path(&entry.tree_blake3).exists();
-                ListEntry {
-                    package: key.clone(),
-                    projection: entry.projection.clone(),
-                    mount: entry.mount.clone(),
-                    version: entry.version.clone(),
-                    store: if present { StorePresence::Present } else { StorePresence::Missing },
-                    tree_blake3: entry.tree_blake3.clone(),
-                }
+                ListEntry::builder()
+                    .package(key.clone())
+                    .projection(entry.projection.clone())
+                    .mount(entry.mount.clone())
+                    .version(entry.version.clone())
+                    .store(if present { StorePresence::Present } else { StorePresence::Missing })
+                    .tree_blake3(entry.tree_blake3.clone())
+                    .build()
             })
             .collect();
         return Ok(ListOutcome {
@@ -447,17 +450,20 @@ pub fn list_packages(ctx: &ProjectContext) -> Result<ListOutcome, SdkError> {
     let rows = manifest
         .packages
         .iter()
-        .map(|(key, spec)| ListEntry {
-            package: key.clone(),
-            projection: spec.projection.clone(),
-            mount: spec.effective_mount(key).to_owned(),
-            version: spec
-                .version
-                .clone()
-                .or_else(|| spec.rev.clone())
-                .unwrap_or_else(|| "-".to_owned()),
-            store: StorePresence::Unlocked,
-            tree_blake3: String::new(),
+        .map(|(key, spec)| {
+            ListEntry::builder()
+                .package(key.clone())
+                .projection(spec.projection.clone())
+                .mount(spec.effective_mount(key).to_owned())
+                .version(
+                    spec.version
+                        .clone()
+                        .or_else(|| spec.rev.clone())
+                        .unwrap_or_else(|| "-".to_owned()),
+                )
+                .store(StorePresence::Unlocked)
+                .tree_blake3(String::new())
+                .build()
         })
         .collect();
     Ok(ListOutcome {

@@ -41,72 +41,80 @@ impl PackageSource {
             reason: reason.to_owned(),
         };
 
-        if let Some(project) = raw.strip_prefix("packslip:") {
-            let trimmed = project.trim();
-            let host = trimmed.split('/').next().unwrap_or_default();
-            let valid_host = !host.is_empty() && (host.contains('.') || host == "localhost");
-            if trimmed.is_empty()
-                || !valid_host
-                || trimmed.contains("://")
-                || trimmed.starts_with('/')
-                || trimmed.ends_with('/')
-                || trimmed.contains("//")
-                || trimmed.contains("..")
-                || trimmed.bytes().any(|b| b.is_ascii_whitespace())
-            {
-                return Err(make_err(
-                    "packslip source must be 'packslip:<host>[/<path>]' without scheme",
-                ));
-            }
-            return Ok(Self::Packslip {
-                project: trimmed.to_owned(),
-            });
-        }
-
-        if let Some(oci_ref) = raw.strip_prefix("oci:") {
-            let trimmed = oci_ref.trim();
-            if trimmed.is_empty() || trimmed.contains("://") || !trimmed.contains('/') {
-                return Err(make_err(
-                    "oci source must be 'oci:<registry>/<repo>[@sha256:<64-hex>]'",
-                ));
-            }
-            if let Some((reference, digest)) = trimmed.split_once('@') {
-                if reference.is_empty() {
-                    return Err(make_err("oci reference before '@' must not be empty"));
+        match raw.split_once(':') {
+            Some(("packslip", project)) => parse_packslip_source(project, &make_err),
+            Some(("oci", oci_ref)) => parse_oci_source(oci_ref, &make_err),
+            Some(("git", url)) => {
+                let trimmed = url.trim();
+                if trimmed.is_empty() {
+                    Err(make_err("git source URL must not be empty"))
+                } else {
+                    Ok(Self::Git {
+                        url: trimmed.to_owned(),
+                    })
                 }
-                if !is_valid_sha256_digest(digest) {
-                    return Err(make_err("oci digest must be 'sha256:<64 lowercase hex>'"));
-                }
-                return Ok(Self::Oci {
-                    reference: reference.to_owned(),
-                    digest: Some(digest.to_owned()),
-                });
             }
-            return Ok(Self::Oci {
-                reference: trimmed.to_owned(),
-                digest: None,
-            });
+            _ => Err(make_err(
+                "unsupported source scheme; expected 'packslip:', 'oci:', or 'git:'",
+            )),
         }
-
-        if let Some(url) = raw.strip_prefix("git:") {
-            let trimmed = url.trim();
-            if trimmed.is_empty() {
-                return Err(make_err("git source URL must not be empty"));
-            }
-            return Ok(Self::Git {
-                url: trimmed.to_owned(),
-            });
-        }
-
-        Err(make_err(
-            "unsupported source scheme; expected 'packslip:', 'oci:', or 'git:'",
-        ))
     }
 
     /// Returns the canonical serialized source string.
     #[must_use]
     pub fn as_canonical_string(&self) -> String {
         self.to_string()
+    }
+}
+
+fn parse_packslip_source(
+    project: &str,
+    make_err: &impl Fn(&str) -> CoreError,
+) -> Result<PackageSource, CoreError> {
+    let trimmed = project.trim();
+    let host = trimmed.split('/').next().unwrap_or_default();
+    let valid_host = !host.is_empty() && (host.contains('.') || host == "localhost");
+    if trimmed.is_empty()
+        || !valid_host
+        || trimmed.contains("://")
+        || trimmed.starts_with('/')
+        || trimmed.ends_with('/')
+        || trimmed.contains("//")
+        || trimmed.contains("..")
+        || trimmed.bytes().any(|b| b.is_ascii_whitespace())
+    {
+        return Err(make_err(
+            "packslip source must be 'packslip:<host>[/<path>]' without scheme",
+        ));
+    }
+    Ok(PackageSource::Packslip {
+        project: trimmed.to_owned(),
+    })
+}
+
+fn parse_oci_source(
+    oci_ref: &str,
+    make_err: &impl Fn(&str) -> CoreError,
+) -> Result<PackageSource, CoreError> {
+    let trimmed = oci_ref.trim();
+    if trimmed.is_empty() || trimmed.contains("://") || !trimmed.contains('/') {
+        return Err(make_err(
+            "oci source must be 'oci:<registry>/<repo>[@sha256:<64-hex>]'",
+        ));
+    }
+    match trimmed.split_once('@') {
+        None => Ok(PackageSource::Oci {
+            reference: trimmed.to_owned(),
+            digest: None,
+        }),
+        Some(("", _)) => Err(make_err("oci reference before '@' must not be empty")),
+        Some((_, digest)) if !is_valid_sha256_digest(digest) => {
+            Err(make_err("oci digest must be 'sha256:<64 lowercase hex>'"))
+        }
+        Some((reference, digest)) => Ok(PackageSource::Oci {
+            reference: reference.to_owned(),
+            digest: Some(digest.to_owned()),
+        }),
     }
 }
 

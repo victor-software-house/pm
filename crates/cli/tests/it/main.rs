@@ -4,9 +4,7 @@ mod common;
 mod surface;
 mod verbs;
 
-use std::collections::BTreeMap;
-use std::fs;
-use std::process::Command;
+use std::{collections::BTreeMap, fs, process::Command};
 
 use ctl_fixture::suite;
 use indoc::{formatdoc, indoc};

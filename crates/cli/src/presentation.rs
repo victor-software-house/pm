@@ -2,9 +2,13 @@
 
 use std::collections::BTreeMap;
 
-use ctl_core::prelude::{Column, Document, Fields, Notice, NoticeLevel, Outcome, Present, Table};
-use ctl_core::shell::Script;
-use serde::Serialize;
+use ctl_core::{
+    prelude::{Column, Document, Fields, Notice, NoticeLevel, Outcome, Present, Table},
+    shell::Script,
+};
+use pm_sdk::{ListOutcome, OutdatedEntry, UpdateOutcome, VerifyOutcome};
+use pm_store::{GcReport, StoreStatus};
+use serde::{Serialize, Serializer, ser::SerializeStruct as _};
 
 use crate::cli::EnvShell;
 
@@ -111,21 +115,12 @@ impl Present for SyncCheckReport {
     }
 }
 
-/// One row of `pm outdated`.
-#[derive(Debug, Serialize)]
-pub(crate) struct OutdatedRow {
-    pub(crate) package: String,
-    pub(crate) current: String,
-    pub(crate) latest: String,
-    pub(crate) status: String,
-}
-
 /// Output of `pm outdated`.
 #[derive(Debug, Serialize)]
 pub(crate) struct OutdatedReport {
     pub(crate) outdated_count: usize,
     pub(crate) check: bool,
-    pub(crate) packages: Vec<OutdatedRow>,
+    pub(crate) packages: Vec<OutdatedEntry>,
 }
 
 impl Present for OutdatedReport {
@@ -144,7 +139,7 @@ impl Present for OutdatedReport {
                 row.package.clone(),
                 row.current.clone(),
                 row.latest.clone(),
-                row.status.clone(),
+                row.status.as_str().to_owned(),
             ]);
         }
         Document::new()
@@ -161,43 +156,31 @@ impl Present for OutdatedReport {
     }
 }
 
-/// One row of `pm update`.
-#[derive(Debug, Serialize)]
-pub(crate) struct UpdateRow {
-    pub(crate) package: String,
-    pub(crate) from: String,
-    pub(crate) to: String,
-    pub(crate) status: String,
-}
-
 /// Output of `pm update`.
 #[derive(Debug, Serialize)]
-pub(crate) struct UpdateReport {
-    pub(crate) dry_run: bool,
-    pub(crate) updated_count: usize,
-    pub(crate) packages: Vec<UpdateRow>,
-}
+#[serde(transparent)]
+pub(crate) struct UpdateReport(pub(crate) UpdateOutcome);
 
 impl Present for UpdateReport {
     fn present(&self) -> Document {
         let mut doc = Document::new().fields(
             Fields::new()
-                .row("mode", if self.dry_run { "dry-run" } else { "apply" })
-                .row("updated", self.updated_count.to_string()),
+                .row("mode", if self.0.dry_run { "dry-run" } else { "apply" })
+                .row("updated", self.0.updated_count.to_string()),
         );
-        if !self.packages.is_empty() {
+        if !self.0.packages.is_empty() {
             let mut table = Table::new([
                 Column::id("package"),
                 Column::text("from"),
                 Column::text("to"),
                 Column::text("status"),
             ]);
-            for row in &self.packages {
+            for row in &self.0.packages {
                 table = table.row([
                     row.package.clone(),
                     row.from.clone(),
                     row.to.clone(),
-                    row.status.clone(),
+                    row.status.as_str().to_owned(),
                 ]);
             }
             doc = doc.table(table);
@@ -280,27 +263,14 @@ impl Present for PathReport {
     }
 }
 
-/// One row of `pm list`.
-#[derive(Debug, Serialize)]
-pub(crate) struct ListRow {
-    pub(crate) package: String,
-    pub(crate) projection: String,
-    pub(crate) mount: String,
-    pub(crate) version: String,
-    pub(crate) store: String,
-    pub(crate) tree_blake3: String,
-}
-
 /// Output of `pm list`.
 #[derive(Debug, Serialize)]
-pub(crate) struct ListReport {
-    pub(crate) locked: bool,
-    pub(crate) packages: Vec<ListRow>,
-}
+#[serde(transparent)]
+pub(crate) struct ListReport(pub(crate) ListOutcome);
 
 impl Present for ListReport {
     fn present(&self) -> Document {
-        if self.packages.is_empty() {
+        if self.0.packages.is_empty() {
             return Document::new().paragraph("No packages declared.");
         }
         let mut table = Table::new([
@@ -310,35 +280,23 @@ impl Present for ListReport {
             Column::text("version"),
             Column::text("store"),
         ]);
-        for row in &self.packages {
+        for row in &self.0.packages {
             table = table.row([
                 row.package.clone(),
                 row.projection.clone(),
                 row.mount.clone(),
                 row.version.clone(),
-                row.store.clone(),
+                row.store.as_str().to_owned(),
             ]);
         }
         Document::new().table(table)
     }
 }
 
-/// One package verification outcome in `pm verify`.
-#[derive(Debug, Serialize)]
-pub(crate) struct VerifyRow {
-    pub(crate) package: String,
-    pub(crate) tree_blake3: String,
-    pub(crate) ok: bool,
-    pub(crate) detail: String,
-}
-
 /// Output of `pm verify`.
 #[derive(Debug, Serialize)]
-pub(crate) struct VerifyReport {
-    pub(crate) verified_count: usize,
-    pub(crate) failed_count: usize,
-    pub(crate) packages: Vec<VerifyRow>,
-}
+#[serde(transparent)]
+pub(crate) struct VerifyReport(pub(crate) VerifyOutcome);
 
 impl Present for VerifyReport {
     fn present(&self) -> Document {
@@ -347,7 +305,7 @@ impl Present for VerifyReport {
             Column::text("status"),
             Column::text("detail"),
         ]);
-        for row in &self.packages {
+        for row in &self.0.packages {
             table = table.row([
                 row.package.clone(),
                 if row.ok { "ok" } else { "failed" }.to_owned(),
@@ -357,11 +315,11 @@ impl Present for VerifyReport {
         let mut doc = Document::new()
             .fields(
                 Fields::new()
-                    .row("verified", self.verified_count.to_string())
-                    .row("failed", self.failed_count.to_string()),
+                    .row("verified", self.0.verified_count.to_string())
+                    .row("failed", self.0.failed_count.to_string()),
             )
             .table(table);
-        for row in self.packages.iter().filter(|item| !item.ok) {
+        for row in self.0.packages.iter().filter(|item| !item.ok) {
             doc = doc.notice(Notice::new(
                 NoticeLevel::Error,
                 format!("package '{}': {}", row.package, row.detail),
@@ -371,45 +329,60 @@ impl Present for VerifyReport {
     }
 
     fn outcome(&self) -> Outcome {
-        if self.failed_count == 0 { Outcome::Success } else { Outcome::Error }
+        if self.0.failed_count == 0 { Outcome::Success } else { Outcome::Error }
     }
 }
 
 /// Output of `pm store status`.
-#[derive(Debug, Serialize)]
-pub(crate) struct StoreStatusReport {
-    pub(crate) store_dir: String,
-    pub(crate) tree_count: usize,
-    pub(crate) total_bytes: u64,
-    pub(crate) live_root_count: usize,
-    pub(crate) live_tree_count: usize,
-    pub(crate) unreferenced_tree_count: usize,
-    pub(crate) reclaimable_bytes: u64,
+#[derive(Debug)]
+pub(crate) struct StoreStatusReport(pub(crate) StoreStatus);
+
+impl Serialize for StoreStatusReport {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        let mut state = serializer.serialize_struct("StoreStatusReport", 7)?;
+        state.serialize_field("store_dir", &self.0.store_dir.display().to_string())?;
+        state.serialize_field("tree_count", &self.0.tree_count)?;
+        state.serialize_field("total_bytes", &self.0.total_bytes)?;
+        state.serialize_field("live_root_count", &self.0.live_root_count)?;
+        state.serialize_field("live_tree_count", &self.0.live_tree_count)?;
+        state.serialize_field("unreferenced_tree_count", &self.0.unreferenced_tree_count)?;
+        state.serialize_field("reclaimable_bytes", &self.0.reclaimable_bytes)?;
+        state.end()
+    }
 }
 
 impl Present for StoreStatusReport {
     fn present(&self) -> Document {
         Document::new().fields(
             Fields::new()
-                .row("store_dir", self.store_dir.clone())
-                .row("trees", self.tree_count.to_string())
-                .row("total_bytes", self.total_bytes.to_string())
-                .row("live_roots", self.live_root_count.to_string())
-                .row("live_trees", self.live_tree_count.to_string())
-                .row("unreferenced", self.unreferenced_tree_count.to_string())
-                .row("reclaimable_bytes", self.reclaimable_bytes.to_string()),
+                .row("store_dir", self.0.store_dir.display().to_string())
+                .row("trees", self.0.tree_count.to_string())
+                .row("total_bytes", self.0.total_bytes.to_string())
+                .row("live_roots", self.0.live_root_count.to_string())
+                .row("live_trees", self.0.live_tree_count.to_string())
+                .row("unreferenced", self.0.unreferenced_tree_count.to_string())
+                .row("reclaimable_bytes", self.0.reclaimable_bytes.to_string()),
         )
     }
 }
 
 /// Output of `pm store gc`.
-#[derive(Debug, Serialize)]
+#[derive(Debug)]
 pub(crate) struct StoreGcReport {
     pub(crate) dry_run: bool,
-    pub(crate) removed_trees: Vec<String>,
-    pub(crate) reclaimed_bytes: u64,
-    pub(crate) pruned_roots: usize,
-    pub(crate) live_trees: usize,
+    pub(crate) report: GcReport,
+}
+
+impl Serialize for StoreGcReport {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        let mut state = serializer.serialize_struct("StoreGcReport", 5)?;
+        state.serialize_field("dry_run", &self.dry_run)?;
+        state.serialize_field("removed_trees", &self.report.removed_trees)?;
+        state.serialize_field("reclaimed_bytes", &self.report.reclaimed_bytes)?;
+        state.serialize_field("pruned_roots", &self.report.pruned_roots)?;
+        state.serialize_field("live_trees", &self.report.live_trees)?;
+        state.end()
+    }
 }
 
 impl Present for StoreGcReport {
@@ -417,14 +390,14 @@ impl Present for StoreGcReport {
         let mut doc = Document::new().fields(
             Fields::new()
                 .row("mode", if self.dry_run { "dry-run" } else { "apply" })
-                .row("removed_trees", self.removed_trees.len().to_string())
-                .row("reclaimed_bytes", self.reclaimed_bytes.to_string())
-                .row("pruned_roots", self.pruned_roots.to_string())
-                .row("live_trees", self.live_trees.to_string()),
+                .row("removed_trees", self.report.removed_trees.len().to_string())
+                .row("reclaimed_bytes", self.report.reclaimed_bytes.to_string())
+                .row("pruned_roots", self.report.pruned_roots.to_string())
+                .row("live_trees", self.report.live_trees.to_string()),
         );
-        if !self.removed_trees.is_empty() {
+        if !self.report.removed_trees.is_empty() {
             let mut table = Table::new([Column::id("tree_blake3")]);
-            for hash in &self.removed_trees {
+            for hash in &self.report.removed_trees {
                 table = table.row([hash.clone()]);
             }
             doc = doc.table(table);

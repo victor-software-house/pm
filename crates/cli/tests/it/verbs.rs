@@ -1,9 +1,11 @@
 //! Declarative tests for `pm env`, `pm init`, `pm sync --check`, `pm outdated`,
 //! and `pm update`.
 
-use std::fs;
-use std::path::Path;
-use std::process::{Command, Output};
+use std::{
+    fs,
+    path::Path,
+    process::{Command, Output},
+};
 
 use ctl_fixture::{Root, TestRepo, suite};
 use indoc::formatdoc;

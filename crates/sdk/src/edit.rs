@@ -1,8 +1,6 @@
 //! Comment-preserving `pm.toml` edits using `toml_edit`.
 
-use std::collections::BTreeMap;
-use std::fs;
-use std::path::Path;
+use std::{collections::BTreeMap, fs, path::Path};
 
 use bok::{Builder, With};
 use pm_core::Manifest;

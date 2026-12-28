@@ -1,16 +1,20 @@
 //! Store status and garbage-collection sweeps.
 
-use std::collections::BTreeSet;
-use std::fs;
-use std::path::{Path, PathBuf};
+use std::{
+    collections::BTreeSet,
+    fs,
+    path::{Path, PathBuf},
+};
 
-use bok::EnumStr;
+use bok::{Builder, EnumStr};
 use pm_core::is_valid_hex_hash64;
 use unixd_os::lock::KeyLockGuard;
 
-use crate::error::StoreError;
-use crate::hash::{remove_readonly_tree, tree_size_bytes};
-use crate::paths::StorePaths;
+use crate::{
+    error::StoreError,
+    hash::{remove_readonly_tree, tree_size_bytes},
+    paths::StorePaths,
+};
 
 /// Controls whether [`store_gc`] previews or deletes unreferenced trees.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, EnumStr)]
@@ -23,7 +27,7 @@ pub enum GcMode {
 }
 
 /// Summary of the global store and live roots.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Builder)]
 pub struct StoreStatus {
     /// Store directory path.
     pub store_dir: PathBuf,
@@ -61,15 +65,15 @@ pub struct GcReport {
 /// Returns [`StoreError::Io`] if directory traversal fails.
 pub fn store_status(paths: &StorePaths) -> Result<StoreStatus, StoreError> {
     let scan = scan_store(paths)?;
-    Ok(StoreStatus {
-        store_dir: paths.store.clone(),
-        tree_count: scan.all_trees.len(),
-        total_bytes: scan.total_bytes,
-        live_root_count: scan.live_roots,
-        live_tree_count: scan.live_trees,
-        unreferenced_tree_count: scan.unreferenced.len(),
-        reclaimable_bytes: scan.reclaimable_bytes,
-    })
+    Ok(StoreStatus::builder()
+        .store_dir(paths.store.clone())
+        .tree_count(scan.all_trees.len())
+        .total_bytes(scan.total_bytes)
+        .live_root_count(scan.live_roots)
+        .live_tree_count(scan.live_trees)
+        .unreferenced_tree_count(scan.unreferenced.len())
+        .reclaimable_bytes(scan.reclaimable_bytes)
+        .build())
 }
 
 /// Sweeps unreferenced store trees under an exclusive lock.

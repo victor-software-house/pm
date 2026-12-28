@@ -1,9 +1,11 @@
 //! Unit tests for archive path checks, symlink bounds, and extract budgets.
 
-use std::fs;
-use std::io::Cursor;
-use std::os::unix::fs::{PermissionsExt as _, symlink};
-use std::path::Path;
+use std::{
+    fs,
+    io::Cursor,
+    os::unix::fs::{PermissionsExt as _, symlink},
+    path::Path,
+};
 
 use ctl_fixture::suite;
 use rstest::rstest;

@@ -10,8 +10,7 @@ use super::extract_archive_reader;
 #[cfg(not(feature = "zip"))]
 use super::ingest_archive_file;
 use super::{ArchiveFormat, StripPrefix, ingest_archive_bytes, ingest_directory};
-use crate::StoreError;
-use crate::paths::StorePaths;
+use crate::{StoreError, paths::StorePaths};
 
 #[test]
 fn ingests_raw_file_and_directory_without_archive_codecs() {
