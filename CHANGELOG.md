@@ -1,5 +1,13 @@
 # Changelog
 
+## pm [0.1.0](https://github.com/victor-software-house/pm/compare/v0.0.4...v0.1.0) - 2026-12-28
+
+- Upgrade `ctl-core` and `ctl-fixture` to `0.9.0-rc.16`, dropping `bon` and `darling` 0.24 from the build graph ([`97ba5fd`](https://github.com/victor-software-house/pm/commit/97ba5fd88baf4b2d8aeb6ae9ded218daaf4f0526)).
+- Add the `pm-sdk` facade crate and strip the `pm-` prefix from crate folders.
+  Archive codecs in `pm-store` and fetch backends in `pm-fetch` are now opt-in.
+  `pm-core` gains YAML and JSON support through `ctl-input`, `bok` derives, and compiled `presets.toml` defaults.
+  All workspace crates now publish to crates.io via OIDC ([`8cd549d`](https://github.com/victor-software-house/pm/commit/8cd549d0d082dd3a43384fdd6e36eecc360916e6)).
+
 ## pm [0.0.4](https://github.com/victor-software-house/pm/compare/v0.0.3...v0.0.4) - 2026-12-24
 
 - Upgrade `ctl-core` to `0.9.0-rc.13`.
