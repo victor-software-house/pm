@@ -179,9 +179,8 @@ impl Serialize for LayoutRule {
 }
 
 /// How `pm env` writes a projection's `env_var`.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, EnumStr)]
-#[serde(rename_all = "kebab-case")]
-#[bok(copy)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, EnumStr)]
+#[bok(rename_all = "kebab-case", serde)]
 pub enum EnvMode {
     /// Replace the variable value.
     #[default]

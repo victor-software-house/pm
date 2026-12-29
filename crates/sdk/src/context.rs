@@ -15,7 +15,6 @@ use crate::error::SdkError;
 
 /// Whether network access is permitted.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, EnumStr)]
-#[bok(copy)]
 pub enum OfflineMode {
     /// Network calls are permitted.
     Online,
@@ -33,7 +32,6 @@ impl OfflineMode {
 
 /// Whether `sync_workspace` requires an exact, pre-existing lockfile.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, EnumStr)]
-#[bok(copy)]
 pub enum LockMode {
     /// Verify `pm.lock` matches `pm.toml` and do not edit `pm.lock`.
     Locked,
@@ -43,7 +41,6 @@ pub enum LockMode {
 
 /// How the symlink root placement is chosen.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, EnumStr)]
-#[bok(copy)]
 pub enum PlacementChoice {
     /// Follow `manifest.settings.layout` (`state` default or `local`).
     FromManifest,
@@ -54,7 +51,6 @@ pub enum PlacementChoice {
 /// Whether manifest discovery fails closed or defaults to `./pm.toml` when
 /// absent.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, EnumStr)]
-#[bok(copy)]
 pub enum ManifestLookup {
     /// Fail when no `.config/pm.toml` or `pm.toml` exists inside the repository
     /// boundary.

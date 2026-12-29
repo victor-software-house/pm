@@ -19,7 +19,7 @@ repository = "https://github.com/victor-software-house/pm"
 anyhow = { version = "1.0.105", default-features = false, features = ["std"] }
 base64 = { version = "0.22.1", default-features = false, features = ["std"] }
 blake3 = { version = "1.8.9", default-features = false, features = ["std"] }
-bok = { version = "0.0.4", default-features = false }
+bok = { version = "0.0.5", default-features = false }
 clap = { version = "4.6.10", default-features = false, features = [
   "std",
   "derive",
@@ -113,6 +113,9 @@ missing_debug_implementations = "deny"
 unreachable_pub = "deny"
 rust_2018_idioms = { level = "deny", priority = -1 }
 ambiguous_negative_literals = "deny"
+deprecated = "deny"
+deprecated_in_future = "deny"
+deprecated_safe = "deny"
 explicit_outlives_requirements = "deny"
 macro_use_extern_crate = "deny"
 meta_variable_misuse = "deny"

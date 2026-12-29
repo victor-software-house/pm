@@ -121,9 +121,8 @@ pub struct SyncOutcome {
 }
 
 /// Store presence status for one listed package.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, EnumStr, Serialize)]
-#[bok(copy)]
-#[serde(rename_all = "kebab-case")]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, EnumStr)]
+#[bok(rename_all = "kebab-case", serialize)]
 pub enum StorePresence {
     /// Tree exists in the local store.
     Present,

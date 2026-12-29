@@ -22,7 +22,6 @@ use crate::{error::FetchError, mirror::MirrorConfig, transport::HttpTransport};
 
 /// Controls whether mutable refs (tags, branches) are allowed.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, EnumStr)]
-#[bok(copy)]
 pub enum PinPolicy {
     /// Rejects non-SHA Git revisions and unpinned OCI tags (`--locked`).
     #[default]
@@ -32,7 +31,8 @@ pub enum PinPolicy {
 }
 
 /// Shared runtime options for high-level package fetches.
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, With)]
+#[bok(const, with(except(mirror, pin_policy)))]
 pub struct FetchOptions<'a> {
     /// Mirror rewrite rules.
     pub mirror: &'a MirrorConfig,
@@ -69,38 +69,6 @@ impl<'a> FetchOptions<'a> {
             #[cfg(feature = "oci")]
             oci_credentials: OciCredentials::DockerConfig,
         }
-    }
-
-    /// Sets the Sigstore transparency log policy.
-    #[cfg(feature = "packslip")]
-    #[must_use]
-    pub const fn with_log_policy(mut self, log_policy: LogPolicy) -> Self {
-        self.log_policy = log_policy;
-        self
-    }
-
-    /// Sets the Sigstore trusted root source.
-    #[cfg(feature = "packslip")]
-    #[must_use]
-    pub const fn with_trust_root(mut self, trust_root: TrustRootSource<'a>) -> Self {
-        self.trust_root = trust_root;
-        self
-    }
-
-    /// Sets the OCI transport scheme policy.
-    #[cfg(feature = "oci")]
-    #[must_use]
-    pub const fn with_oci_transport(mut self, oci_transport: OciTransport) -> Self {
-        self.oci_transport = oci_transport;
-        self
-    }
-
-    /// Sets the OCI registry credential source.
-    #[cfg(feature = "oci")]
-    #[must_use]
-    pub const fn with_oci_credentials(mut self, oci_credentials: OciCredentials<'a>) -> Self {
-        self.oci_credentials = oci_credentials;
-        self
     }
 }
 

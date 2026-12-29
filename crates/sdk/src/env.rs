@@ -5,7 +5,6 @@ use std::{collections::BTreeMap, path::PathBuf};
 use bok::EnumStr;
 use pm_core::EnvMode;
 use pm_store::{EnvBinding, active_env_bindings};
-use serde::Serialize;
 
 use crate::{
     context::{ManifestLookup, PlacementChoice, ProfileTarget, ProjectContext, load_manifest},
@@ -14,9 +13,8 @@ use crate::{
 };
 
 /// Shell syntax for environment exports.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, EnumStr)]
-#[serde(rename_all = "lowercase")]
-#[bok(copy)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, EnumStr)]
+#[bok(rename_all = "lowercase", serialize)]
 pub enum EnvShell {
     /// Nushell `$env.*` assignments.
     Nu,
@@ -31,7 +29,6 @@ pub enum EnvShell {
 
 /// Whether global profile bindings are merged under project bindings.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, EnumStr)]
-#[bok(copy)]
 pub enum GlobalProfileMode {
     /// Merge `$XDG_CONFIG_HOME/pm/pm.toml` when present and targeting a
     /// project.

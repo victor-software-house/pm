@@ -129,7 +129,6 @@ impl SourceFetcher for PackslipFetcher {
 
 /// Controls whether Sigstore log entries (Rekor) are required.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, EnumStr)]
-#[bok(copy)]
 pub enum LogPolicy {
     /// Rejects any bundle with no Rekor log entry.
     #[default]
