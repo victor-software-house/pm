@@ -429,15 +429,15 @@ dependencies = [
 
 [[package]]
 name = "ctl-agents"
-version = "0.9.0-rc.25"
+version = "0.9.0-rc.28"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "b988b6f11de63e24273f7f6ff4d202bb8652f707194003920319154c5aececa9"
+checksum = "e81083a3d923f4d500a7ac66c31ba57495e583af9d29aaecb62e68341f3efa41"
 
 [[package]]
 name = "ctl-core"
-version = "0.9.0-rc.25"
+version = "0.9.0-rc.28"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "7e0679cf93278ecd1142f83d5eb817258ff75493fbf662d2d760a74a7247fd72"
+checksum = "08ef51b66b2fc10675f0758e71e60371cd4ef6b9c5da45e03966da4d99473a70"
 dependencies = [
  "anyhow",
  "bok",
@@ -458,9 +458,9 @@ dependencies = [
 
 [[package]]
 name = "ctl-fixture"
-version = "0.9.0-rc.25"
+version = "0.9.0-rc.28"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "68c388b925ebe05e8087e421521057eb94207277363c5b3f65e7001ec8cccbbc"
+checksum = "2c1aa870b344c4210b3235ca42797f6a4272af8a535b12eca742973c18fbe4a3"
 dependencies = [
  "bok",
  "ctl-agents",
@@ -469,9 +469,9 @@ dependencies = [
 
 [[package]]
 name = "ctl-input"
-version = "0.9.0-rc.25"
+version = "0.9.0-rc.28"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "e1da3ce9523f1e3ca89ab9e7d158f53c7f810832770241947644b257e8494e71"
+checksum = "764ea3658b161c7b72991d03c3d8ae475593c931e669f97a128d0d845262b52d"
 dependencies = [
  "bok",
  "document-features",
@@ -483,9 +483,9 @@ dependencies = [
 
 [[package]]
 name = "ctl-layout"
-version = "0.9.0-rc.25"
+version = "0.9.0-rc.28"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "d0bb6ad15554f5728f4e91e80365221b034de49d09e7ba188b72958c7d9a2c40"
+checksum = "3603fbec57e4e2fba0e8a5d91dbc7dfcb605ac502d5d8aefd38ce192bc7f3826"
 dependencies = [
  "bok",
  "ctl-text",
@@ -493,21 +493,22 @@ dependencies = [
 
 [[package]]
 name = "ctl-macros"
-version = "0.9.0-rc.25"
+version = "0.9.0-rc.28"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "0a207e15293d49495e5c7f1a2b44436fa9620c8b0500d31ef6d21a2259edb94b"
+checksum = "ef6c08f6ee89fcfb848b2b564bc317b99d721981aa127397595a62474111e226"
 dependencies = [
  "litrs",
  "proc-macro2",
  "quote",
+ "syn 3.0.10",
  "unindent",
 ]
 
 [[package]]
 name = "ctl-term"
-version = "0.9.0-rc.25"
+version = "0.9.0-rc.28"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "db2c27fd4f07d8689cb5ca3be10edf1f61f8c2fe989bef30b77a399b22301836"
+checksum = "f29e1d31e3ecc0b99b4e0c81fb53a7151c6e20acceed2018e2a7d853e48d780f"
 dependencies = [
  "anstyle",
  "ctl-text",
@@ -516,9 +517,9 @@ dependencies = [
 
 [[package]]
 name = "ctl-text"
-version = "0.9.0-rc.25"
+version = "0.9.0-rc.28"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "c6cd4a9f6eacfaa54045d8b4aad333874e4b0f297fbcf8495330fa19864021fd"
+checksum = "abf52f51e0dd0df6c49e431a31ec996a9a0523d6d13d2f0b63bd372b8e8664ab"
 dependencies = [
  "anstyle",
  "unicode-bidi",
@@ -3647,14 +3648,13 @@ dependencies = [
 
 [[package]]
 name = "tiny_http"
-version = "0.12.0"
+version = "0.12.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "389915df6413a2e74fb181895f933386023c71110878cd0825588928e64cdc82"
+checksum = "22826deb6e42ee87fd85d2a0a786edcfe5038beadc483f9ad4b5c51dba37e215"
 dependencies = [
  "ascii",
  "chunked_transfer",
  "httpdate",
- "log",
 ]
 
 [[package]]
