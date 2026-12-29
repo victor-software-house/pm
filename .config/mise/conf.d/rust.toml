@@ -62,7 +62,7 @@ tools = { nushell = "0.118.0" }
 file = ".config/mise/scripts/rust/update-own.nu"
 
 [tasks."check:versions"]
-description = "Manifest versions match the default branch outside a Version PR"
+description = "Changeset fragments, served files, and manifest versions"
 tools = { "packslip:victor-software-house/verctl" = "0.10.0-rc.24" }
 file = ".config/mise/scripts/rust/check-versions.sh"
 
