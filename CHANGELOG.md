@@ -1,5 +1,13 @@
 # Changelog
 
+## pm [0.1.1](https://github.com/victor-software-house/pm/compare/v0.1.0...v0.1.1) - 2026-12-29
+
+### Breaking
+
+- Update `bok` to `0.0.4`, `ctl-core` to `0.9.0-rc.23`, and `unixd-os` to `0.1.0-rc.3`.
+  Replace the four preset structs with one `bok::Defaults` type and move optional `strip_prefix` overrides off generated builders onto `.build().with_strip_prefix(...)` ([`f312492`](https://github.com/victor-software-house/pm/commit/f3124928084e745ddada640ec2e0aae481d3f984)).
+- Upgrade `bok` to `0.0.5`, `ctl-core` to `0.9.0-rc.25`, and `templates` to `v0.0.265` ([`dcb4536`](https://github.com/victor-software-house/pm/commit/dcb4536fc6e2c1ed771df6b0ea0e53b54b7d3500)).
+
 ## pm [0.1.0](https://github.com/victor-software-house/pm/compare/v0.0.4...v0.1.0) - 2026-12-28
 
 - Upgrade `ctl-core` and `ctl-fixture` to `0.9.0-rc.16`, dropping `bon` and `darling` 0.24 from the build graph ([`97ba5fd`](https://github.com/victor-software-house/pm/commit/97ba5fd88baf4b2d8aeb6ae9ded218daaf4f0526)).
