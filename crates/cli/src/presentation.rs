@@ -2,10 +2,7 @@
 
 use std::collections::BTreeMap;
 
-use ctl_core::{
-    prelude::{Column, Document, Fields, Notice, NoticeLevel, Outcome, Present, Table},
-    shell::Script,
-};
+use ctl_core::{Document, Outcome, Present, doc, shell::Script};
 use pm_sdk::{ListOutcome, OutdatedEntry, UpdateOutcome, VerifyOutcome};
 use pm_store::{GcReport, StoreStatus};
 use serde::{Serialize, Serializer, ser::SerializeStruct as _};
@@ -79,12 +76,13 @@ pub(crate) struct InitReport {
 
 impl Present for InitReport {
     fn present(&self) -> Document {
-        Document::new().fields(
-            Fields::new()
-                .row("manifest", self.manifest_path.clone())
-                .row("layout", self.layout.clone())
-                .row("created", self.created.to_string()),
-        )
+        doc! {
+            fields {
+                "manifest" => self.manifest_path.as_str(),
+                "layout" => self.layout.as_str(),
+                "created" => self.created.to_string(),
+            }
+        }
     }
 }
 
@@ -98,16 +96,16 @@ pub(crate) struct SyncCheckReport {
 
 impl Present for SyncCheckReport {
     fn present(&self) -> Document {
-        let mut doc = Document::new().fields(
-            Fields::new()
-                .row("status", if self.ok { "ok" } else { "drift" })
-                .row("root", self.root_dir.clone())
-                .row("issues", self.issues.len().to_string()),
-        );
-        for issue in &self.issues {
-            doc = doc.notice(Notice::new(NoticeLevel::Error, issue.clone()));
+        doc! {
+            fields {
+                "status" => if self.ok { "ok" } else { "drift" },
+                "root" => self.root_dir.as_str(),
+                "issues" => self.issues.len().to_string(),
+            }
+            @for issue in &self.issues {
+                notice(error) { (issue.as_str()) }
+            }
         }
-        doc
     }
 
     fn outcome(&self) -> Outcome {
@@ -126,25 +124,24 @@ pub(crate) struct OutdatedReport {
 impl Present for OutdatedReport {
     fn present(&self) -> Document {
         if self.packages.is_empty() {
-            return Document::new().paragraph("No packages declared.");
+            return doc! { p { "No packages declared." } };
         }
-        let mut table = Table::new([
-            Column::id("package"),
-            Column::text("current"),
-            Column::text("latest"),
-            Column::text("status"),
-        ]);
-        for row in &self.packages {
-            table = table.row([
-                row.package.clone(),
-                row.current.clone(),
-                row.latest.clone(),
-                row.status.as_str().to_owned(),
-            ]);
+        doc! {
+            fields {
+                "outdated" => self.outdated_count.to_string(),
+            }
+            table {
+                head { id("package"), "current", "latest", "status" }
+                @for row in &self.packages {
+                    row {
+                        row.package.as_str(),
+                        row.current.as_str(),
+                        row.latest.as_str(),
+                        row.status.as_str(),
+                    }
+                }
+            }
         }
-        Document::new()
-            .fields(Fields::new().row("outdated", self.outdated_count.to_string()))
-            .table(table)
     }
 
     fn outcome(&self) -> Outcome {
@@ -163,29 +160,25 @@ pub(crate) struct UpdateReport(pub(crate) UpdateOutcome);
 
 impl Present for UpdateReport {
     fn present(&self) -> Document {
-        let mut doc = Document::new().fields(
-            Fields::new()
-                .row("mode", if self.0.dry_run { "dry-run" } else { "apply" })
-                .row("updated", self.0.updated_count.to_string()),
-        );
-        if !self.0.packages.is_empty() {
-            let mut table = Table::new([
-                Column::id("package"),
-                Column::text("from"),
-                Column::text("to"),
-                Column::text("status"),
-            ]);
-            for row in &self.0.packages {
-                table = table.row([
-                    row.package.clone(),
-                    row.from.clone(),
-                    row.to.clone(),
-                    row.status.as_str().to_owned(),
-                ]);
+        doc! {
+            fields {
+                "mode" => if self.0.dry_run { "dry-run" } else { "apply" },
+                "updated" => self.0.updated_count.to_string(),
             }
-            doc = doc.table(table);
+            @if (!self.0.packages.is_empty()) {
+                table {
+                    head { id("package"), "from", "to", "status" }
+                    @for row in &self.0.packages {
+                        row {
+                            row.package.as_str(),
+                            row.from.as_str(),
+                            row.to.as_str(),
+                            row.status.as_str(),
+                        }
+                    }
+                }
+            }
         }
-        doc
     }
 }
 
@@ -198,11 +191,12 @@ pub(crate) struct LockReport {
 
 impl Present for LockReport {
     fn present(&self) -> Document {
-        Document::new().fields(
-            Fields::new()
-                .row("lockfile", self.lockfile_path.clone())
-                .row("packages", self.package_count.to_string()),
-        )
+        doc! {
+            fields {
+                "lockfile" => self.lockfile_path.as_str(),
+                "packages" => self.package_count.to_string(),
+            }
+        }
     }
 }
 
@@ -218,21 +212,22 @@ pub(crate) struct SyncReport {
 
 impl Present for SyncReport {
     fn present(&self) -> Document {
-        let mut doc = Document::new().fields(
-            Fields::new()
-                .row("root", self.root_dir.clone())
-                .row("packages", self.package_count.to_string())
-                .row("links", self.link_count.to_string())
-                .row("fetched", self.fetched_count.to_string()),
-        );
-        if !self.env_vars.is_empty() {
-            let mut table = Table::new([Column::id("var"), Column::text("path")]);
-            for (var, path) in &self.env_vars {
-                table = table.row([var.clone(), path.clone()]);
+        doc! {
+            fields {
+                "root" => self.root_dir.as_str(),
+                "packages" => self.package_count.to_string(),
+                "links" => self.link_count.to_string(),
+                "fetched" => self.fetched_count.to_string(),
             }
-            doc = doc.table(table);
+            @if (!self.env_vars.is_empty()) {
+                table {
+                    head { id("var"), "path" }
+                    @for (var, path) in &self.env_vars {
+                        row { var.as_str(), path.as_str() }
+                    }
+                }
+            }
         }
-        doc
     }
 }
 
@@ -247,7 +242,7 @@ pub(crate) struct EnvReport {
 
 impl Present for EnvReport {
     fn present(&self) -> Document {
-        Document::new().verbatim(self.text.clone())
+        doc! { verbatim { self.text.as_str() } }
     }
 }
 
@@ -259,7 +254,7 @@ pub(crate) struct PathReport {
 
 impl Present for PathReport {
     fn present(&self) -> Document {
-        Document::new().verbatim(self.path.clone())
+        doc! { verbatim { self.path.as_str() } }
     }
 }
 
@@ -271,25 +266,22 @@ pub(crate) struct ListReport(pub(crate) ListOutcome);
 impl Present for ListReport {
     fn present(&self) -> Document {
         if self.0.packages.is_empty() {
-            return Document::new().paragraph("No packages declared.");
+            return doc! { p { "No packages declared." } };
         }
-        let mut table = Table::new([
-            Column::id("package"),
-            Column::text("projection"),
-            Column::text("mount"),
-            Column::text("version"),
-            Column::text("store"),
-        ]);
-        for row in &self.0.packages {
-            table = table.row([
-                row.package.clone(),
-                row.projection.clone(),
-                row.mount.clone(),
-                row.version.clone(),
-                row.store.as_str().to_owned(),
-            ]);
+        doc! {
+            table {
+                head { id("package"), "projection", "mount", "version", "store" }
+                @for row in &self.0.packages {
+                    row {
+                        row.package.as_str(),
+                        row.projection.as_str(),
+                        row.mount.as_str(),
+                        row.version.as_str(),
+                        row.store.as_str(),
+                    }
+                }
+            }
         }
-        Document::new().table(table)
     }
 }
 
@@ -300,32 +292,25 @@ pub(crate) struct VerifyReport(pub(crate) VerifyOutcome);
 
 impl Present for VerifyReport {
     fn present(&self) -> Document {
-        let mut table = Table::new([
-            Column::id("package"),
-            Column::text("status"),
-            Column::text("detail"),
-        ]);
-        for row in &self.0.packages {
-            table = table.row([
-                row.package.clone(),
-                if row.ok { "ok" } else { "failed" }.to_owned(),
-                row.detail.clone(),
-            ]);
+        doc! {
+            fields {
+                "verified" => self.0.verified_count.to_string(),
+                "failed" => self.0.failed_count.to_string(),
+            }
+            table {
+                head { id("package"), "status", "detail" }
+                @for row in &self.0.packages {
+                    row {
+                        row.package.as_str(),
+                        if row.ok { "ok" } else { "failed" },
+                        row.detail.as_str(),
+                    }
+                }
+            }
+            @for row in self.0.packages.iter().filter(|item| !item.ok) {
+                notice(error) { "package '" #(row.package) "': " #(row.detail) }
+            }
         }
-        let mut doc = Document::new()
-            .fields(
-                Fields::new()
-                    .row("verified", self.0.verified_count.to_string())
-                    .row("failed", self.0.failed_count.to_string()),
-            )
-            .table(table);
-        for row in self.0.packages.iter().filter(|item| !item.ok) {
-            doc = doc.notice(Notice::new(
-                NoticeLevel::Error,
-                format!("package '{}': {}", row.package, row.detail),
-            ));
-        }
-        doc
     }
 
     fn outcome(&self) -> Outcome {
@@ -353,16 +338,17 @@ impl Serialize for StoreStatusReport {
 
 impl Present for StoreStatusReport {
     fn present(&self) -> Document {
-        Document::new().fields(
-            Fields::new()
-                .row("store_dir", self.0.store_dir.display().to_string())
-                .row("trees", self.0.tree_count.to_string())
-                .row("total_bytes", self.0.total_bytes.to_string())
-                .row("live_roots", self.0.live_root_count.to_string())
-                .row("live_trees", self.0.live_tree_count.to_string())
-                .row("unreferenced", self.0.unreferenced_tree_count.to_string())
-                .row("reclaimable_bytes", self.0.reclaimable_bytes.to_string()),
-        )
+        doc! {
+            fields {
+                "store_dir" => self.0.store_dir.display().to_string(),
+                "trees" => self.0.tree_count.to_string(),
+                "total_bytes" => self.0.total_bytes.to_string(),
+                "live_roots" => self.0.live_root_count.to_string(),
+                "live_trees" => self.0.live_tree_count.to_string(),
+                "unreferenced" => self.0.unreferenced_tree_count.to_string(),
+                "reclaimable_bytes" => self.0.reclaimable_bytes.to_string(),
+            }
+        }
     }
 }
 
@@ -387,22 +373,23 @@ impl Serialize for StoreGcReport {
 
 impl Present for StoreGcReport {
     fn present(&self) -> Document {
-        let mut doc = Document::new().fields(
-            Fields::new()
-                .row("mode", if self.dry_run { "dry-run" } else { "apply" })
-                .row("removed_trees", self.report.removed_trees.len().to_string())
-                .row("reclaimed_bytes", self.report.reclaimed_bytes.to_string())
-                .row("pruned_roots", self.report.pruned_roots.to_string())
-                .row("live_trees", self.report.live_trees.to_string()),
-        );
-        if !self.report.removed_trees.is_empty() {
-            let mut table = Table::new([Column::id("tree_blake3")]);
-            for hash in &self.report.removed_trees {
-                table = table.row([hash.clone()]);
+        doc! {
+            fields {
+                "mode" => if self.dry_run { "dry-run" } else { "apply" },
+                "removed_trees" => self.report.removed_trees.len().to_string(),
+                "reclaimed_bytes" => self.report.reclaimed_bytes.to_string(),
+                "pruned_roots" => self.report.pruned_roots.to_string(),
+                "live_trees" => self.report.live_trees.to_string(),
             }
-            doc = doc.table(table);
+            @if (!self.report.removed_trees.is_empty()) {
+                table {
+                    head { id("tree_blake3") }
+                    @for hash in &self.report.removed_trees {
+                        row { hash.as_str() }
+                    }
+                }
+            }
         }
-        doc
     }
 }
 
