@@ -130,7 +130,6 @@ impl SourceFetcher for OciFetcher {
 
 /// Transport scheme policy for OCI registry connections.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, EnumStr)]
-#[bok(copy)]
 pub enum OciTransport {
     /// Require HTTPS for every registry (production default).
     #[default]

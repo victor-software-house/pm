@@ -29,7 +29,6 @@ use crate::error::StoreError;
 
 /// Archive container format accepted by `pm-store`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, EnumStr)]
-#[bok(copy)]
 pub enum ArchiveFormat {
     /// Gzip-compressed POSIX tar archive (`.tar.gz`, `.tgz`).
     TarGz,

@@ -10,7 +10,6 @@ const REGEX_PREFIX: &str = "regex:";
 
 /// Controls whether URL mirror rewrites apply.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, EnumStr)]
-#[bok(copy)]
 pub enum MirrorMode {
     /// Apply regex, prefix, and `PM_MIRROR_URL` rewrites.
     #[default]

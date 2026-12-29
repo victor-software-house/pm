@@ -36,7 +36,6 @@ use crate::{
 
 /// Whether an existing manifest may be overwritten by [`init_manifest`].
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, EnumStr)]
-#[bok(copy)]
 pub enum OverwriteMode {
     /// Fail when a manifest already exists.
     #[default]
@@ -47,7 +46,6 @@ pub enum OverwriteMode {
 
 /// Whether an update previews changes or applies them to disk.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, EnumStr)]
-#[bok(copy)]
 pub enum DryRunMode {
     /// Apply changes to `pm.toml`, `pm.lock`, and symlink roots.
     #[default]
@@ -97,9 +95,8 @@ impl SyncCheckOutcome {
 }
 
 /// Upstream freshness status for one package in [`OutdatedOutcome`].
-#[derive(Debug, Clone, Copy, PartialEq, Eq, EnumStr, Serialize)]
-#[bok(copy)]
-#[serde(rename_all = "kebab-case")]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, EnumStr)]
+#[bok(rename_all = "kebab-case", serialize)]
 pub enum PackageStatus {
     /// Package is pinned to an immutable digest or commit.
     Pinned,
@@ -132,9 +129,8 @@ pub struct OutdatedOutcome {
 }
 
 /// Outcome status for one package in [`UpdateOutcome`].
-#[derive(Debug, Clone, Copy, PartialEq, Eq, EnumStr, Serialize)]
-#[bok(copy)]
-#[serde(rename_all = "kebab-case")]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, EnumStr)]
+#[bok(rename_all = "kebab-case", serialize)]
 pub enum UpdateStatus {
     /// Package is pinned and skipped.
     Pinned,

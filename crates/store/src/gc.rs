@@ -18,7 +18,6 @@ use crate::{
 
 /// Controls whether [`store_gc`] previews or deletes unreferenced trees.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, EnumStr)]
-#[bok(copy)]
 pub enum GcMode {
     /// Report what would be removed without touching disk.
     DryRun,

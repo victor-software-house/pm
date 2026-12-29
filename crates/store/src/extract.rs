@@ -50,7 +50,6 @@ static STAGE_SEQ: AtomicU64 = AtomicU64::new(1);
 
 /// Controls stripping one shared top folder on archive extract.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, EnumStr)]
-#[bok(copy)]
 pub enum StripPrefix {
     /// Strip one shared top folder when it is the sole entry.
     Auto,
@@ -60,7 +59,6 @@ pub enum StripPrefix {
 
 /// Whether a store commit wrote a fresh tree or reused an existing one.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, EnumStr)]
-#[bok(copy)]
 pub enum CommitOutcome {
     /// Committed a new tree into the store.
     Created,

@@ -21,9 +21,8 @@ use crate::{
 };
 
 /// Where symlink roots live on disk.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, EnumStr)]
-#[serde(rename_all = "kebab-case")]
-#[bok(copy)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, EnumStr)]
+#[bok(rename_all = "kebab-case", serde)]
 pub enum LayoutMode {
     /// Under `$XDG_STATE_HOME/pm/env/<manifest-hash>/`.
     #[default]
