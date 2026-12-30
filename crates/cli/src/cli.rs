@@ -141,10 +141,12 @@ pub struct AddArgs {
     /// Manifest key under `[packages.<name>]` (inferred when omitted).
     #[arg(long)]
     pub name: Option<String>,
-    /// Pinned release version (required for `packslip:`).
+    /// Release version for `packslip:` sources (resolves latest when omitted
+    /// or `latest`).
     #[arg(long)]
     pub version: Option<String>,
-    /// Git commit SHA or ref (for `git:` sources).
+    /// Git commit SHA or ref for `git:` sources (resolves remote `HEAD` when
+    /// omitted).
     #[arg(long)]
     pub rev: Option<String>,
     /// Mount path under `<root>/<projection.dir>/`.

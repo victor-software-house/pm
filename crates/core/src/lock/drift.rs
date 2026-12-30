@@ -3,7 +3,7 @@
 use crate::{
     error::CoreError,
     lock::{LockDrift, LockedPackage},
-    manifest::PackageSpec,
+    manifest::{PackageSpec, is_floating_packslip_version},
     source::{PackageSource, is_valid_git_commit_sha, is_valid_hex_hash64, is_valid_sha256_digest},
 };
 
@@ -14,6 +14,14 @@ pub(super) fn check_locked_source_pin(
     drifts: &mut Vec<LockDrift>,
 ) {
     match source {
+        PackageSource::Packslip { project: _ }
+            if is_floating_packslip_version(spec.version.as_deref()) =>
+        {
+            drifts.push(LockDrift {
+                package: key.to_owned(),
+                reason: "packslip source must pin a concrete 'version' under --locked".to_owned(),
+            });
+        }
         PackageSource::Oci {
             reference: _,
             digest: None,
@@ -62,7 +70,10 @@ pub(super) fn compare_locked_fields(
     }
 
     let expected_version = match source {
-        PackageSource::Packslip { project: _ } => spec.version.as_deref(),
+        PackageSource::Packslip { project: _ } => spec
+            .version
+            .as_deref()
+            .filter(|version| !is_floating_packslip_version(Some(version))),
         PackageSource::Git { url: _ } => spec.rev.as_deref(),
         PackageSource::Oci {
             reference: _,

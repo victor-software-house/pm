@@ -1,5 +1,7 @@
 //! Tests for `pm.toml`, presets, custom roots, and sources.
 
+use std::fmt::Write as _;
+
 use indoc::{formatdoc, indoc};
 use pm_core::{CoreError, EnvMode, LayoutMode, LayoutRule, Manifest, PackageSource, presets};
 use rstest::rstest;
@@ -494,7 +496,12 @@ fn bok_builders_enums_and_toml_presets_roundtrip() {
 #[case::git_with_empty_rev(
     "git:https://github.com/example/pack.git",
     &[r#"rev = "   ""#],
-    "requires a non-empty 'rev'"
+    "must not be empty"
+)]
+#[case::packslip_with_empty_version(
+    "packslip:github.com/example/pack",
+    &[r#"version = "   ""#],
+    "must not be empty"
 )]
 #[case::git_with_fingerprint(
     "git:https://github.com/example/pack.git",
@@ -523,4 +530,31 @@ fn rejects_invalid_oci_and_git_source_pins(
         matches!(err, CoreError::InvalidPin { ref package, ref reason } if package == "demo" && reason.contains(expected)),
         "expected InvalidPin containing {expected:?}, got: {err}"
     );
+}
+
+#[rstest]
+#[case::packslip_omitted_version("packslip:github.com/example/pack", None, None)]
+#[case::packslip_latest_version("packslip:github.com/example/pack", Some("latest"), None)]
+#[case::packslip_latest_uppercase("packslip:github.com/example/pack", Some("LATEST"), None)]
+#[case::git_omitted_rev("git:https://github.com/example/pack.git", None, None)]
+fn accepts_floating_packslip_and_git_pins(
+    #[case] source: &str,
+    #[case] version: Option<&str>,
+    #[case] rev: Option<&str>,
+) {
+    let mut raw = formatdoc! {r#"
+        [packages.demo]
+        source = "{source}"
+        projection = "nu"
+    "#};
+    if let Some(ver) = version {
+        let _ = writeln!(raw, r#"version = "{ver}""#);
+    }
+    if let Some(r) = rev {
+        let _ = writeln!(raw, r#"rev = "{r}""#);
+    }
+    let manifest = Manifest::parse(&raw).expect("floating pin must parse");
+    let pkg = manifest.packages.get("demo").expect("demo present");
+    assert_eq!(pkg.version.as_deref(), version);
+    assert_eq!(pkg.rev.as_deref(), rev);
 }

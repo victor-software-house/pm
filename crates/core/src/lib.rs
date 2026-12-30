@@ -56,7 +56,10 @@ pub mod source;
 pub use error::CoreError;
 pub use graph::{ResolvedGraph, ResolvedPackage, resolve_graph};
 pub use lock::{LOCKFILE_VERSION, LockDrift, LockedPackage, LockedSigner, Lockfile};
-pub use manifest::{LayoutMode, Manifest, PackageSpec, Settings, is_locked_git_rev};
+pub use manifest::{
+    LATEST_VERSION, LayoutMode, Manifest, PackageSpec, Settings, is_floating_packslip_version,
+    is_locked_git_rev,
+};
 pub use projection::{
     EnvMode, LayoutRule, Projection, ProjectionRegistry, ProjectionSpec, presets,
 };

@@ -4,7 +4,7 @@ expression: json
 ---
 {
   "bin": "pm",
-  "message": "invalid manifest project/pm.toml: package 'demo' has invalid pin: missing version",
+  "message": "invalid manifest project/pm.toml",
   "kind": "pm.core.invalid_pin",
   "causes": [
     "package 'demo' has invalid pin: missing version"

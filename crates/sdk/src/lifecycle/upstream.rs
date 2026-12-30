@@ -1,6 +1,6 @@
 //! Upstream checks and pin helpers for updates.
 
-use pm_core::{Lockfile, Manifest, PackageSource, ResolvedPackage};
+use pm_core::{Lockfile, Manifest, PackageSource, ResolvedPackage, is_floating_packslip_version};
 #[cfg(feature = "packslip")]
 use pm_fetch::is_newer_semver;
 use pm_fetch::{FetchContext, LatestVersion, MirrorConfig, PinPolicy};
@@ -25,6 +25,7 @@ pub(super) struct UpstreamCheck {
     pub(super) latest: String,
     pub(super) is_pinned: bool,
     pub(super) is_outdated: bool,
+    pub(super) is_floating: bool,
 }
 
 pub(super) fn pin_unselected_packages(
@@ -47,7 +48,7 @@ pub(super) fn pin_unselected_packages(
             spec.rev = Some(locked.version.clone());
         } else if spec.source.starts_with("oci:") {
             spec.source.clone_from(&locked.source);
-        } else if spec.version.is_none() {
+        } else if is_floating_packslip_version(spec.version.as_deref()) {
             spec.version = Some(locked.version.clone());
         }
     }
@@ -164,6 +165,11 @@ pub(super) fn check_upstream_versions(
                 (latest_ver, false, outdated)
             }
         };
+        let is_floating = match source_scheme {
+            SourceScheme::Packslip => is_floating_packslip_version(spec.version.as_deref()),
+            SourceScheme::Git => true,
+            SourceScheme::Oci => false,
+        };
         out.push(UpstreamCheck {
             key: key.clone(),
             source_scheme,
@@ -171,6 +177,7 @@ pub(super) fn check_upstream_versions(
             latest,
             is_pinned,
             is_outdated,
+            is_floating,
         });
     }
     Ok(out)

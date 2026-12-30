@@ -67,23 +67,23 @@ Run `pm describe <command> --json` or `pm <command> --help` for exact flags, def
 
 #### `pm add`
 
-| Key               | Type      | Required | Details                                                                          |
-| ----------------- | --------- | -------- | -------------------------------------------------------------------------------- |
-| `fingerprint`     | `string`  | no       | Keyless signer fingerprint pre-pin (`ps1_...`)                                   |
-| `global`          | `boolean` | no       | Target the global profile under `$XDG_CONFIG_HOME/pm/`; default: false           |
-| `local`           | `boolean` | no       | Materialize symlinks under `&lt;project-root>/.pm/` after adding; default: false |
-| `manifest`        | `string`  | no       | Explicit path to `pm.toml`                                                       |
-| `mount`           | `string`  | no       | Mount path under `&lt;root>/&lt;projection.dir>/`                                |
-| `name`            | `string`  | no       | Manifest key under `[packages.&lt;name>]` (inferred when omitted)                |
-| `no-strip-prefix` | `boolean` | no       | Keep the top-level archive folder instead of stripping it; default: false        |
-| `projection`      | `string`  | yes      | Target projection name (preset or `[projections.&lt;name>]`)                     |
-| `pubkey`          | `string`  | no       | Minisign public key pre-pin for `sigstore-key` bundles                           |
-| `quiet`           | `boolean` | no       | Suppress successful pretty output; default: false                                |
-| `resource`        | `string`  | no       | Explicit resource identity inside a `packslip:` bundle                           |
-| `rev`             | `string`  | no       | Git commit SHA or ref (for `git:` sources)                                       |
-| `source`          | `string`  | yes      | Upstream source (`packslip:...`, `oci:...`, or `git:...`)                        |
-| `subpath`         | `string`  | no       | Subpath inside the extracted store tree                                          |
-| `version`         | `string`  | no       | Pinned release version (required for `packslip:`)                                |
+| Key               | Type      | Required | Details                                                                            |
+| ----------------- | --------- | -------- | ---------------------------------------------------------------------------------- |
+| `fingerprint`     | `string`  | no       | Keyless signer fingerprint pre-pin (`ps1_...`)                                     |
+| `global`          | `boolean` | no       | Target the global profile under `$XDG_CONFIG_HOME/pm/`; default: false             |
+| `local`           | `boolean` | no       | Materialize symlinks under `&lt;project-root>/.pm/` after adding; default: false   |
+| `manifest`        | `string`  | no       | Explicit path to `pm.toml`                                                         |
+| `mount`           | `string`  | no       | Mount path under `&lt;root>/&lt;projection.dir>/`                                  |
+| `name`            | `string`  | no       | Manifest key under `[packages.&lt;name>]` (inferred when omitted)                  |
+| `no-strip-prefix` | `boolean` | no       | Keep the top-level archive folder instead of stripping it; default: false          |
+| `projection`      | `string`  | yes      | Target projection name (preset or `[projections.&lt;name>]`)                       |
+| `pubkey`          | `string`  | no       | Minisign public key pre-pin for `sigstore-key` bundles                             |
+| `quiet`           | `boolean` | no       | Suppress successful pretty output; default: false                                  |
+| `resource`        | `string`  | no       | Explicit resource identity inside a `packslip:` bundle                             |
+| `rev`             | `string`  | no       | Git commit SHA or ref for `git:` sources (resolves remote `HEAD` when omitted)     |
+| `source`          | `string`  | yes      | Upstream source (`packslip:...`, `oci:...`, or `git:...`)                          |
+| `subpath`         | `string`  | no       | Subpath inside the extracted store tree                                            |
+| `version`         | `string`  | no       | Release version for `packslip:` sources (resolves latest when omitted or `latest`) |
 
 #### `pm remove`
 

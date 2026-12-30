@@ -1104,7 +1104,7 @@ expression: __ctl_rendered
           "value_names": [
             "VERSION"
           ],
-          "help": "Pinned release version (required for `packslip:`)",
+          "help": "Release version for `packslip:` sources (resolves latest when omitted or `latest`)",
           "env": "PM_VERSION",
           "requirement": "optional",
           "scope": "local",
@@ -1117,7 +1117,7 @@ expression: __ctl_rendered
           "value_names": [
             "REV"
           ],
-          "help": "Git commit SHA or ref (for `git:` sources)",
+          "help": "Git commit SHA or ref for `git:` sources (resolves remote `HEAD` when omitted)",
           "env": "PM_REV",
           "requirement": "optional",
           "scope": "local",
@@ -1420,7 +1420,7 @@ expression: __ctl_rendered
             "x-ctl-flag": "--resource"
           },
           "rev": {
-            "description": "Git commit SHA or ref (for `git:` sources)",
+            "description": "Git commit SHA or ref for `git:` sources (resolves remote `HEAD` when omitted)",
             "type": "string",
             "x-ctl-flag": "--rev"
           },
@@ -1435,7 +1435,7 @@ expression: __ctl_rendered
             "x-ctl-flag": "--subpath"
           },
           "version": {
-            "description": "Pinned release version (required for `packslip:`)",
+            "description": "Release version for `packslip:` sources (resolves latest when omitted or `latest`)",
             "type": "string",
             "x-ctl-flag": "--version"
           }

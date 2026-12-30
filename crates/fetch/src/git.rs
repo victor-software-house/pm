@@ -64,10 +64,18 @@ impl SourceFetcher for GitFetcher {
                 reason: "expected a git: package source".to_owned(),
             });
         };
-        let rev = pkg.rev.as_deref().ok_or_else(|| FetchError::GitUnpinned {
-            url: url.clone(),
-            rev: String::new(),
-        })?;
+        let rev = match pkg.rev.as_deref().map(str::trim).filter(|r| !r.is_empty()) {
+            Some(explicit) => explicit,
+            None => match ctx.options.pin_policy {
+                PinPolicy::Locked => {
+                    return Err(FetchError::GitUnpinned {
+                        url: url.clone(),
+                        rev: String::new(),
+                    });
+                }
+                PinPolicy::AllowResolve => "HEAD",
+            },
+        };
         let fetched = fetch_git(
             ctx.store,
             url,
@@ -105,10 +113,13 @@ impl SourceFetcher for GitFetcher {
                 reason: "expected a git: package source".to_owned(),
             });
         };
-        let rev = pkg.rev.as_deref().map_or_default(str::trim);
-        if rev.is_empty() || is_valid_git_commit_sha(rev) {
-            return Ok(LatestVersion::Pinned);
-        }
+        let rev = match pkg.rev.as_deref().map(str::trim).filter(|r| !r.is_empty()) {
+            Some(explicit) if is_valid_git_commit_sha(explicit) => {
+                return Ok(LatestVersion::Pinned);
+            }
+            Some(explicit) => explicit,
+            None => "HEAD",
+        };
         let effective_url = ctx.options.mirror.rewrite(url);
         let sha = resolve_remote_ref(&effective_url, rev)?;
         Ok(LatestVersion::Resolved(sha))

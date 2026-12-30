@@ -371,7 +371,7 @@ pub fn update_packages(
     let results = check_upstream_versions(ctx, &manifest, lockfile.as_ref(), &selected, backend)?;
 
     let mut version_updates: BTreeMap<String, String> = BTreeMap::new();
-    let mut git_ref_changed = false;
+    let mut floating_changed = false;
     let mut rows = Vec::with_capacity(results.len());
 
     for item in results {
@@ -379,11 +379,14 @@ pub fn update_packages(
             UpdateStatus::Pinned
         } else if item.is_outdated {
             match item.source_scheme {
+                SourceScheme::Packslip if item.is_floating => {
+                    floating_changed = true;
+                }
                 SourceScheme::Packslip => {
                     version_updates.insert(item.key.clone(), item.latest.clone());
                 }
                 SourceScheme::Git => {
-                    git_ref_changed = true;
+                    floating_changed = true;
                 }
                 SourceScheme::Oci => {}
             }
@@ -415,7 +418,7 @@ pub fn update_packages(
         })
         .count();
 
-    if dry_run == DryRunMode::DryRun || (version_updates.is_empty() && !git_ref_changed) {
+    if dry_run == DryRunMode::DryRun || (version_updates.is_empty() && !floating_changed) {
         return Ok(UpdateOutcome {
             dry_run: dry_run == DryRunMode::DryRun,
             updated_count,

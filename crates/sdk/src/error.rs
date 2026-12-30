@@ -23,7 +23,7 @@ pub enum SdkError {
     #[error(transparent)]
     Input(#[from] Box<InputError>),
     /// Manifest at `path` failed domain validation.
-    #[error("invalid manifest {}: {source}", path.display())]
+    #[error("invalid manifest {}", path.display())]
     InvalidManifest {
         /// Path to the manifest that failed validation.
         path: PathBuf,

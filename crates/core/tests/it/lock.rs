@@ -143,4 +143,59 @@ fn detects_manifest_drift_and_unpinned_sources() {
             .iter()
             .any(|d| d.package == "alpha" && d.reason.contains("40-hex"))
     );
+
+    let floating_latest = Manifest::parse(indoc! {r#"
+        [packages.zeta]
+        source = "packslip:github.com/example/zeta"
+        version = "latest"
+        projection = "nu"
+        mount = "zeta"
+        resource = "nu-module/zeta"
+    "#})
+    .expect("version = latest parses unlocked");
+    let latest_drifts = lock
+        .verify_matches_manifest(&floating_latest)
+        .expect_err("version = latest must fail under --locked");
+    assert_eq!(latest_drifts.len(), 1);
+    assert_eq!(
+        latest_drifts[0].reason,
+        "packslip source must pin a concrete 'version' under --locked"
+    );
+
+    let omitted_version = Manifest::parse(indoc! {r#"
+        [packages.zeta]
+        source = "packslip:github.com/example/zeta"
+        projection = "nu"
+        mount = "zeta"
+        resource = "nu-module/zeta"
+    "#})
+    .expect("omitted packslip version parses unlocked");
+    let omitted_drifts = lock
+        .verify_matches_manifest(&omitted_version)
+        .expect_err("omitted version must fail under --locked");
+    assert_eq!(omitted_drifts.len(), 1);
+    assert_eq!(
+        omitted_drifts[0].reason,
+        "packslip source must pin a concrete 'version' under --locked"
+    );
+
+    let omitted_rev = Manifest::parse(indoc! {r#"
+        [packages.alpha]
+        source = "git:https://github.com/example/alpha.git"
+        projection = "assets"
+        subpath = "data"
+        strip_prefix = false
+    "#})
+    .expect("omitted git rev parses unlocked");
+    let omitted_git_drifts = lock
+        .verify_matches_manifest(&omitted_rev)
+        .expect_err("omitted git rev must fail under --locked");
+    let alpha_drift = omitted_git_drifts
+        .iter()
+        .find(|d| d.package == "alpha")
+        .expect("alpha drift present");
+    assert_eq!(
+        alpha_drift.reason,
+        "git source must pin a 40-hex commit SHA under --locked"
+    );
 }
