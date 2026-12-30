@@ -28,33 +28,6 @@ pub(super) struct UpstreamCheck {
     pub(super) is_floating: bool,
 }
 
-pub(super) fn pin_unselected_packages(
-    manifest: &Manifest,
-    lockfile: Option<&Lockfile>,
-    selected: &[String],
-) -> Manifest {
-    let Some(lock) = lockfile else {
-        return manifest.clone();
-    };
-    let mut pinned = manifest.clone();
-    for (key, spec) in &mut pinned.packages {
-        if selected.iter().any(|item| item == key) {
-            continue;
-        }
-        let Some(locked) = lock.packages.get(key) else {
-            continue;
-        };
-        if spec.source.starts_with("git:") {
-            spec.rev = Some(locked.version.clone());
-        } else if spec.source.starts_with("oci:") {
-            spec.source.clone_from(&locked.source);
-        } else if is_floating_packslip_version(spec.version.as_deref()) {
-            spec.version = Some(locked.version.clone());
-        }
-    }
-    pinned
-}
-
 pub(super) fn select_packages(
     manifest: &Manifest,
     requested: &[String],

@@ -6,7 +6,7 @@ mod tests;
 mod upstream;
 
 use std::{
-    collections::BTreeMap,
+    collections::{BTreeMap, BTreeSet},
     env, fs,
     io::ErrorKind,
     path::{Path, PathBuf},
@@ -18,9 +18,7 @@ use pm_core::{LayoutMode, Manifest};
 use serde::Serialize;
 
 pub use self::check::check_workspace;
-use self::upstream::{
-    SourceScheme, check_upstream_versions, pin_unselected_packages, select_packages,
-};
+use self::upstream::{SourceScheme, check_upstream_versions, select_packages};
 use crate::{
     context::{
         LockMode, OfflineMode, PlacementChoice, ProfileTarget, ProjectContext,
@@ -31,7 +29,7 @@ use crate::{
         stage_remove_package, stage_update_versions, write_text_atomic,
     },
     error::SdkError,
-    workspace::{SyncOutcome, WorkspaceBackend, sync_workspace},
+    workspace::{LockRefreshPolicy, SyncOutcome, WorkspaceBackend, sync_workspace_with_policy},
 };
 
 /// Whether an existing manifest may be overwritten by [`init_manifest`].
@@ -279,13 +277,32 @@ pub fn commit_manifest_change(
     offline: OfflineMode,
     backend: &dyn WorkspaceBackend,
 ) -> Result<SyncOutcome, SdkError> {
+    commit_manifest_change_with_policy(
+        ctx,
+        staged,
+        placement,
+        offline,
+        LockRefreshPolicy::RefreshAll,
+        backend,
+    )
+}
+
+fn commit_manifest_change_with_policy(
+    ctx: &ProjectContext,
+    staged: &StagedManifest,
+    placement: PlacementChoice,
+    offline: OfflineMode,
+    refresh_policy: LockRefreshPolicy<'_>,
+    backend: &dyn WorkspaceBackend,
+) -> Result<SyncOutcome, SdkError> {
     let prior_lock = read_prior_lock(&ctx.lock_path);
-    let outcome = match sync_workspace(
+    let outcome = match sync_workspace_with_policy(
         ctx,
         &staged.manifest,
         LockMode::Unlocked,
         offline,
         placement,
+        refresh_policy,
         backend,
     ) {
         Ok(outcome) => outcome,
@@ -371,7 +388,7 @@ pub fn update_packages(
     let results = check_upstream_versions(ctx, &manifest, lockfile.as_ref(), &selected, backend)?;
 
     let mut version_updates: BTreeMap<String, String> = BTreeMap::new();
-    let mut refresh: Vec<String> = Vec::with_capacity(results.len());
+    let mut refresh: BTreeSet<String> = BTreeSet::new();
     let mut floating_changed = false;
     let mut rows = Vec::with_capacity(results.len());
 
@@ -379,7 +396,7 @@ pub fn update_packages(
         let status = if item.is_pinned {
             UpdateStatus::Pinned
         } else if item.is_outdated {
-            refresh.push(item.key.clone());
+            refresh.insert(item.key.clone());
             match item.source_scheme {
                 SourceScheme::Packslip if item.is_floating => {
                     floating_changed = true;
@@ -428,23 +445,27 @@ pub fn update_packages(
         });
     }
 
+    let refresh_policy = LockRefreshPolicy::PreserveExcept(&refresh);
     if version_updates.is_empty() {
-        let sync_manifest = pin_unselected_packages(&manifest, lockfile.as_ref(), &refresh);
-        let _ = sync_workspace(
+        let _ = sync_workspace_with_policy(
             ctx,
-            &sync_manifest,
+            &manifest,
             LockMode::Unlocked,
             offline,
             placement,
+            refresh_policy,
             backend,
         )?;
     } else {
         let staged = stage_update_versions(&ctx.manifest_path, &version_updates)?;
-        let sync_staged = StagedManifest {
-            manifest: pin_unselected_packages(&staged.manifest, lockfile.as_ref(), &refresh),
-            rendered: staged.rendered,
-        };
-        let _ = commit_manifest_change(ctx, &sync_staged, placement, offline, backend)?;
+        let _ = commit_manifest_change_with_policy(
+            ctx,
+            &staged,
+            placement,
+            offline,
+            refresh_policy,
+            backend,
+        )?;
     }
 
     Ok(UpdateOutcome {

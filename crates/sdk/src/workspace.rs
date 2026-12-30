@@ -6,10 +6,17 @@ mod tests;
 
 #[cfg(feature = "http")]
 use std::cell::OnceCell;
-use std::{collections::BTreeMap, path::PathBuf};
+use std::{
+    borrow::Cow,
+    collections::{BTreeMap, BTreeSet},
+    path::PathBuf,
+};
 
 use bok::{Builder, EnumStr};
-use pm_core::{CoreError, LockedPackage, Lockfile, Manifest, ProjectionRegistry, resolve_graph};
+use pm_core::{
+    CoreError, LockedPackage, Lockfile, Manifest, PackageSource, ProjectionRegistry,
+    ResolvedPackage, is_floating_packslip_version, resolve_graph,
+};
 use pm_fetch::{FetchContext, HttpTransport, MirrorConfig, PinPolicy, SourceFetcher};
 #[cfg(feature = "http")]
 use pm_fetch::{FetchEngine, ReqwestTransport};
@@ -193,6 +200,61 @@ pub enum PathQuery<'a> {
     Package(&'a str),
 }
 
+/// Controls which packages keep their prior lockfile pin during unlocked
+/// resolution.
+#[derive(Debug, Clone, Copy)]
+pub(crate) enum LockRefreshPolicy<'a> {
+    /// Re-resolve every package from the manifest.
+    RefreshAll,
+    /// Re-resolve only packages in the set; preserve existing lockfile pins
+    /// for all other packages after graph deduplication.
+    PreserveExcept(&'a BTreeSet<String>),
+}
+
+pub(crate) fn apply_locked_pin<'a>(
+    pkg: &'a ResolvedPackage,
+    locked: &LockedPackage,
+) -> Cow<'a, ResolvedPackage> {
+    match &pkg.source {
+        PackageSource::Git { url: _ } => {
+            let mut pinned = pkg.clone();
+            pinned.rev = Some(locked.version.clone());
+            Cow::Owned(pinned)
+        }
+        PackageSource::Oci {
+            reference: _,
+            digest: _,
+        } => PackageSource::parse(&pkg.key, &locked.source).map_or(Cow::Borrowed(pkg), |source| {
+            let mut pinned = pkg.clone();
+            pinned.raw_source = source.as_canonical_string();
+            pinned.source = source;
+            Cow::Owned(pinned)
+        }),
+        PackageSource::Packslip { project: _ }
+            if is_floating_packslip_version(pkg.version.as_deref()) =>
+        {
+            let mut pinned = pkg.clone();
+            pinned.version = Some(locked.version.clone());
+            Cow::Owned(pinned)
+        }
+        PackageSource::Packslip { project: _ } => Cow::Borrowed(pkg),
+    }
+}
+
+fn resolve_fetch_target<'a>(
+    pkg: &'a ResolvedPackage,
+    prev: Option<&LockedPackage>,
+    refresh_policy: LockRefreshPolicy<'_>,
+) -> Cow<'a, ResolvedPackage> {
+    match refresh_policy {
+        LockRefreshPolicy::RefreshAll => Cow::Borrowed(pkg),
+        LockRefreshPolicy::PreserveExcept(refresh) => match prev {
+            Some(locked) if !refresh.contains(&pkg.key) => apply_locked_pin(pkg, locked),
+            Some(_) | None => Cow::Borrowed(pkg),
+        },
+    }
+}
+
 /// Resolves `manifest`, fetches trees, and writes `pm.lock`.
 ///
 /// # Errors
@@ -203,6 +265,22 @@ pub fn lock_workspace(
     ctx: &ProjectContext,
     manifest: &Manifest,
     offline: OfflineMode,
+    backend: &dyn WorkspaceBackend,
+) -> Result<LockOutcome, SdkError> {
+    lock_workspace_with_policy(
+        ctx,
+        manifest,
+        offline,
+        LockRefreshPolicy::RefreshAll,
+        backend,
+    )
+}
+
+pub(crate) fn lock_workspace_with_policy(
+    ctx: &ProjectContext,
+    manifest: &Manifest,
+    offline: OfflineMode,
+    refresh_policy: LockRefreshPolicy<'_>,
     backend: &dyn WorkspaceBackend,
 ) -> Result<LockOutcome, SdkError> {
     if offline == OfflineMode::Offline {
@@ -236,7 +314,8 @@ pub fn lock_workspace(
         let prev = previous_lock
             .as_ref()
             .and_then(|lock| lock.packages.get(&pkg.key));
-        match fetcher.fetch(pkg, prev, &fetch_ctx) {
+        let fetch_pkg = resolve_fetch_target(pkg, prev, refresh_policy);
+        match fetcher.fetch(fetch_pkg.as_ref(), prev, &fetch_ctx) {
             Ok(outcome) => {
                 match outcome.stored.outcome {
                     CommitOutcome::Created => {
@@ -304,12 +383,33 @@ pub fn sync_workspace(
     placement_choice: PlacementChoice,
     backend: &dyn WorkspaceBackend,
 ) -> Result<SyncOutcome, SdkError> {
+    sync_workspace_with_policy(
+        ctx,
+        manifest,
+        lock_mode,
+        offline,
+        placement_choice,
+        LockRefreshPolicy::RefreshAll,
+        backend,
+    )
+}
+
+pub(crate) fn sync_workspace_with_policy(
+    ctx: &ProjectContext,
+    manifest: &Manifest,
+    lock_mode: LockMode,
+    offline: OfflineMode,
+    placement_choice: PlacementChoice,
+    refresh_policy: LockRefreshPolicy<'_>,
+    backend: &dyn WorkspaceBackend,
+) -> Result<SyncOutcome, SdkError> {
     let (lockfile, projections, fetched_count) = match (lock_mode, offline) {
         (LockMode::Locked, _) | (LockMode::Unlocked, OfflineMode::Offline) => {
             sync_from_existing_lock(ctx, manifest, offline, backend)?
         }
         (LockMode::Unlocked, OfflineMode::Online) => {
-            let locked = lock_workspace(ctx, manifest, offline, backend)?;
+            let locked =
+                lock_workspace_with_policy(ctx, manifest, offline, refresh_policy, backend)?;
             (locked.lockfile, locked.projections, locked.fetched_count)
         }
     };

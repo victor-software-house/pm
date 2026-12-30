@@ -5,7 +5,8 @@ use std::{collections::BTreeMap, fs, path::PathBuf};
 use ctl_fixture::suite;
 use indoc::indoc;
 use pm_core::{
-    LockedPackage, LockedSigner, Lockfile, Manifest, PackageSpec, ResolvedPackage, Settings,
+    LockedPackage, LockedSigner, Lockfile, Manifest, PackageSource, PackageSpec,
+    ProjectionRegistry, ResolvedPackage, Settings,
 };
 use pm_fetch::{
     FetchContext, FetchError, FetchedPackage, HttpResponse, HttpTransport, LatestVersion,
@@ -15,12 +16,12 @@ use pm_store::{FsStore, StorePaths, TreeStore};
 
 use super::{
     DryRunMode, UpdateStatus, update_packages,
-    upstream::{UpstreamCheck, check_upstream_versions, pin_unselected_packages, select_packages},
+    upstream::{UpstreamCheck, check_upstream_versions, select_packages},
 };
 use crate::{
     context::{OfflineMode, PlacementChoice, ProjectContext},
     error::SdkError,
-    workspace::WorkspaceBackend,
+    workspace::{WorkspaceBackend, apply_locked_pin},
 };
 
 fn pkg_spec(
@@ -62,108 +63,91 @@ fn locked_entry(source: String, version: String, tree: &str) -> LockedPackage {
     }
 }
 
+fn resolved_pkg(
+    key: &str,
+    raw_source: &str,
+    version: Option<&str>,
+    rev: Option<&str>,
+) -> ResolvedPackage {
+    let source = PackageSource::parse(key, raw_source).expect("parse source");
+    let projection = ProjectionRegistry::with_builtins()
+        .get("nu")
+        .expect("builtin nu projection")
+        .clone();
+    ResolvedPackage::builder()
+        .key(key.to_owned())
+        .raw_source(source.as_canonical_string())
+        .source(source)
+        .maybe_version(version.map(str::to_owned))
+        .maybe_rev(rev.map(str::to_owned))
+        .projection(projection)
+        .mount(key.to_owned())
+        .build()
+}
+
 #[test]
-fn pins_unselected_git_oci_and_unversioned_packslip_packages() {
+fn apply_locked_pin_preserves_git_oci_and_floating_packslip_only() {
     let sha = "a".repeat(40);
     let digest = format!("sha256:{}", "b".repeat(64));
     let tree = "c".repeat(64);
-    let packages = BTreeMap::from([
-        (
-            "sel".to_owned(),
-            pkg_spec(
-                "git:https://github.com/org/sel.git",
-                None,
-                Some("main"),
-                "nu",
-            ),
-        ),
-        (
-            "gitpkg".to_owned(),
-            pkg_spec(
-                "git:https://github.com/org/gitpkg.git",
-                None,
-                Some("main"),
-                "nu",
-            ),
-        ),
-        (
-            "ocipkg".to_owned(),
-            pkg_spec("oci:ghcr.io/org/ocipkg:latest", None, None, "assets"),
-        ),
-        (
-            "pspkg".to_owned(),
-            pkg_spec("packslip:github.com/org/pspkg", None, None, "nu"),
-        ),
-        (
-            "pslatest".to_owned(),
-            pkg_spec(
-                "packslip:github.com/org/pslatest",
-                Some("latest"),
-                None,
-                "nu",
-            ),
-        ),
-    ]);
-    let manifest = Manifest {
-        settings: Settings::default(),
-        projections: BTreeMap::new(),
-        packages,
-    };
-    let mut lock = Lockfile::new();
-    lock.packages = BTreeMap::from([
-        (
-            "sel".to_owned(),
-            locked_entry(
-                "git:https://github.com/org/sel.git".to_owned(),
-                sha.clone(),
-                &tree,
-            ),
-        ),
-        (
-            "gitpkg".to_owned(),
-            locked_entry(
-                "git:https://github.com/org/gitpkg.git".to_owned(),
-                sha.clone(),
-                &tree,
-            ),
-        ),
-        (
-            "ocipkg".to_owned(),
-            locked_entry(
-                format!("oci:ghcr.io/org/ocipkg@{digest}"),
-                digest.clone(),
-                &tree,
-            ),
-        ),
-        (
-            "pspkg".to_owned(),
-            locked_entry(
-                "packslip:github.com/org/pspkg".to_owned(),
-                "1.2.3".to_owned(),
-                &tree,
-            ),
-        ),
-        (
-            "pslatest".to_owned(),
-            locked_entry(
-                "packslip:github.com/org/pslatest".to_owned(),
-                "2.3.4".to_owned(),
-                &tree,
-            ),
-        ),
-    ]);
 
-    let pinned = pin_unselected_packages(&manifest, Some(&lock), &["sel".to_owned()]);
-    assert_eq!(pinned.packages["sel"].rev.as_deref(), Some("main"));
-    assert_eq!(pinned.packages["gitpkg"].rev.as_deref(), Some(sha.as_str()));
+    let git_pkg = resolved_pkg(
+        "gitpkg",
+        "git:https://github.com/org/gitpkg.git",
+        None,
+        Some("main"),
+    );
+    let git_locked = locked_entry(git_pkg.raw_source.clone(), sha.clone(), &tree);
     assert_eq!(
-        pinned.packages["ocipkg"].source,
+        apply_locked_pin(&git_pkg, &git_locked).rev.as_deref(),
+        Some(sha.as_str())
+    );
+
+    let oci_pkg = resolved_pkg("ocipkg", "oci:ghcr.io/org/ocipkg:latest", None, None);
+    let oci_locked = locked_entry(
+        format!("oci:ghcr.io/org/ocipkg@{digest}"),
+        digest.clone(),
+        &tree,
+    );
+    assert_eq!(
+        apply_locked_pin(&oci_pkg, &oci_locked).raw_source,
         format!("oci:ghcr.io/org/ocipkg@{digest}")
     );
-    assert_eq!(pinned.packages["pspkg"].version.as_deref(), Some("1.2.3"));
+
+    let ps_omitted = resolved_pkg("pspkg", "packslip:github.com/org/pspkg", None, None);
+    let ps_locked = locked_entry(ps_omitted.raw_source.clone(), "1.2.3".to_owned(), &tree);
     assert_eq!(
-        pinned.packages["pslatest"].version.as_deref(),
+        apply_locked_pin(&ps_omitted, &ps_locked).version.as_deref(),
+        Some("1.2.3")
+    );
+
+    let ps_latest = resolved_pkg(
+        "pslatest",
+        "packslip:github.com/org/pslatest",
+        Some("latest"),
+        None,
+    );
+    let ps_latest_locked = locked_entry(ps_latest.raw_source.clone(), "2.3.4".to_owned(), &tree);
+    assert_eq!(
+        apply_locked_pin(&ps_latest, &ps_latest_locked)
+            .version
+            .as_deref(),
         Some("2.3.4")
+    );
+
+    let ps_concrete = resolved_pkg(
+        "pspin",
+        "packslip:github.com/org/pspin",
+        Some("3.0.0"),
+        None,
+    );
+    let ps_concrete_locked =
+        locked_entry(ps_concrete.raw_source.clone(), "1.0.0".to_owned(), &tree);
+    assert_eq!(
+        apply_locked_pin(&ps_concrete, &ps_concrete_locked)
+            .version
+            .as_deref(),
+        Some("3.0.0")
     );
 }
 
@@ -303,6 +287,18 @@ struct FloatingBackend {
     store: FsStore,
     http: MockHttp,
     source_dir: PathBuf,
+    per_package_dirs: BTreeMap<String, PathBuf>,
+}
+
+impl FloatingBackend {
+    fn new(store: FsStore, source_dir: PathBuf) -> Self {
+        Self {
+            store,
+            http: MockHttp,
+            source_dir,
+            per_package_dirs: BTreeMap::new(),
+        }
+    }
 }
 
 impl SourceFetcher for FloatingBackend {
@@ -312,7 +308,11 @@ impl SourceFetcher for FloatingBackend {
         _prev: Option<&LockedPackage>,
         _ctx: &FetchContext<'_>,
     ) -> Result<FetchedPackage, FetchError> {
-        let stored = self.store.ingest_directory(&self.source_dir)?;
+        let dir = self
+            .per_package_dirs
+            .get(&pkg.key)
+            .unwrap_or(&self.source_dir);
+        let stored = self.store.ingest_directory(dir)?;
         let version = match (pkg.key.as_str(), pkg.version.as_deref()) {
             (_, Some(ver)) if ver != "latest" => ver.to_owned(),
             ("ps_held", _) => "1.9.5".to_owned(),
@@ -392,11 +392,7 @@ fn update_packages_keeps_floating_packslip_in_manifest_and_updates_lock() {
         project_root: proj,
         paths: paths.clone(),
     };
-    let backend = FloatingBackend {
-        store: FsStore::new(paths),
-        http: MockHttp,
-        source_dir,
-    };
+    let backend = FloatingBackend::new(FsStore::new(paths), source_dir);
 
     let outcome = update_packages(
         &ctx,
@@ -422,6 +418,29 @@ fn update_packages_keeps_floating_packslip_in_manifest_and_updates_lock() {
     assert_eq!(lock_after.packages["ps_float"].version, "2.0.0");
 }
 
+fn locked_packslip(name: &str, version: &str) -> LockedPackage {
+    LockedPackage {
+        signer: Some(LockedSigner {
+            scheme: "sigstore-key".to_owned(),
+            issuer: None,
+            key_id: "0000".to_owned(),
+            pin_workflow: false,
+            repository_id: None,
+            signed_project: Some(format!("github.com/org/{name}")),
+            fingerprint: None,
+            attested_by: Some("test".to_owned()),
+            list_sequence: None,
+        }),
+        archive_sha256: Some("a".repeat(64)),
+        mount: name.to_owned(),
+        ..locked_entry(
+            format!("packslip:github.com/org/{name}"),
+            version.to_owned(),
+            &"c".repeat(64),
+        )
+    }
+}
+
 #[test]
 fn update_packages_never_downgrades_non_outdated_floating_packslip() {
     let suite = suite!();
@@ -443,45 +462,11 @@ fn update_packages_never_downgrades_non_outdated_floating_packslip() {
             projection = "nu"
         "#},
     );
-    let tree = "c".repeat(64);
-    let signer = |name: &str| LockedSigner {
-        scheme: "sigstore-key".to_owned(),
-        issuer: None,
-        key_id: "0000".to_owned(),
-        pin_workflow: false,
-        repository_id: None,
-        signed_project: Some(format!("github.com/org/{name}")),
-        fingerprint: None,
-        attested_by: Some("test".to_owned()),
-        list_sequence: None,
-    };
     let mut initial_lock = Lockfile::new();
-    initial_lock.packages.insert(
-        "ps_float".to_owned(),
-        LockedPackage {
-            signer: Some(signer("ps_float")),
-            archive_sha256: Some("a".repeat(64)),
-            mount: "ps_float".to_owned(),
-            ..locked_entry(
-                "packslip:github.com/org/ps_float".to_owned(),
-                "1.0.0".to_owned(),
-                &tree,
-            )
-        },
-    );
-    initial_lock.packages.insert(
-        "ps_held".to_owned(),
-        LockedPackage {
-            signer: Some(signer("ps_held")),
-            archive_sha256: Some("a".repeat(64)),
-            mount: "ps_held".to_owned(),
-            ..locked_entry(
-                "packslip:github.com/org/ps_held".to_owned(),
-                "2.0.0".to_owned(),
-                &tree,
-            )
-        },
-    );
+    initial_lock.packages = BTreeMap::from([
+        ("ps_float".to_owned(), locked_packslip("ps_float", "1.0.0")),
+        ("ps_held".to_owned(), locked_packslip("ps_held", "2.0.0")),
+    ]);
     root.file(
         "proj/pm.lock",
         initial_lock.to_toml_string().expect("serialize lock"),
@@ -498,11 +483,7 @@ fn update_packages_never_downgrades_non_outdated_floating_packslip() {
         project_root: proj,
         paths: paths.clone(),
     };
-    let backend = FloatingBackend {
-        store: FsStore::new(paths),
-        http: MockHttp,
-        source_dir,
-    };
+    let backend = FloatingBackend::new(FsStore::new(paths), source_dir);
 
     let outcome = update_packages(
         &ctx,
@@ -519,4 +500,85 @@ fn update_packages_never_downgrades_non_outdated_floating_packslip() {
         .expect("parse pm.lock");
     assert_eq!(lock_after.packages["ps_float"].version, "2.0.0");
     assert_eq!(lock_after.packages["ps_held"].version, "2.0.0");
+}
+
+#[test]
+fn update_packages_deduplicates_nested_floating_dep_when_preserving_locked_pin() {
+    let suite = suite!();
+    let root = suite.scenario("nested-floating-pin");
+    let proj = root.dir("proj");
+    let held_dir = root.dir("held-src");
+    let parent_dir = root.dir("parent-src");
+    root.file("held-src/mod.nu", "export def held [] { 2 }\n");
+    root.file("parent-src/mod.nu", "export def parent [] { 2 }\n");
+    root.file(
+        "parent-src/pm.toml",
+        indoc! {r#"
+            [packages.ps_held]
+            source = "packslip:github.com/org/ps_held"
+            projection = "nu"
+        "#},
+    );
+    root.file(
+        "proj/pm.toml",
+        indoc! {r#"
+            [packages.ps_concrete]
+            source = "packslip:github.com/org/ps_concrete"
+            version = "1.0.0"
+            projection = "nu"
+
+            [packages.ps_held]
+            source = "packslip:github.com/org/ps_held"
+            version = "latest"
+            projection = "nu"
+        "#},
+    );
+    let mut initial_lock = Lockfile::new();
+    initial_lock.packages = BTreeMap::from([
+        (
+            "ps_concrete".to_owned(),
+            locked_packslip("ps_concrete", "1.0.0"),
+        ),
+        ("ps_held".to_owned(), locked_packslip("ps_held", "2.0.0")),
+    ]);
+    root.file(
+        "proj/pm.lock",
+        initial_lock.to_toml_string().expect("serialize lock"),
+    );
+
+    let paths = StorePaths::from_roots(
+        &root.join("data"),
+        &root.join("state"),
+        &root.join("config"),
+    );
+    let ctx = ProjectContext {
+        manifest_path: proj.join("pm.toml"),
+        lock_path: proj.join("pm.lock"),
+        project_root: proj,
+        paths: paths.clone(),
+    };
+    let mut backend = FloatingBackend::new(FsStore::new(paths), held_dir);
+    backend
+        .per_package_dirs
+        .insert("ps_concrete".to_owned(), parent_dir);
+
+    let outcome = update_packages(
+        &ctx,
+        &[],
+        DryRunMode::Apply,
+        PlacementChoice::ForceLocal,
+        OfflineMode::Online,
+        &backend,
+    )
+    .expect("update deduplicates nested floating dep without conflict");
+    assert_eq!(outcome.updated_count, 1);
+
+    let lock_after = Lockfile::parse(&fs::read_to_string(&ctx.lock_path).expect("read pm.lock"))
+        .expect("parse pm.lock");
+    assert_eq!(lock_after.packages["ps_concrete"].version, "2.0.0");
+    assert_eq!(lock_after.packages["ps_held"].version, "2.0.0");
+    assert_eq!(
+        lock_after.packages["ps_concrete"].dependencies,
+        vec!["ps_held".to_owned()]
+    );
 }
