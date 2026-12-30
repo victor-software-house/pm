@@ -1,8 +1,5 @@
 ---
-"pm-core": patch
-"pm-fetch": patch
-"pm-sdk": patch
-"pm-cli": patch
+"pm": patch
 ---
 
 Allow `version = "latest"` or no `version` on `packslip:` entries and no `rev` on `git:` entries.
