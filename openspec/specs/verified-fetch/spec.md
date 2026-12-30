@@ -57,12 +57,12 @@ It SHALL support `archive`, `asset`, and `repo` sources and reject `exec` resour
 ### Requirement: Minimal defaults and opt-in source backend features
 
 `pm-fetch` SHALL set `default = []` and expose strictly additive features `http`, `packslip`, `tuf-root`, `oci`, `git`, and `all-sources`.
-`FetchEngine` SHALL return `FetchError::UnsupportedSource` when a manifest selects a source whose backend feature is disabled.
+`FetchEngine` SHALL return `FetchError::BackendDisabled` when a manifest selects a source whose backend feature is disabled.
 
 #### Scenario: Disabled backend reports missing feature cleanly
 
 - **WHEN** `pm-fetch` is built with only `packslip` and `http` and asked to fetch an `oci:` package
-- **THEN** `FetchEngine` returns `FetchError::UnsupportedSource` naming the `oci` feature
+- **THEN** `FetchEngine` returns `FetchError::BackendDisabled` naming the `oci` scheme
 
 ### Requirement: Typestate request builders via bok
 
