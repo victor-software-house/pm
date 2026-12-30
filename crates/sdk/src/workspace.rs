@@ -249,11 +249,12 @@ pub fn lock_workspace(
                 Ok(nested)
             }
             Err(err) => {
-                fetch_failure = Some(SdkError::runtime(err.to_string()));
+                let reason = err.to_string();
+                fetch_failure = Some(SdkError::Fetch(err));
                 Err(CoreError::InvalidSource {
                     package: pkg.key.clone(),
                     source_spec: pkg.raw_source.clone(),
-                    reason: err.to_string(),
+                    reason,
                 })
             }
         }
@@ -262,7 +263,7 @@ pub fn lock_workspace(
     if let Some(err) = fetch_failure {
         return Err(err);
     }
-    let graph = graph_result.map_err(|err| SdkError::usage(err.to_string()))?;
+    let graph = graph_result?;
 
     let mut lockfile = Lockfile::new();
     for (key, pkg) in &graph.packages {
@@ -315,8 +316,7 @@ pub fn sync_workspace(
 
     let mounts = build_projection_mounts(&lockfile, &projections)?;
     let placement = ctx.placement(manifest, placement_choice);
-    let root = materialize_root(&ctx.paths, &placement, &mounts)
-        .map_err(|err| SdkError::runtime(format!("failed to materialize symlink root: {err}")))?;
+    let root = materialize_root(&ctx.paths, &placement, &mounts)?;
 
     Ok(SyncOutcome {
         lockfile,
@@ -337,8 +337,7 @@ pub fn inspect_active_mounts(
     placement_choice: PlacementChoice,
 ) -> Result<(PathBuf, Vec<ProjectionMount>, ProjectionRegistry), SdkError> {
     let placement = ctx.placement(manifest, placement_choice);
-    let root_dir = resolve_root_path(&ctx.paths, &placement)
-        .map_err(|err| SdkError::runtime(format!("failed to resolve root path: {err}")))?;
+    let root_dir = resolve_root_path(&ctx.paths, &placement)?;
     let lockfile = load_optional_lockfile(&ctx.lock_path)?;
     if let Some(lock) = lockfile {
         let projections = collect_projections_from_store(&ctx.paths, manifest, &lock)?;
@@ -346,9 +345,7 @@ pub fn inspect_active_mounts(
         return Ok((root_dir, mounts, projections));
     }
 
-    let projections = manifest
-        .projection_registry()
-        .map_err(|err| SdkError::usage(err.to_string()))?;
+    let projections = manifest.projection_registry()?;
     let mut mounts = Vec::new();
     for (key, spec) in &manifest.packages {
         let proj = projections.get(&spec.projection).cloned().ok_or_else(|| {

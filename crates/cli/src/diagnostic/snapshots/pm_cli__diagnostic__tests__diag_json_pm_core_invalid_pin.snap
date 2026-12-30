@@ -1,0 +1,9 @@
+---
+source: crates/cli/src/diagnostic/tests.rs
+expression: json
+---
+{
+  "bin": "pm",
+  "message": "package 'demo' has invalid pin: missing version",
+  "kind": "pm.core.invalid_pin"
+}

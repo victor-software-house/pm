@@ -1,0 +1,12 @@
+---
+source: crates/cli/src/diagnostic/tests.rs
+expression: json
+---
+{
+  "bin": "pm",
+  "message": "I/O error at '/tmp/pack.tgz': permission denied",
+  "kind": "pm.fetch.io",
+  "causes": [
+    "permission denied"
+  ]
+}

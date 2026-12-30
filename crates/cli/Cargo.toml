@@ -25,6 +25,10 @@ ctl-core = { workspace = true, features = [
   "app",
   "completion",
   "describe",
+  "diagnostics",
+  "input-json",
+  "input-toml",
+  "input-yaml",
   "skill",
   "usage",
 ] }
@@ -32,6 +36,7 @@ pm-core.workspace = true
 pm-sdk = { workspace = true, features = ["full"] }
 pm-store.workspace = true
 serde.workspace = true
+thiserror.workspace = true
 
 [target.'cfg(target_env = "musl")'.dependencies]
 mimalloc.workspace = true

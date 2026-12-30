@@ -1,0 +1,7 @@
+---
+source: crates/cli/src/diagnostic/tests.rs
+expression: plain
+---
+error[pm.fetch.digest_mismatch]: sha256 mismatch for 'pack.tar.gz': expected 1111, found 2222
+ │
+ ╰ help: retry the download or verify the upstream release was not altered

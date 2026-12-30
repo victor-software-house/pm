@@ -1,0 +1,9 @@
+---
+source: crates/cli/src/diagnostic/tests.rs
+expression: json
+---
+{
+  "bin": "pm",
+  "message": "store hash mismatch for '/store/abcd': expected aaaa, found bbbb",
+  "kind": "pm.store.hash_mismatch"
+}

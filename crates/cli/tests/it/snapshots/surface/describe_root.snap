@@ -1,6 +1,5 @@
 ---
 source: crates/cli/tests/it/surface.rs
-assertion_line: 7
 expression: __ctl_rendered
 ---
 {
@@ -538,14 +537,14 @@ expression: __ctl_rendered
       },
       "errors": [
         {
-          "kind": "usage",
+          "kind": "pm.usage",
           "exit_code": 2,
-          "description": "Invalid CLI arguments or pm.toml manifest"
+          "description": "Invalid CLI arguments, manifest, or pin (also pm.manifest.* and pm.core.*)"
         },
         {
-          "kind": "runtime",
+          "kind": "pm.runtime",
           "exit_code": 1,
-          "description": "Verification, fetch, lock, or store failure"
+          "description": "Verification, fetch, lock, or store failure (also pm.fetch.* and pm.store.*)"
         }
       ],
       "examples": [],
@@ -740,14 +739,14 @@ expression: __ctl_rendered
       },
       "errors": [
         {
-          "kind": "usage",
+          "kind": "pm.usage",
           "exit_code": 2,
-          "description": "Invalid CLI arguments or pm.toml manifest"
+          "description": "Invalid CLI arguments, manifest, or pin (also pm.manifest.* and pm.core.*)"
         },
         {
-          "kind": "runtime",
+          "kind": "pm.runtime",
           "exit_code": 1,
-          "description": "Verification, fetch, lock, or store failure"
+          "description": "Verification, fetch, lock, or store failure (also pm.fetch.* and pm.store.*)"
         }
       ],
       "examples": [],
@@ -1032,14 +1031,14 @@ expression: __ctl_rendered
       },
       "errors": [
         {
-          "kind": "usage",
+          "kind": "pm.usage",
           "exit_code": 2,
-          "description": "Invalid CLI arguments or pm.toml manifest"
+          "description": "Invalid CLI arguments, manifest, or pin (also pm.manifest.* and pm.core.*)"
         },
         {
-          "kind": "runtime",
+          "kind": "pm.runtime",
           "exit_code": 1,
-          "description": "Verification, fetch, lock, or store failure"
+          "description": "Verification, fetch, lock, or store failure (also pm.fetch.* and pm.store.*)"
         }
       ],
       "examples": [],
@@ -1461,14 +1460,14 @@ expression: __ctl_rendered
       },
       "errors": [
         {
-          "kind": "usage",
+          "kind": "pm.usage",
           "exit_code": 2,
-          "description": "Invalid CLI arguments or pm.toml manifest"
+          "description": "Invalid CLI arguments, manifest, or pin (also pm.manifest.* and pm.core.*)"
         },
         {
-          "kind": "runtime",
+          "kind": "pm.runtime",
           "exit_code": 1,
-          "description": "Verification, fetch, lock, or store failure"
+          "description": "Verification, fetch, lock, or store failure (also pm.fetch.* and pm.store.*)"
         }
       ],
       "examples": [],
@@ -1706,14 +1705,14 @@ expression: __ctl_rendered
       },
       "errors": [
         {
-          "kind": "usage",
+          "kind": "pm.usage",
           "exit_code": 2,
-          "description": "Invalid CLI arguments or pm.toml manifest"
+          "description": "Invalid CLI arguments, manifest, or pin (also pm.manifest.* and pm.core.*)"
         },
         {
-          "kind": "runtime",
+          "kind": "pm.runtime",
           "exit_code": 1,
-          "description": "Verification, fetch, lock, or store failure"
+          "description": "Verification, fetch, lock, or store failure (also pm.fetch.* and pm.store.*)"
         }
       ],
       "examples": [],
@@ -1952,14 +1951,14 @@ expression: __ctl_rendered
       },
       "errors": [
         {
-          "kind": "usage",
+          "kind": "pm.usage",
           "exit_code": 2,
-          "description": "Invalid CLI arguments or pm.toml manifest"
+          "description": "Invalid CLI arguments, manifest, or pin (also pm.manifest.* and pm.core.*)"
         },
         {
-          "kind": "runtime",
+          "kind": "pm.runtime",
           "exit_code": 1,
-          "description": "Verification, fetch, lock, or store failure"
+          "description": "Verification, fetch, lock, or store failure (also pm.fetch.* and pm.store.*)"
         }
       ],
       "examples": [],
@@ -2227,14 +2226,14 @@ expression: __ctl_rendered
       },
       "errors": [
         {
-          "kind": "usage",
+          "kind": "pm.usage",
           "exit_code": 2,
-          "description": "Invalid CLI arguments or pm.toml manifest"
+          "description": "Invalid CLI arguments, manifest, or pin (also pm.manifest.* and pm.core.*)"
         },
         {
-          "kind": "runtime",
+          "kind": "pm.runtime",
           "exit_code": 1,
-          "description": "Verification, fetch, lock, or store failure"
+          "description": "Verification, fetch, lock, or store failure (also pm.fetch.* and pm.store.*)"
         }
       ],
       "examples": [],
@@ -2504,14 +2503,14 @@ expression: __ctl_rendered
       },
       "errors": [
         {
-          "kind": "usage",
+          "kind": "pm.usage",
           "exit_code": 2,
-          "description": "Invalid CLI arguments or pm.toml manifest"
+          "description": "Invalid CLI arguments, manifest, or pin (also pm.manifest.* and pm.core.*)"
         },
         {
-          "kind": "runtime",
+          "kind": "pm.runtime",
           "exit_code": 1,
-          "description": "Verification, fetch, lock, or store failure"
+          "description": "Verification, fetch, lock, or store failure (also pm.fetch.* and pm.store.*)"
         }
       ],
       "examples": [],
@@ -2769,14 +2768,14 @@ expression: __ctl_rendered
       },
       "errors": [
         {
-          "kind": "usage",
+          "kind": "pm.usage",
           "exit_code": 2,
-          "description": "Invalid CLI arguments or pm.toml manifest"
+          "description": "Invalid CLI arguments, manifest, or pin (also pm.manifest.* and pm.core.*)"
         },
         {
-          "kind": "runtime",
+          "kind": "pm.runtime",
           "exit_code": 1,
-          "description": "Verification, fetch, lock, or store failure"
+          "description": "Verification, fetch, lock, or store failure (also pm.fetch.* and pm.store.*)"
         }
       ],
       "examples": [],
@@ -2971,14 +2970,14 @@ expression: __ctl_rendered
       },
       "errors": [
         {
-          "kind": "usage",
+          "kind": "pm.usage",
           "exit_code": 2,
-          "description": "Invalid CLI arguments or pm.toml manifest"
+          "description": "Invalid CLI arguments, manifest, or pin (also pm.manifest.* and pm.core.*)"
         },
         {
-          "kind": "runtime",
+          "kind": "pm.runtime",
           "exit_code": 1,
-          "description": "Verification, fetch, lock, or store failure"
+          "description": "Verification, fetch, lock, or store failure (also pm.fetch.* and pm.store.*)"
         }
       ],
       "examples": [],
@@ -3173,14 +3172,14 @@ expression: __ctl_rendered
       },
       "errors": [
         {
-          "kind": "usage",
+          "kind": "pm.usage",
           "exit_code": 2,
-          "description": "Invalid CLI arguments or pm.toml manifest"
+          "description": "Invalid CLI arguments, manifest, or pin (also pm.manifest.* and pm.core.*)"
         },
         {
-          "kind": "runtime",
+          "kind": "pm.runtime",
           "exit_code": 1,
-          "description": "Verification, fetch, lock, or store failure"
+          "description": "Verification, fetch, lock, or store failure (also pm.fetch.* and pm.store.*)"
         }
       ],
       "examples": [],
@@ -3376,9 +3375,9 @@ expression: __ctl_rendered
       },
       "errors": [
         {
-          "kind": "runtime",
+          "kind": "pm.runtime",
           "exit_code": 1,
-          "description": "Verification, fetch, lock, or store failure"
+          "description": "Verification, fetch, lock, or store failure (also pm.fetch.* and pm.store.*)"
         }
       ],
       "examples": [],
@@ -3605,9 +3604,9 @@ expression: __ctl_rendered
       },
       "errors": [
         {
-          "kind": "runtime",
+          "kind": "pm.runtime",
           "exit_code": 1,
-          "description": "Verification, fetch, lock, or store failure"
+          "description": "Verification, fetch, lock, or store failure (also pm.fetch.* and pm.store.*)"
         }
       ],
       "examples": [],

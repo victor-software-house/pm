@@ -196,10 +196,10 @@ Run `pm describe <command> --json` or `pm <command> --help` for exact flags, def
 
 ## Error kinds
 
-| Kind      | Exit code | Description                                 |
-| --------- | --------: | ------------------------------------------- |
-| `runtime` |         1 | Verification, fetch, lock, or store failure |
-| `usage`   |         2 | Invalid CLI arguments or pm.toml manifest   |
+| Kind         | Exit code | Description                                                                  |
+| ------------ | --------: | ---------------------------------------------------------------------------- |
+| `pm.runtime` |         1 | Verification, fetch, lock, or store failure (also pm.fetch.* and pm.store.*) |
+| `pm.usage`   |         2 | Invalid CLI arguments, manifest, or pin (also pm.manifest.* and pm.core.*)   |
 
 ## Topics
 

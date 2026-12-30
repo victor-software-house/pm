@@ -12,9 +12,9 @@ use pm_sdk::{
     resolve_env,
 };
 
-use super::map_sdk_error;
 use crate::{
     cli::{EnvArgs, EnvShell},
+    diagnostic::from_sdk_error,
     presentation::EnvReport,
 };
 
@@ -61,7 +61,7 @@ pub(crate) fn run_env(
     };
 
     let outcome =
-        resolve_env(ctx, target, placement, global_mode, sdk_shell).map_err(map_sdk_error)?;
+        resolve_env(ctx, target, placement, global_mode, sdk_shell).map_err(from_sdk_error)?;
     Ok(EnvReport {
         shell,
         root_dir: outcome.root_dir.display().to_string(),

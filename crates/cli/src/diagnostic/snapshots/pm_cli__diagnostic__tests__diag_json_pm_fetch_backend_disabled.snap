@@ -1,0 +1,9 @@
+---
+source: crates/cli/src/diagnostic/tests.rs
+expression: json
+---
+{
+  "bin": "pm",
+  "message": "source backend 'git' is not enabled in this build of pm-fetch",
+  "kind": "pm.fetch.backend_disabled"
+}

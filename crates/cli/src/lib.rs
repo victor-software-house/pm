@@ -3,6 +3,7 @@
 pub mod cli;
 mod commands;
 mod completions;
+mod diagnostic;
 mod presentation;
 mod skill;
 
