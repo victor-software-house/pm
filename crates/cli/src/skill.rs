@@ -91,8 +91,16 @@ pub(crate) fn doc() -> SkillDoc {
 /// Returns per-command catalog metadata, safety hints, and error kinds for
 /// `pm`.
 pub(crate) fn command_meta() -> Vec<CommandMeta> {
-    let usage = ErrorKindDoc::new("usage", 2, "Invalid CLI arguments or pm.toml manifest");
-    let runtime = ErrorKindDoc::new("runtime", 1, "Verification, fetch, lock, or store failure");
+    let usage = ErrorKindDoc::new(
+        "pm.usage",
+        2,
+        "Invalid CLI arguments, manifest, or pin (also pm.manifest.* and pm.core.*)",
+    );
+    let runtime = ErrorKindDoc::new(
+        "pm.runtime",
+        1,
+        "Verification, fetch, lock, or store failure (also pm.fetch.* and pm.store.*)",
+    );
 
     vec![
         CommandMeta::new(["init"])

@@ -1,0 +1,9 @@
+---
+source: crates/cli/src/diagnostic/tests.rs
+expression: json
+---
+{
+  "bin": "pm",
+  "message": "sha256 mismatch for 'pack.tar.gz': expected 1111, found 2222",
+  "kind": "pm.fetch.digest_mismatch"
+}

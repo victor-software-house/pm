@@ -1,0 +1,20 @@
+---
+source: crates/cli/tests/it/diagnostics.rs
+---
+{
+  "status": "err",
+  "schema_version": 1,
+  "error": {
+    "bin": "pm",
+    "message": "unknown field `unknown_key`, expected one of `source`, `version`, `rev`, `projection`, `mount`, `resource`, `subpath`, `strip_prefix`, `fingerprint`, `pubkey`",
+    "kind": "pm.manifest.parse",
+    "problems": [
+      {
+        "input": "<project>/pm.toml",
+        "line": 3,
+        "column": 1,
+        "message": "unknown field `unknown_key`, expected one of `source`, `version`, `rev`, `projection`, `mount`, `resource`, `subpath`, `strip_prefix`, `fingerprint`, `pubkey`"
+      }
+    ]
+  }
+}

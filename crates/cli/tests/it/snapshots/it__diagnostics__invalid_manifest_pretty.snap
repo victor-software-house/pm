@@ -1,0 +1,10 @@
+---
+source: crates/cli/tests/it/diagnostics.rs
+---
+error[pm.manifest.parse]: unknown field `unknown_key`, expected one of `source`, `version`, `rev`, `projection`, `mount`, `resource`, `subpath`, `strip_prefix`, `fingerprint`, `pubkey`
+  ╭▸ <project>/pm.toml:3:1
+  │
+3 │ unknown_key = true
+  │ ━━━━━━━━━━━ unknown field `unknown_key`, expected one of `source`, `version`, `rev`, `projection`, `mount`, `resource`, `subpath`, `strip_prefix`, `fingerprint`, `pubkey`
+  │
+  ╰ help: fix the syntax error at the highlighted position

@@ -1,0 +1,5 @@
+---
+source: crates/cli/src/diagnostic/tests.rs
+expression: plain
+---
+error[pm.runtime]: pm lock requires network access

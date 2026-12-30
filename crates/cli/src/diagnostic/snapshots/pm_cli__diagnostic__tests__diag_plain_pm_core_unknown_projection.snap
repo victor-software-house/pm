@@ -1,0 +1,7 @@
+---
+source: crates/cli/src/diagnostic/tests.rs
+expression: plain
+---
+error[pm.core.unknown_projection]: package 'demo' references unknown projection 'ghost'
+ │
+ ╰ help: use a built-in preset (nu, kiban, skills, assets) or declare [projections.<name>]

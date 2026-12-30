@@ -1,5 +1,9 @@
 //! Error types returned by `pm-sdk`.
 
+use std::path::PathBuf;
+
+#[cfg(any(feature = "toml", feature = "yaml", feature = "json"))]
+use ctl_input::InputError;
 use pm_core::CoreError;
 use pm_fetch::FetchError;
 use pm_store::StoreError;
@@ -14,6 +18,19 @@ pub enum SdkError {
     /// Runtime, hash check, network, or disk failure.
     #[error("{0}")]
     Runtime(String),
+    /// Manifest parse, validation, or config discovery error from `ctl-input`.
+    #[cfg(any(feature = "toml", feature = "yaml", feature = "json"))]
+    #[error(transparent)]
+    Input(#[from] Box<InputError>),
+    /// Manifest at `path` failed domain validation.
+    #[error("invalid manifest {}: {source}", path.display())]
+    InvalidManifest {
+        /// Path to the manifest that failed validation.
+        path: PathBuf,
+        /// Underlying validation error from `pm-core`.
+        #[source]
+        source: CoreError,
+    },
     /// Manifest, lockfile, or graph error from `pm-core`.
     #[error(transparent)]
     Core(#[from] CoreError),
@@ -42,6 +59,22 @@ impl SdkError {
     /// error.
     #[must_use]
     pub const fn is_usage(&self) -> bool {
-        matches!(self, Self::Usage(_) | Self::Core(_))
+        #[cfg(any(feature = "toml", feature = "yaml", feature = "json"))]
+        {
+            matches!(
+                self,
+                Self::Usage(_)
+                    | Self::Core(_)
+                    | Self::Input(_)
+                    | Self::InvalidManifest { path: _, source: _ }
+            )
+        }
+        #[cfg(not(any(feature = "toml", feature = "yaml", feature = "json")))]
+        {
+            matches!(
+                self,
+                Self::Usage(_) | Self::Core(_) | Self::InvalidManifest { path: _, source: _ }
+            )
+        }
     }
 }

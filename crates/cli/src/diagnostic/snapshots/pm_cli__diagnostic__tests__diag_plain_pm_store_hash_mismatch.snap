@@ -1,0 +1,7 @@
+---
+source: crates/cli/src/diagnostic/tests.rs
+expression: plain
+---
+error[pm.store.hash_mismatch]: store hash mismatch for '/store/abcd': expected aaaa, found bbbb
+ │
+ ╰ help: run `pm verify` and `pm sync` to restore tampered store entries

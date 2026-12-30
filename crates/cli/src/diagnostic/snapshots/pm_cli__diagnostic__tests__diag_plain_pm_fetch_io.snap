@@ -1,0 +1,8 @@
+---
+source: crates/cli/src/diagnostic/tests.rs
+expression: plain
+---
+error[pm.fetch.io]: I/O error at '/tmp/pack.tgz': permission denied
+ │
+ ├ note: caused by: permission denied
+ ╰ help: check filesystem permissions and disk space

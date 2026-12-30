@@ -1,0 +1,9 @@
+---
+source: crates/cli/src/diagnostic/tests.rs
+expression: json
+---
+{
+  "bin": "pm",
+  "message": "pm lock requires network access",
+  "kind": "pm.runtime"
+}

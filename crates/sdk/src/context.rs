@@ -86,10 +86,9 @@ pub struct ProjectContext {
 ///
 /// # Errors
 ///
-/// Returns [`SdkError::Runtime`] when store directories cannot be determined.
+/// Returns [`SdkError::Store`] when store directories cannot be determined.
 pub fn discover_store_paths() -> Result<StorePaths, SdkError> {
-    StorePaths::from_env()
-        .map_err(|err| SdkError::runtime(format!("failed to resolve pm store paths: {err}")))
+    Ok(StorePaths::from_env()?)
 }
 
 impl ProjectContext {
@@ -166,26 +165,30 @@ impl ProjectContext {
 ///
 /// # Errors
 ///
-/// Returns [`SdkError::Usage`] if the file cannot be opened, parsed, or fails
-/// manifest validation.
+/// Returns [`SdkError::Input`], [`SdkError::InvalidManifest`], or
+/// [`SdkError::Usage`] if the file cannot be opened, parsed, or fails manifest
+/// validation.
 pub fn load_manifest(path: &Path) -> Result<Manifest, SdkError> {
     #[cfg(any(feature = "toml", feature = "yaml", feature = "json"))]
     {
-        let input = Input::open(path).map_err(|err| SdkError::usage(err.to_string()))?;
-        let manifest: Manifest = input
-            .parse()
-            .map_err(|err| SdkError::usage(err.to_string()))?;
-        manifest.validate().map_err(|err| {
-            SdkError::usage(format!("invalid manifest {}: {err}", path.display()))
-        })?;
+        let input = Input::open(path).map_err(Box::new)?.with_source_context();
+        let manifest: Manifest = input.parse().map_err(Box::new)?;
+        manifest
+            .validate()
+            .map_err(|source| SdkError::InvalidManifest {
+                path: path.to_path_buf(),
+                source,
+            })?;
         Ok(manifest)
     }
     #[cfg(not(any(feature = "toml", feature = "yaml", feature = "json")))]
     {
         let raw = fs::read_to_string(path)
             .map_err(|err| SdkError::usage(format!("failed to read {}: {err}", path.display())))?;
-        Manifest::parse(&raw)
-            .map_err(|err| SdkError::usage(format!("invalid manifest {}: {err}", path.display())))
+        Manifest::parse(&raw).map_err(|source| SdkError::InvalidManifest {
+            path: path.to_path_buf(),
+            source,
+        })
     }
 }
 
@@ -199,13 +202,13 @@ fn discover_project_manifest(
         (Some(_), _) | (None, ManifestLookup::RequireExisting) => {
             Ok(
                 Input::resolve_config(manifest_override, cwd, "pm", ConfigSearch::project())
-                    .map_err(|err| SdkError::usage(err.to_string()))?
+                    .map_err(Box::new)?
                     .into_parts(),
             )
         }
         (None, ManifestLookup::DefaultInCwd) => {
             Ok(Input::locate_config(cwd, "pm", ConfigSearch::project())
-                .map_err(|err| SdkError::usage(err.to_string()))?
+                .map_err(Box::new)?
                 .map_or_else(
                     || (cwd.join("pm.toml"), cwd.to_path_buf()),
                     LocatedConfig::into_parts,
@@ -228,13 +231,11 @@ fn discover_project_manifest(
     }
     let mut cursor = Some(cwd);
     while let Some(dir) = cursor {
-        let config_path = dir.join(".config").join("pm.toml");
-        if config_path.is_file() {
-            return Ok((config_path, dir.to_path_buf()));
-        }
-        let root_path = dir.join("pm.toml");
-        if root_path.is_file() {
-            return Ok((root_path, dir.to_path_buf()));
+        if let Some(found) = [dir.join(".config").join("pm.toml"), dir.join("pm.toml")]
+            .into_iter()
+            .find(|path| path.is_file())
+        {
+            return Ok((found, dir.to_path_buf()));
         }
         if dir.join(".git").exists() {
             break;

@@ -1,6 +1,7 @@
 //! End-to-end integration tests for the `pm` CLI binary.
 
 mod common;
+mod diagnostics;
 mod surface;
 mod verbs;
 
@@ -67,7 +68,7 @@ fn offline_locked_sync_drift_rejection_and_verify_tamper_detection() {
         .expect("run drift sync");
     assert_eq!(drift_out.status.code(), Some(1));
     let drift_err: Value = serde_json::from_slice(&drift_out.stderr).expect("drift stderr json");
-    assert_eq!(drift_err["error"]["kind"], "runtime");
+    assert_eq!(drift_err["error"]["kind"], "pm.runtime");
     assert!(
         drift_err["error"]["message"]
             .as_str()

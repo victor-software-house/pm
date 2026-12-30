@@ -1,0 +1,7 @@
+---
+source: crates/cli/src/diagnostic/tests.rs
+expression: plain
+---
+error[pm.fetch.backend_disabled]: source backend 'git' is not enabled in this build of pm-fetch
+ │
+ ╰ help: rebuild pm with the requested source backend feature enabled
