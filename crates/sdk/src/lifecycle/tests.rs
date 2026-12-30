@@ -313,9 +313,14 @@ impl SourceFetcher for FloatingBackend {
         _ctx: &FetchContext<'_>,
     ) -> Result<FetchedPackage, FetchError> {
         let stored = self.store.ingest_directory(&self.source_dir)?;
+        let version = match (pkg.key.as_str(), pkg.version.as_deref()) {
+            (_, Some(ver)) if ver != "latest" => ver.to_owned(),
+            ("ps_held", _) => "1.9.5".to_owned(),
+            _ => "2.0.0".to_owned(),
+        };
         let locked = LockedPackage::builder()
             .source(pkg.raw_source.clone())
-            .version("2.0.0".to_owned())
+            .version(version)
             .projection(pkg.projection.name.clone())
             .mount(pkg.mount.clone())
             .signer(LockedSigner {
@@ -324,7 +329,7 @@ impl SourceFetcher for FloatingBackend {
                 key_id: "0000".to_owned(),
                 pin_workflow: false,
                 repository_id: None,
-                signed_project: Some("github.com/org/float".to_owned()),
+                signed_project: Some(format!("github.com/org/{}", pkg.key)),
                 fingerprint: None,
                 attested_by: Some("test".to_owned()),
                 list_sequence: None,
@@ -337,11 +342,12 @@ impl SourceFetcher for FloatingBackend {
 
     fn latest(
         &self,
-        _pkg: &ResolvedPackage,
+        pkg: &ResolvedPackage,
         _prev: Option<&LockedPackage>,
         _ctx: &FetchContext<'_>,
     ) -> Result<LatestVersion, FetchError> {
-        Ok(LatestVersion::Resolved("2.0.0".to_owned()))
+        let ver = if pkg.key == "ps_held" { "1.9.5" } else { "2.0.0" };
+        Ok(LatestVersion::Resolved(ver.to_owned()))
     }
 }
 
@@ -414,4 +420,103 @@ fn update_packages_keeps_floating_packslip_in_manifest_and_updates_lock() {
     let lock_after = Lockfile::parse(&fs::read_to_string(&ctx.lock_path).expect("read pm.lock"))
         .expect("parse pm.lock");
     assert_eq!(lock_after.packages["ps_float"].version, "2.0.0");
+}
+
+#[test]
+fn update_packages_never_downgrades_non_outdated_floating_packslip() {
+    let suite = suite!();
+    let root = suite.scenario("floating-no-downgrade");
+    let proj = root.dir("proj");
+    let source_dir = root.dir("pkg-src");
+    root.file("pkg-src/mod.nu", "export def v [] { 2 }\n");
+    root.file(
+        "proj/pm.toml",
+        indoc! {r#"
+            [packages.ps_float]
+            source = "packslip:github.com/org/ps_float"
+            version = "latest"
+            projection = "nu"
+
+            [packages.ps_held]
+            source = "packslip:github.com/org/ps_held"
+            version = "latest"
+            projection = "nu"
+        "#},
+    );
+    let tree = "c".repeat(64);
+    let signer = |name: &str| LockedSigner {
+        scheme: "sigstore-key".to_owned(),
+        issuer: None,
+        key_id: "0000".to_owned(),
+        pin_workflow: false,
+        repository_id: None,
+        signed_project: Some(format!("github.com/org/{name}")),
+        fingerprint: None,
+        attested_by: Some("test".to_owned()),
+        list_sequence: None,
+    };
+    let mut initial_lock = Lockfile::new();
+    initial_lock.packages.insert(
+        "ps_float".to_owned(),
+        LockedPackage {
+            signer: Some(signer("ps_float")),
+            archive_sha256: Some("a".repeat(64)),
+            mount: "ps_float".to_owned(),
+            ..locked_entry(
+                "packslip:github.com/org/ps_float".to_owned(),
+                "1.0.0".to_owned(),
+                &tree,
+            )
+        },
+    );
+    initial_lock.packages.insert(
+        "ps_held".to_owned(),
+        LockedPackage {
+            signer: Some(signer("ps_held")),
+            archive_sha256: Some("a".repeat(64)),
+            mount: "ps_held".to_owned(),
+            ..locked_entry(
+                "packslip:github.com/org/ps_held".to_owned(),
+                "2.0.0".to_owned(),
+                &tree,
+            )
+        },
+    );
+    root.file(
+        "proj/pm.lock",
+        initial_lock.to_toml_string().expect("serialize lock"),
+    );
+
+    let paths = StorePaths::from_roots(
+        &root.join("data"),
+        &root.join("state"),
+        &root.join("config"),
+    );
+    let ctx = ProjectContext {
+        manifest_path: proj.join("pm.toml"),
+        lock_path: proj.join("pm.lock"),
+        project_root: proj,
+        paths: paths.clone(),
+    };
+    let backend = FloatingBackend {
+        store: FsStore::new(paths),
+        http: MockHttp,
+        source_dir,
+    };
+
+    let outcome = update_packages(
+        &ctx,
+        &[],
+        DryRunMode::Apply,
+        PlacementChoice::ForceLocal,
+        OfflineMode::Online,
+        &backend,
+    )
+    .expect("update succeeds without downgrading ps_held");
+    assert_eq!(outcome.updated_count, 1);
+
+    let lock_after = Lockfile::parse(&fs::read_to_string(&ctx.lock_path).expect("read pm.lock"))
+        .expect("parse pm.lock");
+    assert_eq!(lock_after.packages["ps_float"].version, "2.0.0");
+    assert_eq!(lock_after.packages["ps_held"].version, "2.0.0");
 }

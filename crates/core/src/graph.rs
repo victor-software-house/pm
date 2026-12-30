@@ -6,7 +6,7 @@ use bok::{Builder, With};
 
 use crate::{
     error::CoreError,
-    manifest::{Manifest, PackageSpec},
+    manifest::{Manifest, PackageSpec, is_floating_packslip_version},
     projection::{Projection, ProjectionRegistry, normalize_safe_rel_path},
     source::PackageSource,
 };
@@ -63,9 +63,14 @@ impl ResolvedPackage {
     }
 
     fn same_identity(&self, other: &Self) -> bool {
+        let same_version = self.version.as_deref().map(str::trim)
+            == other.version.as_deref().map(str::trim)
+            || (matches!(self.source, PackageSource::Packslip { project: _ })
+                && is_floating_packslip_version(self.version.as_deref())
+                && is_floating_packslip_version(other.version.as_deref()));
         self.source == other.source
-            && self.version == other.version
-            && self.rev == other.rev
+            && same_version
+            && self.rev.as_deref().map(str::trim) == other.rev.as_deref().map(str::trim)
             && self.projection == other.projection
             && self.mount == other.mount
             && self.resource == other.resource

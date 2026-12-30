@@ -73,8 +73,9 @@ pub(super) fn compare_locked_fields(
         PackageSource::Packslip { project: _ } => spec
             .version
             .as_deref()
+            .map(str::trim)
             .filter(|version| !is_floating_packslip_version(Some(version))),
-        PackageSource::Git { url: _ } => spec.rev.as_deref(),
+        PackageSource::Git { url: _ } => spec.rev.as_deref().map(str::trim),
         PackageSource::Oci {
             reference: _,
             digest,

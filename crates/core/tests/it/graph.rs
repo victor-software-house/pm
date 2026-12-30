@@ -152,3 +152,33 @@ fn rejects_dependency_cycle() {
 
     assert!(matches!(err, CoreError::DependencyCycle { cycle: _ }));
 }
+
+#[test]
+fn deduplicates_omitted_and_latest_floating_packslip_dependency() {
+    let root = Manifest::parse(indoc! {r#"
+        [packages.alpha]
+        source = "packslip:github.com/example/alpha"
+        version = "1.0.0"
+        projection = "nu"
+
+        [packages.shared]
+        source = "packslip:github.com/example/shared"
+        projection = "nu"
+    "#})
+    .expect("root");
+
+    let alpha_nested = Manifest::parse(indoc! {r#"
+        [packages.shared]
+        source = "packslip:github.com/example/shared"
+        version = "latest"
+        projection = "nu"
+    "#})
+    .expect("alpha nested");
+
+    let graph = resolve_graph(&root, |pkg| match pkg.key.as_str() {
+        "alpha" => Ok(Some(alpha_nested.clone())),
+        _ => Ok(None),
+    })
+    .expect("omitted and latest floating packslip versions must deduplicate");
+    assert_eq!(graph.packages.len(), 2);
+}

@@ -371,6 +371,7 @@ pub fn update_packages(
     let results = check_upstream_versions(ctx, &manifest, lockfile.as_ref(), &selected, backend)?;
 
     let mut version_updates: BTreeMap<String, String> = BTreeMap::new();
+    let mut refresh: Vec<String> = Vec::with_capacity(results.len());
     let mut floating_changed = false;
     let mut rows = Vec::with_capacity(results.len());
 
@@ -378,6 +379,7 @@ pub fn update_packages(
         let status = if item.is_pinned {
             UpdateStatus::Pinned
         } else if item.is_outdated {
+            refresh.push(item.key.clone());
             match item.source_scheme {
                 SourceScheme::Packslip if item.is_floating => {
                     floating_changed = true;
@@ -427,7 +429,7 @@ pub fn update_packages(
     }
 
     if version_updates.is_empty() {
-        let sync_manifest = pin_unselected_packages(&manifest, lockfile.as_ref(), &selected);
+        let sync_manifest = pin_unselected_packages(&manifest, lockfile.as_ref(), &refresh);
         let _ = sync_workspace(
             ctx,
             &sync_manifest,
@@ -439,7 +441,7 @@ pub fn update_packages(
     } else {
         let staged = stage_update_versions(&ctx.manifest_path, &version_updates)?;
         let sync_staged = StagedManifest {
-            manifest: pin_unselected_packages(&staged.manifest, lockfile.as_ref(), &selected),
+            manifest: pin_unselected_packages(&staged.manifest, lockfile.as_ref(), &refresh),
             rendered: staged.rendered,
         };
         let _ = commit_manifest_change(ctx, &sync_staged, placement, offline, backend)?;

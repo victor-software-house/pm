@@ -112,6 +112,18 @@ fn detects_manifest_drift_and_unpinned_sources() {
     lock.verify_matches_manifest(&matching_manifest)
         .expect("matching manifest with locked transitive dep must pass");
 
+    let padded_version_manifest = Manifest::parse(indoc! {r#"
+        [packages.zeta]
+        source = "packslip:github.com/example/zeta"
+        version = " 1.2.3 "
+        projection = "nu"
+        mount = "zeta"
+        resource = "nu-module/zeta"
+    "#})
+    .expect("padded concrete version parses");
+    lock.verify_matches_manifest(&padded_version_manifest)
+        .expect("whitespace-padded concrete version must match trimmed lock version");
+
     let drifted_manifest_toml = indoc! {r#"
         [packages.zeta]
         source = "packslip:github.com/example/zeta"
@@ -143,6 +155,11 @@ fn detects_manifest_drift_and_unpinned_sources() {
             .iter()
             .any(|d| d.package == "alpha" && d.reason.contains("40-hex"))
     );
+}
+
+#[test]
+fn locked_rejects_floating_packslip_and_omitted_git_rev() {
+    let lock = sample_lockfile();
 
     let floating_latest = Manifest::parse(indoc! {r#"
         [packages.zeta]
