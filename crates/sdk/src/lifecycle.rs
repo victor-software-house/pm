@@ -6,7 +6,7 @@ mod tests;
 mod upstream;
 
 use std::{
-    collections::BTreeMap,
+    collections::{BTreeMap, BTreeSet},
     env, fs,
     io::ErrorKind,
     path::{Path, PathBuf},
@@ -14,13 +14,11 @@ use std::{
 
 use bok::{Builder, EnumStr, With};
 use indoc::formatdoc;
-use pm_core::{LayoutMode, Manifest};
+use pm_core::{LayoutMode, Lockfile, Manifest};
 use serde::Serialize;
 
 pub use self::check::check_workspace;
-use self::upstream::{
-    SourceScheme, check_upstream_versions, pin_unselected_packages, select_packages,
-};
+use self::upstream::{SourceScheme, check_upstream_versions, select_packages};
 use crate::{
     context::{
         LockMode, OfflineMode, PlacementChoice, ProfileTarget, ProjectContext,
@@ -31,7 +29,7 @@ use crate::{
         stage_remove_package, stage_update_versions, write_text_atomic,
     },
     error::SdkError,
-    workspace::{SyncOutcome, WorkspaceBackend, sync_workspace},
+    workspace::{LockRefreshPolicy, SyncOutcome, WorkspaceBackend, sync_workspace_with_policy},
 };
 
 /// Whether an existing manifest may be overwritten by [`init_manifest`].
@@ -279,13 +277,32 @@ pub fn commit_manifest_change(
     offline: OfflineMode,
     backend: &dyn WorkspaceBackend,
 ) -> Result<SyncOutcome, SdkError> {
+    commit_manifest_change_with_policy(
+        ctx,
+        staged,
+        placement,
+        offline,
+        LockRefreshPolicy::RefreshAll,
+        backend,
+    )
+}
+
+fn commit_manifest_change_with_policy(
+    ctx: &ProjectContext,
+    staged: &StagedManifest,
+    placement: PlacementChoice,
+    offline: OfflineMode,
+    refresh_policy: LockRefreshPolicy<'_>,
+    backend: &dyn WorkspaceBackend,
+) -> Result<SyncOutcome, SdkError> {
     let prior_lock = read_prior_lock(&ctx.lock_path);
-    let outcome = match sync_workspace(
+    let outcome = match sync_workspace_with_policy(
         ctx,
         &staged.manifest,
         LockMode::Unlocked,
         offline,
         placement,
+        refresh_policy,
         backend,
     ) {
         Ok(outcome) => outcome,
@@ -371,19 +388,24 @@ pub fn update_packages(
     let results = check_upstream_versions(ctx, &manifest, lockfile.as_ref(), &selected, backend)?;
 
     let mut version_updates: BTreeMap<String, String> = BTreeMap::new();
-    let mut git_ref_changed = false;
+    let mut refresh: BTreeSet<String> = BTreeSet::new();
+    let mut floating_changed = false;
     let mut rows = Vec::with_capacity(results.len());
 
     for item in results {
         let status = if item.is_pinned {
             UpdateStatus::Pinned
         } else if item.is_outdated {
+            refresh.insert(item.key.clone());
             match item.source_scheme {
+                SourceScheme::Packslip if item.is_floating => {
+                    floating_changed = true;
+                }
                 SourceScheme::Packslip => {
                     version_updates.insert(item.key.clone(), item.latest.clone());
                 }
                 SourceScheme::Git => {
-                    git_ref_changed = true;
+                    floating_changed = true;
                 }
                 SourceScheme::Oci => {}
             }
@@ -415,7 +437,7 @@ pub fn update_packages(
         })
         .count();
 
-    if dry_run == DryRunMode::DryRun || (version_updates.is_empty() && !git_ref_changed) {
+    if dry_run == DryRunMode::DryRun || (version_updates.is_empty() && !floating_changed) {
         return Ok(UpdateOutcome {
             dry_run: dry_run == DryRunMode::DryRun,
             updated_count,
@@ -423,23 +445,28 @@ pub fn update_packages(
         });
     }
 
+    let preserve = preserved_keys(&manifest, lockfile.as_ref(), requested, &refresh);
+    let refresh_policy = LockRefreshPolicy::Preserve(&preserve);
     if version_updates.is_empty() {
-        let sync_manifest = pin_unselected_packages(&manifest, lockfile.as_ref(), &selected);
-        let _ = sync_workspace(
+        let _ = sync_workspace_with_policy(
             ctx,
-            &sync_manifest,
+            &manifest,
             LockMode::Unlocked,
             offline,
             placement,
+            refresh_policy,
             backend,
         )?;
     } else {
         let staged = stage_update_versions(&ctx.manifest_path, &version_updates)?;
-        let sync_staged = StagedManifest {
-            manifest: pin_unselected_packages(&staged.manifest, lockfile.as_ref(), &selected),
-            rendered: staged.rendered,
-        };
-        let _ = commit_manifest_change(ctx, &sync_staged, placement, offline, backend)?;
+        let _ = commit_manifest_change_with_policy(
+            ctx,
+            &staged,
+            placement,
+            offline,
+            refresh_policy,
+            backend,
+        )?;
     }
 
     Ok(UpdateOutcome {
@@ -447,6 +474,45 @@ pub fn update_packages(
         updated_count,
         packages: rows,
     })
+}
+
+fn lock_dependency_closure(lockfile: &Lockfile, seeds: &BTreeSet<String>) -> BTreeSet<String> {
+    let mut visited = BTreeSet::new();
+    let mut stack: Vec<String> = seeds.iter().cloned().collect();
+    while let Some(key) = stack.pop() {
+        if !visited.insert(key.clone()) {
+            continue;
+        }
+        if let Some(entry) = lockfile.packages.get(&key) {
+            stack.extend(entry.dependencies.iter().cloned());
+        }
+    }
+    visited
+}
+
+pub(super) fn preserved_keys(
+    manifest: &Manifest,
+    lockfile: Option<&Lockfile>,
+    requested: &[String],
+    refresh: &BTreeSet<String>,
+) -> BTreeSet<String> {
+    let preserved_roots: BTreeSet<String> = manifest
+        .packages
+        .keys()
+        .filter(|key| !refresh.contains(*key))
+        .cloned()
+        .collect();
+    if requested.is_empty() {
+        return preserved_roots;
+    }
+    let Some(lock) = lockfile else {
+        return preserved_roots;
+    };
+    let refreshed_closure = lock_dependency_closure(lock, refresh);
+    let mut preserve = lock_dependency_closure(lock, &preserved_roots);
+    preserve.retain(|key| !refreshed_closure.contains(key));
+    preserve.extend(preserved_roots);
+    preserve
 }
 
 enum PriorLock {

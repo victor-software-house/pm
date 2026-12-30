@@ -92,6 +92,29 @@ fn rejects_branch_under_locked_and_fetches_exact_sha_without_dot_git() {
         resolved_branch.stored.tree_blake3
     );
     verify_tree(&paths, &fetched.stored.tree_blake3).expect("git store tree verifies");
+
+    // Omitted rev fails under --locked, resolves remote HEAD when unlocked,
+    // and reports LatestVersion::Resolved(commit_sha) in latest().
+    let unpinned_pkg = ResolvedPackage { rev: None, ..pkg };
+    let err = SourceFetcher::fetch(&GitFetcher, &unpinned_pkg, None, &ctx)
+        .expect_err("omitted rev must fail under --locked");
+    assert!(matches!(err, FetchError::GitUnpinned { url: _, rev: _ }));
+
+    let unlocked_options = FetchOptions {
+        pin_policy: PinPolicy::AllowResolve,
+        ..options
+    };
+    let unlocked_ctx = FetchContext {
+        transport: &transport,
+        store: &store,
+        options: &unlocked_options,
+    };
+    let resolved_head = SourceFetcher::fetch(&GitFetcher, &unpinned_pkg, None, &unlocked_ctx)
+        .expect("omitted rev resolves remote HEAD");
+    assert_eq!(resolved_head.locked.version, commit_sha);
+    let latest = SourceFetcher::latest(&GitFetcher, &unpinned_pkg, None, &unlocked_ctx)
+        .expect("latest resolves remote HEAD");
+    assert_eq!(latest, LatestVersion::Resolved(commit_sha));
 }
 
 #[test]
@@ -284,14 +307,22 @@ fn git_fetcher_handles_error_branches_and_nested_repo_content() {
         .expect_err("missing ref fails");
     assert_git_cmd(&err);
 
-    // Missing rev fails cleanly.
+    // Missing rev fails cleanly under --locked.
     let no_rev = ResolvedPackage {
         rev: None,
         ..pkg.clone()
     };
+    let locked_options = FetchOptions {
+        pin_policy: PinPolicy::Locked,
+        ..*ctx.options
+    };
+    let locked_ctx = FetchContext {
+        options: &locked_options,
+        ..ctx
+    };
     let err = FetchEngine
-        .fetch(&no_rev, None, &ctx)
-        .expect_err("missing rev fails");
+        .fetch(&no_rev, None, &locked_ctx)
+        .expect_err("missing rev fails under --locked");
     assert!(
         matches!(err, FetchError::GitUnpinned { url: _, rev: _ }),
         "{err}"

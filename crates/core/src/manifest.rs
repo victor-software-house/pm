@@ -350,8 +350,18 @@ fn validate_package_entry(
         })
 }
 
+/// Sentinel version string requesting upstream latest release resolution.
+pub const LATEST_VERSION: &str = "latest";
+
+/// Returns `true` when a `packslip:` `version` field is floating (omitted or
+/// `"latest"`).
+#[must_use]
+pub fn is_floating_packslip_version(version: Option<&str>) -> bool {
+    version.is_none_or(|value| value.trim().eq_ignore_ascii_case(LATEST_VERSION))
+}
+
 fn validate_packslip_pin(key: &str, spec: &PackageSpec) -> Result<(), CoreError> {
-    let version = spec.version.as_deref().map_or_default(str::trim);
+    let empty_version = spec.version.as_deref().is_some_and(|v| v.trim().is_empty());
     let bad_fp = spec
         .fingerprint
         .as_deref()
@@ -361,13 +371,13 @@ fn validate_packslip_pin(key: &str, spec: &PackageSpec) -> Result<(), CoreError>
         .as_deref()
         .is_some_and(|pk| pk.trim().is_empty());
     let reason = match (
-        version.is_empty(),
+        empty_version,
         spec.rev.is_some(),
         spec.fingerprint.is_some() && spec.pubkey.is_some(),
         bad_fp,
         empty_pk,
     ) {
-        (true, _, _, _, _) => Some("packslip source requires a non-empty 'version'"),
+        (true, _, _, _, _) => Some("packslip 'version' must not be empty"),
         (false, true, _, _, _) => Some("packslip source does not accept 'rev'"),
         (false, false, true, _, _) => {
             Some("packslip source accepts either 'fingerprint' or 'pubkey', not both")
@@ -410,11 +420,11 @@ fn validate_package_pin(
             (false, false) => Ok(()),
         },
         PackageSource::Git { url: _ } => {
-            let rev = spec.rev.as_deref().map_or_default(str::trim);
-            match (rev.is_empty(), has_sig) {
+            let empty_rev = spec.rev.as_deref().is_some_and(|r| r.trim().is_empty());
+            match (empty_rev, has_sig) {
                 (true, _) => Err(CoreError::InvalidPin {
                     package: key.to_owned(),
-                    reason: "git source requires a non-empty 'rev'".to_owned(),
+                    reason: "git 'rev' must not be empty".to_owned(),
                 }),
                 (false, true) => Err(CoreError::InvalidPin {
                     package: key.to_owned(),

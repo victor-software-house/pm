@@ -573,18 +573,18 @@ fn packslip_fetcher_rejects_missing_version_wrong_scheme_and_mismatch() {
     let bundle = sign_bundle(&stmt, &secret).expect("sign bundle");
     let transport = InMemoryTransport::new([]);
     let mirror = MirrorConfig::default();
-    let opts = FetchOptions {
+    let locked_opts = FetchOptions {
         mirror: &mirror,
-        pin_policy: PinPolicy::AllowResolve,
+        pin_policy: PinPolicy::Locked,
         log_policy: LogPolicy::AllowUnloggedForTests,
         trust_root: TrustRootSource::Embedded,
         oci_transport: OciTransport::HttpsOnly,
         oci_credentials: OciCredentials::None,
     };
-    let ctx = FetchContext {
+    let locked_ctx = FetchContext {
         transport: &transport,
         store: &store,
-        options: &opts,
+        options: &locked_opts,
     };
     let mut pkg = ResolvedPackage {
         key: "fb".to_owned(),
@@ -604,16 +604,20 @@ fn packslip_fetcher_rejects_missing_version_wrong_scheme_and_mismatch() {
         dependencies: Vec::new(),
         requested_by: Vec::new(),
     };
-    let err = SourceFetcher::fetch(&PackslipFetcher, &pkg, None, &ctx)
-        .expect_err("missing version fails");
+    let err = SourceFetcher::fetch(&PackslipFetcher, &pkg, None, &locked_ctx)
+        .expect_err("omitted version fails under --locked");
+    assert_packslip_verify(&err);
+    pkg.version = Some("latest".to_owned());
+    let err = SourceFetcher::fetch(&PackslipFetcher, &pkg, None, &locked_ctx)
+        .expect_err("version = latest fails under --locked");
     assert_packslip_verify(&err);
     pkg.source = PackageSource::Git {
         url: "https://example.invalid/r.git".to_owned(),
     };
-    let err =
-        SourceFetcher::fetch(&PackslipFetcher, &pkg, None, &ctx).expect_err("wrong scheme fails");
+    let err = SourceFetcher::fetch(&PackslipFetcher, &pkg, None, &locked_ctx)
+        .expect_err("wrong scheme fails");
     assert_packslip_verify(&err);
-    let err = SourceFetcher::latest(&PackslipFetcher, &pkg, None, &ctx)
+    let err = SourceFetcher::latest(&PackslipFetcher, &pkg, None, &locked_ctx)
         .expect_err("wrong scheme latest fails");
     assert_packslip_verify(&err);
 

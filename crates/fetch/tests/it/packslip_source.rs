@@ -7,15 +7,18 @@ use packslip::{
     minisign::{SecretKey, key_id_hex},
     model::{PREDICATE_TYPE, STATEMENT_TYPE},
 };
-use pm_core::{LockedSigner, presets};
+use pm_core::{LockedSigner, PackageSource, ResolvedPackage, presets};
 use pm_fetch::{
-    FetchError, LogPolicy, MirrorConfig, MirrorMode, PackslipOptions, PackslipRequest,
-    ReqwestTransport, TrustRootSource, fetch_packslip_from_bundle, sha256_hex, sha512_hex,
+    FetchContext, FetchError, FetchOptions, LogPolicy, MirrorConfig, MirrorMode, OciCredentials,
+    OciTransport, PackslipFetcher, PackslipOptions, PackslipRequest, PinPolicy, ReqwestTransport,
+    SourceFetcher, TrustRootSource, fetch_packslip_from_bundle, sha256_hex, sha512_hex,
 };
 use pm_store::verify_tree;
 use serde_json::{Value, json};
 
-use crate::{MockResponse, build_tar, sign_bundle, spawn_http_server, test_store_in};
+use crate::{
+    InMemoryTransport, MockResponse, build_tar, sign_bundle, spawn_http_server, test_store_in,
+};
 
 pub(super) fn sample_key(seed_byte: u8) -> SecretKey {
     SecretKey::from_seed([seed_byte; 32])
@@ -497,4 +500,92 @@ fn selects_repo_resource_and_refuses_exec() {
             resource: _,
         }
     ));
+}
+
+#[rstest::rstest]
+#[case::omitted(None)]
+#[case::latest(Some("latest"))]
+#[case::latest_upper(Some("LATEST"))]
+fn packslip_fetcher_resolves_floating_version_and_pins_concrete_lock(
+    #[case] floating: Option<&str>,
+) {
+    let suite = suite!();
+    let (_paths, store) = test_store_in(&suite.scenario("store"));
+    let secret = sample_key(45);
+    let pubkey_text = secret.public_key().to_file();
+    let archive = build_tar(&[("pkg-1.0.0/mod.nu", b"export def ok [] { 1 }\n")]).expect("tar");
+    let sha256 = sha256_hex(&archive);
+    let stmt = json!({
+        "_type": STATEMENT_TYPE,
+        "subject": [{ "name": "pkg.tar", "digest": { "sha256": sha256 } }],
+        "predicateType": PREDICATE_TYPE,
+        "predicate": {
+            "project": "github.com/example/fb",
+            "version": "1.0.0",
+            "published_at": "2026-12-01T00:00:00Z",
+            "artifacts": [{
+                "name": "pkg.tar",
+                "format": "tar",
+                "size": archive.len(),
+                "urls": ["https://upstream.example/pkg.tar"],
+            }],
+            "resources": [{
+                "kind": "nu-module",
+                "name": "fb",
+                "archive": "pkg.tar",
+            }],
+            "identity": key_identity_json(&secret),
+        }
+    });
+    let bundle = sign_bundle(&stmt, &secret).expect("sign bundle");
+    let transport = InMemoryTransport::new([
+        (
+            "https://api.github.com/repos/example/fb/releases/latest".to_owned(),
+            MockResponse::ok(br#"{"tag_name":"v1.0.0"}"#.to_vec()),
+        ),
+        (
+            "https://github.com/example/fb/releases/download/v1.0.0/packslip.sigstore.json"
+                .to_owned(),
+            MockResponse::ok(bundle.into_bytes()),
+        ),
+        (
+            "https://github.com/example/fb/releases/download/v1.0.0/pkg.tar".to_owned(),
+            MockResponse::ok(archive),
+        ),
+    ]);
+    let mirror = MirrorConfig::default();
+    let opts = FetchOptions {
+        mirror: &mirror,
+        pin_policy: PinPolicy::AllowResolve,
+        log_policy: LogPolicy::AllowUnloggedForTests,
+        trust_root: TrustRootSource::Embedded,
+        oci_transport: OciTransport::HttpsOnly,
+        oci_credentials: OciCredentials::None,
+    };
+    let ctx = FetchContext {
+        transport: &transport,
+        store: &store,
+        options: &opts,
+    };
+    let pkg = ResolvedPackage {
+        key: "fb".to_owned(),
+        source: PackageSource::Packslip {
+            project: "github.com/example/fb".to_owned(),
+        },
+        raw_source: "packslip:github.com/example/fb".to_owned(),
+        version: floating.map(str::to_owned),
+        rev: None,
+        projection: presets::nu(),
+        mount: "fb".to_owned(),
+        resource: None,
+        subpath: None,
+        strip_prefix: None,
+        fingerprint: None,
+        pubkey: Some(pubkey_text),
+        dependencies: Vec::new(),
+        requested_by: Vec::new(),
+    };
+    let fetched = SourceFetcher::fetch(&PackslipFetcher, &pkg, None, &ctx)
+        .expect("floating packslip version resolves");
+    assert_eq!(fetched.locked.version, "1.0.0");
 }

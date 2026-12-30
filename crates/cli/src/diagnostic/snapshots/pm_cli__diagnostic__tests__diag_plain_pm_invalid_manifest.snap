@@ -2,7 +2,7 @@
 source: crates/cli/src/diagnostic/tests.rs
 expression: plain
 ---
-error[pm.core.invalid_pin]: invalid manifest project/pm.toml: package 'demo' has invalid pin: missing version
+error[pm.core.invalid_pin]: invalid manifest project/pm.toml
  │
  ├ note: caused by: package 'demo' has invalid pin: missing version
  ╰ help: pin a version, commit SHA, or OCI digest in pm.toml

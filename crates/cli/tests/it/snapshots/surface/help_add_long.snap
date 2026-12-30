@@ -19,10 +19,12 @@ Options
 │    ┆ --name            ┆ NAME        ┆ Manifest key under                    │
 │    ┆                   ┆             ┆ `[packages.<name>]` (inferred when    │
 │    ┆                   ┆             ┆ omitted) [env: PM_NAME]               │
-│    ┆ --version         ┆ VERSION     ┆ Pinned release version (required for  │
-│    ┆                   ┆             ┆ `packslip:`) [env: PM_VERSION]        │
-│    ┆ --rev             ┆ REV         ┆ Git commit SHA or ref (for `git:`     │
-│    ┆                   ┆             ┆ sources) [env: PM_REV]                │
+│    ┆ --version         ┆ VERSION     ┆ Release version for `packslip:`       │
+│    ┆                   ┆             ┆ sources (resolves latest when omitted │
+│    ┆                   ┆             ┆ or `latest`) [env: PM_VERSION]        │
+│    ┆ --rev             ┆ REV         ┆ Git commit SHA or ref for `git:`      │
+│    ┆                   ┆             ┆ sources (resolves remote `HEAD` when  │
+│    ┆                   ┆             ┆ omitted) [env: PM_REV]                │
 │    ┆ --mount           ┆ MOUNT       ┆ Mount path under                      │
 │    ┆                   ┆             ┆ `<root>/<projection.dir>/` [env:      │
 │    ┆                   ┆             ┆ PM_MOUNT]                             │
