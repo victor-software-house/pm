@@ -1,5 +1,10 @@
 # Changelog
 
+## pm [0.1.2](https://github.com/victor-software-house/pm/compare/v0.1.1...v0.1.2) - 2026-12-30
+
+- Upgrade `ctl-core` to `0.9.0-rc.31` and `unixd-os` to `0.1.0-rc.4`.
+  `pm skill` now drops the repeated blurb below its title ([`8577e49`](https://github.com/victor-software-house/pm/commit/8577e49500c15fa391e74b12fad705b476eb28e0)).
+
 ## pm [0.1.1](https://github.com/victor-software-house/pm/compare/v0.1.0...v0.1.1) - 2026-12-29
 
 ### Breaking

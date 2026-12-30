@@ -9,7 +9,7 @@ members = [
 resolver = "3"
 
 [workspace.package]
-version = "0.1.1"
+version = "0.1.2"
 edition = "2024"
 rust-version = "1.101.0"
 license = "MIT"
@@ -53,10 +53,10 @@ oci-spec = { version = "0.10.0", default-features = false, features = [
   "image",
 ] }
 packslip = { version = "1.12.1", default-features = false }
-pm-core = { path = "crates/core", version = "=0.1.1", default-features = false }
-pm-fetch = { path = "crates/fetch", version = "=0.1.1", default-features = false }
-pm-sdk = { path = "crates/sdk", version = "=0.1.1", default-features = false }
-pm-store = { path = "crates/store", version = "=0.1.1", default-features = false }
+pm-core = { path = "crates/core", version = "=0.1.2", default-features = false }
+pm-fetch = { path = "crates/fetch", version = "=0.1.2", default-features = false }
+pm-sdk = { path = "crates/sdk", version = "=0.1.2", default-features = false }
+pm-store = { path = "crates/store", version = "=0.1.2", default-features = false }
 regex-lite = { version = "0.1.9", default-features = false, features = [
   "std",
   "string",
