@@ -14,7 +14,7 @@ use std::{
 
 use bok::{Builder, EnumStr, With};
 use indoc::formatdoc;
-use pm_core::{LayoutMode, Manifest};
+use pm_core::{LayoutMode, Lockfile, Manifest};
 use serde::Serialize;
 
 pub use self::check::check_workspace;
@@ -445,7 +445,8 @@ pub fn update_packages(
         });
     }
 
-    let refresh_policy = LockRefreshPolicy::PreserveExcept(&refresh);
+    let preserve = preserved_keys(&manifest, lockfile.as_ref(), requested, &refresh);
+    let refresh_policy = LockRefreshPolicy::Preserve(&preserve);
     if version_updates.is_empty() {
         let _ = sync_workspace_with_policy(
             ctx,
@@ -473,6 +474,45 @@ pub fn update_packages(
         updated_count,
         packages: rows,
     })
+}
+
+fn lock_dependency_closure(lockfile: &Lockfile, seeds: &BTreeSet<String>) -> BTreeSet<String> {
+    let mut visited = BTreeSet::new();
+    let mut stack: Vec<String> = seeds.iter().cloned().collect();
+    while let Some(key) = stack.pop() {
+        if !visited.insert(key.clone()) {
+            continue;
+        }
+        if let Some(entry) = lockfile.packages.get(&key) {
+            stack.extend(entry.dependencies.iter().cloned());
+        }
+    }
+    visited
+}
+
+pub(super) fn preserved_keys(
+    manifest: &Manifest,
+    lockfile: Option<&Lockfile>,
+    requested: &[String],
+    refresh: &BTreeSet<String>,
+) -> BTreeSet<String> {
+    let preserved_roots: BTreeSet<String> = manifest
+        .packages
+        .keys()
+        .filter(|key| !refresh.contains(*key))
+        .cloned()
+        .collect();
+    if requested.is_empty() {
+        return preserved_roots;
+    }
+    let Some(lock) = lockfile else {
+        return preserved_roots;
+    };
+    let refreshed_closure = lock_dependency_closure(lock, refresh);
+    let mut preserve = lock_dependency_closure(lock, &preserved_roots);
+    preserve.retain(|key| !refreshed_closure.contains(key));
+    preserve.extend(preserved_roots);
+    preserve
 }
 
 enum PriorLock {

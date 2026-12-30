@@ -15,7 +15,7 @@ use std::{
 use bok::{Builder, EnumStr};
 use pm_core::{
     CoreError, LockedPackage, Lockfile, Manifest, PackageSource, ProjectionRegistry,
-    ResolvedPackage, is_floating_packslip_version, resolve_graph,
+    ResolvedPackage, is_floating_packslip_version, is_valid_git_commit_sha, resolve_graph,
 };
 use pm_fetch::{FetchContext, HttpTransport, MirrorConfig, PinPolicy, SourceFetcher};
 #[cfg(feature = "http")]
@@ -206,9 +206,9 @@ pub enum PathQuery<'a> {
 pub(crate) enum LockRefreshPolicy<'a> {
     /// Re-resolve every package from the manifest.
     RefreshAll,
-    /// Re-resolve only packages in the set; preserve existing lockfile pins
-    /// for all other packages after graph deduplication.
-    PreserveExcept(&'a BTreeSet<String>),
+    /// Preserve existing lockfile pins only for packages in the set; every
+    /// other package resolves fresh.
+    Preserve(&'a BTreeSet<String>),
 }
 
 pub(crate) fn apply_locked_pin<'a>(
@@ -217,27 +217,51 @@ pub(crate) fn apply_locked_pin<'a>(
 ) -> Cow<'a, ResolvedPackage> {
     match &pkg.source {
         PackageSource::Git { url: _ } => {
-            let mut pinned = pkg.clone();
-            pinned.rev = Some(locked.version.clone());
-            Cow::Owned(pinned)
+            let explicit_other_sha = pkg
+                .rev
+                .as_deref()
+                .map(str::trim)
+                .is_some_and(|rev| is_valid_git_commit_sha(rev) && rev != locked.version);
+            if locked.source == pkg.raw_source && !explicit_other_sha {
+                let mut pinned = pkg.clone();
+                pinned.rev = Some(locked.version.clone());
+                Cow::Owned(pinned)
+            } else {
+                Cow::Borrowed(pkg)
+            }
         }
         PackageSource::Oci {
-            reference: _,
-            digest: _,
-        } => PackageSource::parse(&pkg.key, &locked.source).map_or(Cow::Borrowed(pkg), |source| {
-            let mut pinned = pkg.clone();
-            pinned.raw_source = source.as_canonical_string();
-            pinned.source = source;
-            Cow::Owned(pinned)
-        }),
+            reference,
+            digest: None,
+        } => match PackageSource::parse(&pkg.key, &locked.source) {
+            Ok(PackageSource::Oci {
+                reference: locked_ref,
+                digest: Some(locked_digest),
+            }) if locked_ref == *reference => {
+                let source = PackageSource::Oci {
+                    reference: locked_ref,
+                    digest: Some(locked_digest),
+                };
+                let mut pinned = pkg.clone();
+                pinned.raw_source = source.as_canonical_string();
+                pinned.source = source;
+                Cow::Owned(pinned)
+            }
+            Ok(_) | Err(_) => Cow::Borrowed(pkg),
+        },
         PackageSource::Packslip { project: _ }
-            if is_floating_packslip_version(pkg.version.as_deref()) =>
+            if locked.source == pkg.raw_source
+                && is_floating_packslip_version(pkg.version.as_deref()) =>
         {
             let mut pinned = pkg.clone();
             pinned.version = Some(locked.version.clone());
             Cow::Owned(pinned)
         }
-        PackageSource::Packslip { project: _ } => Cow::Borrowed(pkg),
+        PackageSource::Oci {
+            reference: _,
+            digest: Some(_),
+        }
+        | PackageSource::Packslip { project: _ } => Cow::Borrowed(pkg),
     }
 }
 
@@ -248,8 +272,8 @@ fn resolve_fetch_target<'a>(
 ) -> Cow<'a, ResolvedPackage> {
     match refresh_policy {
         LockRefreshPolicy::RefreshAll => Cow::Borrowed(pkg),
-        LockRefreshPolicy::PreserveExcept(refresh) => match prev {
-            Some(locked) if !refresh.contains(&pkg.key) => apply_locked_pin(pkg, locked),
+        LockRefreshPolicy::Preserve(preserve) => match prev {
+            Some(locked) if preserve.contains(&pkg.key) => apply_locked_pin(pkg, locked),
             Some(_) | None => Cow::Borrowed(pkg),
         },
     }

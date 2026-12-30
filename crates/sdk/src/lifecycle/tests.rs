@@ -1,6 +1,10 @@
 //! Tests for selective update pinning and upstream checks.
 
-use std::{collections::BTreeMap, fs, path::PathBuf};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    fs,
+    path::PathBuf,
+};
 
 use ctl_fixture::suite;
 use indoc::indoc;
@@ -15,7 +19,7 @@ use pm_fetch::{
 use pm_store::{FsStore, StorePaths, TreeStore};
 
 use super::{
-    DryRunMode, UpdateStatus, update_packages,
+    DryRunMode, UpdateStatus, preserved_keys, update_packages,
     upstream::{UpstreamCheck, check_upstream_versions, select_packages},
 };
 use crate::{
@@ -105,13 +109,41 @@ fn apply_locked_pin_preserves_git_oci_and_floating_packslip_only() {
 
     let oci_pkg = resolved_pkg("ocipkg", "oci:ghcr.io/org/ocipkg:latest", None, None);
     let oci_locked = locked_entry(
-        format!("oci:ghcr.io/org/ocipkg@{digest}"),
+        format!("oci:ghcr.io/org/ocipkg:latest@{digest}"),
         digest.clone(),
         &tree,
     );
     assert_eq!(
         apply_locked_pin(&oci_pkg, &oci_locked).raw_source,
-        format!("oci:ghcr.io/org/ocipkg@{digest}")
+        format!("oci:ghcr.io/org/ocipkg:latest@{digest}")
+    );
+
+    let oci_new_tag = resolved_pkg("ocipkg", "oci:ghcr.io/org/ocipkg:v2", None, None);
+    assert_eq!(
+        apply_locked_pin(&oci_new_tag, &oci_locked).raw_source,
+        "oci:ghcr.io/org/ocipkg:v2"
+    );
+
+    let git_moved_url = resolved_pkg(
+        "gitpkg",
+        "git:https://github.com/org/other.git",
+        None,
+        Some("main"),
+    );
+    assert_eq!(
+        apply_locked_pin(&git_moved_url, &git_locked).rev.as_deref(),
+        Some("main")
+    );
+    let other_sha = "d".repeat(40);
+    let git_new_sha = resolved_pkg(
+        "gitpkg",
+        "git:https://github.com/org/gitpkg.git",
+        None,
+        Some(other_sha.as_str()),
+    );
+    assert_eq!(
+        apply_locked_pin(&git_new_sha, &git_locked).rev.as_deref(),
+        Some(other_sha.as_str())
     );
 
     let ps_omitted = resolved_pkg("pspkg", "packslip:github.com/org/pspkg", None, None);
@@ -580,5 +612,44 @@ fn update_packages_deduplicates_nested_floating_dep_when_preserving_locked_pin()
     assert_eq!(
         lock_after.packages["ps_concrete"].dependencies,
         vec!["ps_held".to_owned()]
+    );
+}
+
+#[test]
+fn preserved_keys_exempts_transitive_deps_on_full_and_targeted_updates() {
+    let manifest = Manifest {
+        settings: Settings::default(),
+        projections: BTreeMap::new(),
+        packages: BTreeMap::from([
+            (
+                "app_a".to_owned(),
+                pkg_spec("packslip:github.com/org/app_a", Some("latest"), None, "nu"),
+            ),
+            (
+                "app_b".to_owned(),
+                pkg_spec("packslip:github.com/org/app_b", Some("latest"), None, "nu"),
+            ),
+        ]),
+    };
+    let mut lock = Lockfile::new();
+    let mut a_lock = locked_packslip("app_a", "1.0.0");
+    a_lock.dependencies = vec!["dep_a".to_owned()];
+    let mut b_lock = locked_packslip("app_b", "1.0.0");
+    b_lock.dependencies = vec!["dep_b".to_owned()];
+    lock.packages = BTreeMap::from([
+        ("app_a".to_owned(), a_lock),
+        ("app_b".to_owned(), b_lock),
+        ("dep_a".to_owned(), locked_packslip("dep_a", "1.0.0")),
+        ("dep_b".to_owned(), locked_packslip("dep_b", "1.0.0")),
+    ]);
+    let refresh = BTreeSet::from(["app_a".to_owned()]);
+
+    let full = preserved_keys(&manifest, Some(&lock), &[], &refresh);
+    assert_eq!(full, BTreeSet::from(["app_b".to_owned()]));
+
+    let targeted = preserved_keys(&manifest, Some(&lock), &["app_a".to_owned()], &refresh);
+    assert_eq!(
+        targeted,
+        BTreeSet::from(["app_b".to_owned(), "dep_b".to_owned()])
     );
 }
