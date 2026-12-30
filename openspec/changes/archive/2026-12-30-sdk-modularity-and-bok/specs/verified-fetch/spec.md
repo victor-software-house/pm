@@ -14,7 +14,7 @@
 
 ### Requirement: Typestate request builders via bok
 
-`pm-fetch` SHALL derive `bok::Builder` with borrowed lifetimes on `PackslipRequest`, `PackslipOptions`, `OciRequest`, `FetchOptions`, and `FetchContext`, and `bok::EnumStr` / `bok::With` / `bok::Getters` on its option and config types.
+`pm-fetch` SHALL derive `bok::Builder` with borrowed lifetimes on `PackslipRequest`, `PackslipOptions`, `OciRequest`, and `FetchContext`, `bok::Builder` and `bok::With` on `HttpAuthConfig`, `bok::With` on `FetchOptions`, and `bok::EnumStr` on its policy enums.
 
 #### Scenario: Missing required request field fails at compile time
 

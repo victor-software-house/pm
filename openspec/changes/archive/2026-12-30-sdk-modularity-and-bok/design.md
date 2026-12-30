@@ -113,11 +113,11 @@ Use [`bok`][bok] `0.0.1` (`default-features = false`) and turn on only the featu
 
 - **Binary-only releases (`publisher = "none"`):** blocks other Rust repos from pinning `pm-core`, `pm-store`, `pm-fetch`, or `pm-sdk` from crates.io.
 
-[tasks]: ../../../tasks.yaml
-[readme]: ../../../README.md
-[copier]: ../../../.copier-answers.yml
-[ver-toml]: ../../../.config/ver.toml
-[presets-rs]: ../../../crates/core/src/projection/presets.rs
-[pm-fetch-tests]: ../../../crates/fetch/tests/it/main.rs
+[tasks]: ../../../../tasks.yaml
+[readme]: ../../../../README.md
+[copier]: ../../../../.copier-answers.yml
+[ver-toml]: ../../../../.config/ver.toml
+[presets-rs]: ../../../../crates/core/src/projection/presets.rs
+[pm-fetch-tests]: ../../../../crates/fetch/tests/it/main.rs
 [bok]: https://github.com/victor-software-house/bok
 [ctl-core]: https://github.com/victor-software-house/ctl-core

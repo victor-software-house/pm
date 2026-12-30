@@ -1,10 +1,10 @@
-# Workspace SDK, feature matrix, and publishing
+# workspace-sdk Specification
 
 ## Purpose
 
 Define the public `pm-sdk` crate, short crate folders, feature matrix checks, and crates.io OpenID Connect (OIDC) release setup.
 
-## ADDED Requirements
+## Requirements
 
 ### Requirement: Short crate folders and public SDK facade
 
@@ -28,8 +28,8 @@ The workspace SHALL place crates at `crates/core` (`pm-core`), `crates/store` (`
 
 ### Requirement: Feature matrix checks
 
-CI SHALL run `check:features` on `pm-core`, `pm-store`, `pm-fetch`, and `pm-sdk`.
-Each crate SHALL build cleanly with `--no-default-features`, each opt-in feature alone, and `--all-features`.
+CI SHALL run `check:features` across the workspace crates (`pm-core`, `pm-store`, `pm-fetch`, `pm-sdk`, and `pm-cli`).
+Each crate SHALL build cleanly with `--no-default-features`, each non-default feature alone, paired feature combinations, and `--all-features`.
 
 #### Scenario: Lean caller builds with no extra backends
 
@@ -38,7 +38,8 @@ Each crate SHALL build cleanly with `--no-default-features`, each opt-in feature
 
 ### Requirement: Crates.io OIDC release setup
 
-`.config/ver.toml` SHALL list `pm-core`, `pm-store`, `pm-fetch`, `pm-sdk`, and `pm-cli` in build order with OIDC trusted publishing and no static token in CI.
+`.config/ver.toml` SHALL configure workspace publishing (`path = "Cargo.toml"` with internal pins for `pm-core`, `pm-store`, `pm-fetch`, and `pm-sdk`).
+`.github/workflows/release.yml` SHALL publish all five crates in order via OIDC trusted publishing with no static token in CI.
 
 #### Scenario: Release workflow publishes via OIDC
 

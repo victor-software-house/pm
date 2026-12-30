@@ -19,7 +19,7 @@ Folder ingest, BLAKE3 hashes, link roots, and garbage collection (GC) SHALL buil
 
 ### Requirement: Build-time derives in pm-store
 
-`pm-store` SHALL use `bok` (`with`, `getters`, `enum-str`) on `StorePaths`, `ProjectionMount`, `StripPrefix`, `GcMode`, `RootPlacement`, and `ArchiveFormat`.
+`pm-store` SHALL use `bok` (`builder`, `with`, `getter`, `enum-str`) on `StorePaths`, `ProjectionMount`, `StoreStatus`, `StripPrefix`, `CommitOutcome`, `GcMode`, and `ArchiveFormat`.
 
 #### Scenario: StorePaths uses fluent updates and getters
 

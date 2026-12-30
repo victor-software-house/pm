@@ -8,28 +8,33 @@ Define generic `Projection` and `LayoutRule` types, built-in presets, `pm.toml`,
 
 ### Requirement: Generic projection registry with built-in presets
 
-`pm-core` SHALL model every target root as a generic `Projection` (`name`, `dir`, optional `resource_prefix`, optional `env_var`, `layout`).
-Built-in presets (`nu`, `kiban`, `skills`, `assets`) SHALL be concrete `Projection` instances, and `pm.toml` SHALL allow custom `[projections.<name>]` definitions.
+`pm-core` SHALL model each root as a `Projection` (`name`, `dir`, optional `resource_prefix`, optional `env_var`, `layout`).
+Built-in presets (`nu`, `kiban`, `skills`, `assets`) SHALL build from `crates/core/src/assets/presets.toml` via `bok::Defaults`, and manifests SHALL allow custom `[projections.<name>]` rows.
 
 #### Scenario: Custom projection works like a built-in preset
 
-- **WHEN** `pm.toml` defines `[projections.schemas]` with `env_var = "SCHEMA_DIRS"` and a package with `projection = "schemas"`
-- **THEN** resolution validates and locks it with the same rules as `nu` or `skills`
+- **WHEN** a manifest adds `[projections.schemas]` with `env_var = "SCHEMA_DIRS"` and a package uses `projection = "schemas"`
+- **THEN** resolution checks and locks it with the same rules as presets built from `presets.toml`
 
 ### Requirement: Strict manifest parsing
 
-`pm-core` SHALL parse `pm.toml` with `deny_unknown_fields`.
-It SHALL reject unknown keys, unknown `projection` names, and invalid mounts.
+`pm-core` SHALL parse manifests with `ctl-input` and `deny_unknown_fields`, with `toml` on by default and `yaml` and `json` opt-in.
+It SHALL reject unknown keys, unknown `projection` names, bad mounts, and sibling manifests in one folder.
 
 #### Scenario: Unknown field in manifest fails
 
-- **WHEN** `pm.toml` has an unknown key under `[packages.foo]`
-- **THEN** parsing fails with a manifest error naming that key
+- **WHEN** a manifest has an unknown key under `[packages.foo]`
+- **THEN** parsing fails with an error naming that key
+
+#### Scenario: TOML works by default while YAML and JSON are opt-in
+
+- **WHEN** a caller links `pm-core` with default features
+- **THEN** TOML manifests parse with line spans and YAML and JSON parsers stay out unless turned on
 
 #### Scenario: Path traversal in mount fails
 
 - **WHEN** a package sets `mount = "../outside"` or an absolute path
-- **THEN** validation fails before any fetch or link runs
+- **THEN** checks fail before any fetch or link runs
 
 ### Requirement: Mount uniqueness per projection
 
@@ -58,3 +63,12 @@ Each row SHALL record `source`, `version`, `projection`, `mount`, `signer` (when
 
 - **WHEN** package `a` contains a `pm.toml` that needs `b`
 - **THEN** `pm.lock` records both `a` and `b`, and version conflicts for one `(projection, mount)` fail closed
+
+### Requirement: Build-time builders and enum codecs in pm-core
+
+`pm-core` SHALL derive `bok::Builder`, `bok::With`, and `bok::EnumStr` (`default-features = false`) on its public config, spec, and enum types.
+
+#### Scenario: Fluent config updates need no mutable setup
+
+- **WHEN** a caller builds `Settings` or `PackageSpec` with `with_*` methods and reads public fields
+- **THEN** values pass checks and write the same output as hand-built structs
