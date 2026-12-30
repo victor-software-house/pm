@@ -7,7 +7,9 @@ style:
   section_order: [queue, horizon, archive]
 active: null
 
-queue:
+queue: []
+horizon: []
+archive:
   - id: PM-003
     title: Modularize pm workspace into SDK facade, opt-in features, bok ergonomics, and crates.io OIDC publishing
     scope: Cargo.toml, crates/*, .config/ver.toml, .copier-answers.yml, openspec/changes/sdk-modularity-and-bok
@@ -17,9 +19,13 @@ queue:
       features verified by check:features, TOML-default multi-format manifests via
       ctl-input, bok 0.0.1 ergonomics and declarative presets, tiny_http and shared
       insta test fixtures, and crates.io OIDC publishing ready for bootstrap.
-    plan: openspec/changes/sdk-modularity-and-bok/proposal.md
-horizon: []
-archive:
+    plan: openspec/changes/archive/2026-12-30-sdk-modularity-and-bok/proposal.md
+    completed: 2026-12-30T00:26:56
+    evidence:
+      - openspec/changes/archive/2026-12-30-sdk-modularity-and-bok/
+      - 'Shipped pm-sdk, opt-in features, bok derives, tiny_http tests, and crates.io OIDC publishing across PRs #35, #37, #38, #39, #32 (v0.1.0), and #45 (v0.1.1) with trustpub_only=true on all five crates.'
+    disposition: completed
+
   - id: PM-002
     title: Adopt ctl-fixture and declarative Rust test checks
     scope: crates/*/tests, .copier-answers.yml
@@ -39,7 +45,7 @@ archive:
       pm resolves, verifies, locks, stores, and symlink-projects Nushell modules,
       rule packs, agent skills, and pinned assets from packslip v1, OCI digests,
       and pinned Git commits without copying files into repositories.
-    plan: openspec/changes/asset-package-manager/proposal.md
+    plan: openspec/changes/archive/2026-12-26-asset-package-manager/proposal.md
     completed: 2026-12-18T18:28:37
     evidence:
       - 'Shipped in stack #16 with declarative ctl-fixture tests and 83.09% line / 75.16% region coverage.'

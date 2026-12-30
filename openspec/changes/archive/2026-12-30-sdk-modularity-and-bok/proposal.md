@@ -50,16 +50,16 @@ This change belongs to [PM-003][tasks].
 3. Users: Rust callers link `pm-sdk` or leaf crates with only the features they need.
    CLI users keep the `pm` command and `pm.lock` format as before.
 
-[readme]: ../../../README.md
-[tasks]: ../../../tasks.yaml
+[readme]: ../../../../README.md
+[tasks]: ../../../../tasks.yaml
 [design]: ./design.md
-[cargo-toml]: ../../../Cargo.toml
-[copier]: ../../../.copier-answers.yml
-[ver-toml]: ../../../.config/ver.toml
-[pm-cli-ws]: ../../../crates/sdk/src/workspace.rs
-[pm-core-toml]: ../../../crates/core/Cargo.toml
-[pm-store-toml]: ../../../crates/store/Cargo.toml
-[pm-fetch-toml]: ../../../crates/fetch/Cargo.toml
-[pm-fetch-tests]: ../../../crates/fetch/tests/it/main.rs
+[cargo-toml]: ../../../../Cargo.toml
+[copier]: ../../../../.copier-answers.yml
+[ver-toml]: ../../../../.config/ver.toml
+[pm-cli-ws]: ../../../../crates/sdk/src/workspace.rs
+[pm-core-toml]: ../../../../crates/core/Cargo.toml
+[pm-store-toml]: ../../../../crates/store/Cargo.toml
+[pm-fetch-toml]: ../../../../crates/fetch/Cargo.toml
+[pm-fetch-tests]: ../../../../crates/fetch/tests/it/main.rs
 [bok]: https://github.com/victor-software-house/bok
 [ctl-core]: https://github.com/victor-software-house/ctl-core

@@ -22,7 +22,7 @@ Tracked as [PM-003][tasks].
 - [x] 2.2 Split `pm-store` codecs into `default = []` with opt-in `tar`, `gzip`, `xz`, `zstd`, `zip`, and `archives`.
   Return `StoreError::UnsupportedArchiveFormat` for disabled formats.
   Verify: `--no-default-features` and single-codec builds pass and disabled formats return a typed error.
-  Evidence (2026-12-27): landed in [PR #37][pr-37]; archive reader helper unified in this PR.
+  Evidence (2026-12-27): landed in [PR #37][pr-37]; archive reader helper unified in [PR #39][pr-39].
 - [x] 2.3 Set `pm-fetch` to `default = []` with opt-in `http`, `packslip`, `tuf-root`, `oci`, `git`, and `all-sources`.
   Forward all leaf features through `pm-sdk` (`default = ["toml"]`, `full`) and auto-discover the matrix in `mise-tasks/check/features.sh`.
   Verify: CI `check:features` passes for `--no-default-features`, each single feature, and `--all-features`.
@@ -45,18 +45,24 @@ Tracked as [PM-003][tasks].
 
 - [x] 4.1 Update `README.md`, `AGENTS.md`, crate-root `//!` docs (`[package.metadata.docs.rs]`), and `.changeset/`.
   Verify: `check:docs`, `rumdl`, `hakkiri`, and `rustdoc` pass in CI.
-  Evidence (2026-12-27): updated in this PR with `mise run check:docs` passing locally.
-- [ ] 4.2 Set `published: true` in [`.copier-answers.yml`][copier] and crates.io OIDC entries in [`.config/ver.toml`][ver-toml].
-  Merge the Version PR, run local `mise run release:bootstrap`, and dispatch `release.yml`.
-  Verify: each crate sets `trustpub_only = true`, CI OIDC publish passes, and signed binary archives ship.
+  Evidence (2026-12-27): landed in [PR #39][pr-39] with `mise run check:docs` passing.
+- [x] 4.2 Set `published: true` in [`.copier-answers.yml`][copier] and OIDC config in [`.config/ver.toml`][ver-toml].
+  Verify: each crate sets `trustpub_only = true`, CI OIDC publish passes, and signed archives ship.
+  Evidence (2026-12-30): enabled in [PR #39][pr-39].
+  Released `v0.1.0` ([PR #32][pr-32], [run 52233002378][run-v010]) and `v0.1.1` ([PR #45][pr-45], [run 52628734082][run-v011]) with `trustpub_only = true` on all five crates.
 
-[tasks]: ../../../tasks.yaml
-[cargo-toml]: ../../../Cargo.toml
-[copier]: ../../../.copier-answers.yml
-[ver-toml]: ../../../.config/ver.toml
-[pm-cli-ws]: ../../../crates/sdk/src/workspace.rs
-[presets-rs]: ../../../crates/core/src/projection/presets.rs
-[pm-fetch-tests]: ../../../crates/fetch/tests/it/main.rs
+[tasks]: ../../../../tasks.yaml
+[cargo-toml]: ../../../../Cargo.toml
+[copier]: ../../../../.copier-answers.yml
+[ver-toml]: ../../../../.config/ver.toml
+[pm-cli-ws]: ../../../../crates/sdk/src/workspace.rs
+[presets-rs]: ../../../../crates/core/src/projection/presets.rs
+[pm-fetch-tests]: ../../../../crates/fetch/tests/it/main.rs
+[pr-32]: https://github.com/victor-software-house/pm/pull/32
 [pr-35]: https://github.com/victor-software-house/pm/pull/35
 [pr-37]: https://github.com/victor-software-house/pm/pull/37
 [pr-38]: https://github.com/victor-software-house/pm/pull/38
+[pr-39]: https://github.com/victor-software-house/pm/pull/39
+[pr-45]: https://github.com/victor-software-house/pm/pull/45
+[run-v010]: https://github.com/victor-software-house/pm/actions/runs/52233002378
+[run-v011]: https://github.com/victor-software-house/pm/actions/runs/52628734082

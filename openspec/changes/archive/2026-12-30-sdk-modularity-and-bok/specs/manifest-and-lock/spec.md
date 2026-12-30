@@ -36,9 +36,9 @@ It SHALL reject unknown keys, unknown `projection` names, bad mounts, and siblin
 
 ### Requirement: Build-time builders and enum codecs in pm-core
 
-`pm-core` SHALL derive `bok::With`, `bok::Getters`, and `bok::EnumStr` (`default-features = false`) on its public config, spec, and enum types.
+`pm-core` SHALL derive `bok::Builder`, `bok::With`, and `bok::EnumStr` (`default-features = false`) on its public config, spec, and enum types.
 
 #### Scenario: Fluent config updates need no mutable setup
 
-- **WHEN** a caller builds `Settings` or `PackageSpec` with `with_*` methods and reads fields via getters
+- **WHEN** a caller builds `Settings` or `PackageSpec` with `with_*` methods and reads public fields
 - **THEN** values pass checks and write the same output as hand-built structs

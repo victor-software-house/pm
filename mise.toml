@@ -28,7 +28,7 @@ locked = true
 
 # mise's mr_boxington option wraps cargo with the tool named mr-boxington.
 # The alias points that name at the downstream mbx release.
-# Only that release reads the compressed objects in the shared R2 cache.
+# Only that release reads and writes zstd-compressed v1 objects in the shared R2 cache.
 [tool_alias]
 mr-boxington = "packslip:victor-software-house/mr-boxington"
 
@@ -41,7 +41,7 @@ rust = [
   # rustfmt's unstable options, and rustdoc as docs.rs builds it.
   { version = "nightly-2026-12-25", profile = "minimal", components = "rustfmt" },
 ]
-mr-boxington = "2.2.1-vsh.1"
+mr-boxington = "2.6.1-vsh.1"
 
 # The shared Rust tasks read their toolchains from here and name none.
 [env]
@@ -54,20 +54,26 @@ CARGO_REGISTRY_GLOBAL_MIN_PUBLISH_AGE = "3 days"
 # The crates.io logins whose crates `mise run update:own` takes past the cooldown.
 CARGO_TRUSTED_OWNERS = "any-victor"
 # The mbx remote cache.
-# A URL a CI step exported for this repository wins.
-# Elsewhere it is the machine's bucket joined with this repository's id.
+# A URL and matching repository namespace exported by CI win.
+# Elsewhere the URL is the machine's bucket URL and the namespace is this
+# repository's id, so keys land under <repo_id>/v1/.
 # Where the machine has no key, the URL renders empty, which mbx reads as no remote.
 #
-# A URL inherited from another repository's environment, or an empty one,
-# does not end with this id, so it never names another prefix.
+# An environment inherited from another repository has a different repository
+# id prefix in MBX_REMOTE_NAMESPACE, so it never reuses another repo's cache.
 # The line-ending backslashes join the parts into one value.
 MBX_REMOTE_URL = """\
+  {% set ns = env.MBX_REMOTE_NAMESPACE | default(value="") %}\
   {% set url = env.MBX_REMOTE_URL | default(value="") %}\
   {% set bucket = env.MBX_CACHE_BUCKET_URL | default(value="") | trim_end(pat="/") %}\
-  {% if url | split(pat="/") | last == "1482782182" %}{{ url }}\
-  {% elif bucket %}{{ bucket }}/1482782182\
+  {% if ns | split(pat="/") | first == "1482782182" and url %}{{ url }}\
+  {% elif bucket %}{{ bucket }}\
   {% endif %}"""
-MBX_REMOTE_NAMESPACE = "{{ env.MBX_REMOTE_NAMESPACE | default(value='v1') }}"
+MBX_REMOTE_NAMESPACE = """\
+  {% set ns = env.MBX_REMOTE_NAMESPACE | default(value="") %}\
+  {% if ns | split(pat="/") | first == "1482782182" %}{{ ns }}\
+  {% else %}1482782182\
+  {% endif %}"""
 MBX_SUMMARY = "off"
 MBX_SAVINGS = "off"
 # specs:budget reads the word budget of each file kind from here.
