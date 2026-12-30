@@ -4,4 +4,4 @@ expression: plain
 ---
 error[pm.store.missing_home]: cannot locate store directories: HOME is not set
  │
- ╰ help: set `HOME`, `XDG_DATA_HOME`, or `PM_STORE_DIR`
+ ╰ help: set `HOME`, or set `XDG_CONFIG_HOME`, `XDG_DATA_HOME` (or `PM_STORE_DIR`), and `XDG_STATE_HOME` (or `PM_STATE_DIR`)

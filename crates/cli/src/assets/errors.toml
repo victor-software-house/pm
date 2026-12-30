@@ -1,0 +1,188 @@
+# Error codes and help text for pm.
+
+[core_manifest_parse]
+code = "pm.core.manifest_parse"
+help = "fix the TOML syntax in pm.toml"
+
+[core_manifest_input]
+code = "pm.core.manifest_input"
+help = "fix the reported fields in pm.toml"
+
+[core_toml_encode]
+code = "pm.core.toml_encode"
+
+[core_lockfile_parse]
+code = "pm.core.lockfile_parse"
+help = "run `pm lock` to regenerate pm.lock"
+
+[core_unsupported_lock_version]
+code = "pm.core.unsupported_lock_version"
+help = "upgrade pm or regenerate pm.lock with `pm lock`"
+
+[core_invalid_projection]
+code = "pm.core.invalid_projection"
+help = "check the [projections.<name>] table in pm.toml"
+
+[core_duplicate_projection_dir]
+code = "pm.core.duplicate_projection_dir"
+help = "assign a distinct directory to each projection in pm.toml"
+
+[core_unknown_projection]
+code = "pm.core.unknown_projection"
+help = "use a built-in preset (nu, kiban, skills, assets) or declare [projections.<name>]"
+
+[core_invalid_package_key]
+code = "pm.core.invalid_package_key"
+help = "use ASCII letters, digits, hyphens, or underscores for [packages.<key>]"
+
+[core_invalid_relative_path]
+code = "pm.core.invalid_relative_path"
+help = "use a clean relative path without `..` or leading `/`"
+
+[core_invalid_source]
+code = "pm.core.invalid_source"
+help = "use a `packslip:`, `oci:`, or `git:` source URI"
+
+[core_invalid_pin]
+code = "pm.core.invalid_pin"
+help = "pin a version, commit SHA, or OCI digest in pm.toml"
+
+[core_invalid_digest]
+code = "pm.core.invalid_digest"
+help = "run `pm lock` to recompute lockfile digests"
+
+[core_mount_conflict]
+code = "pm.core.mount_conflict"
+help = "set distinct `mount` paths for packages sharing a projection"
+
+[core_nested_conflict]
+code = "pm.core.nested_conflict"
+help = "align the conflicting package pins in pm.toml"
+
+[core_dependency_cycle]
+code = "pm.core.dependency_cycle"
+help = "break the cycle between nested pm.toml manifests"
+
+[core_invalid_mirror]
+code = "pm.core.invalid_mirror"
+help = "check [settings.mirrors] URL prefixes in pm.toml"
+
+[store_io]
+code = "pm.store.io"
+help = "check filesystem permissions for the pm store directory"
+
+[store_lock]
+code = "pm.store.lock"
+help = "retry once any other pm process finishes"
+
+[store_unsafe_archive]
+code = "pm.store.unsafe_archive"
+help = "reject untrusted archives containing symlinks or path traversal"
+
+[store_invalid_archive]
+code = "pm.store.invalid_archive"
+help = "verify the upstream archive is complete and not corrupted"
+
+[store_unsupported_archive]
+code = "pm.store.unsupported_archive"
+help = "rebuild pm with the required archive codec feature enabled"
+
+[store_archive_limit]
+code = "pm.store.archive_limit"
+help = "publish a smaller asset archive or split it across packages"
+
+[store_unsupported_entry]
+code = "pm.store.unsupported_entry"
+help = "remove special files from the packaged tree"
+
+[store_layout_violation]
+code = "pm.store.layout_violation"
+help = "check the projection layout rules or set `subpath` / `strip_prefix`"
+
+[store_tree_not_found]
+code = "pm.store.tree_not_found"
+help = "run `pm sync` online to repopulate the local store"
+
+[store_hash_mismatch]
+code = "pm.store.hash_mismatch"
+help = "run `pm verify` and `pm sync` to restore tampered store entries"
+
+[store_missing_home]
+code = "pm.store.missing_home"
+help = "set `HOME`, or set `XDG_CONFIG_HOME`, `XDG_DATA_HOME` (or `PM_STORE_DIR`), and `XDG_STATE_HOME` (or `PM_STATE_DIR`)"
+
+[store_invalid_projection_path]
+code = "pm.store.invalid_projection_path"
+help = "check the projection directory and mount paths in pm.toml"
+
+[fetch_http]
+code = "pm.fetch.http"
+help = "check network connectivity, proxy settings, and mirror configuration"
+
+[fetch_http_status]
+code = "pm.fetch.http_status"
+help = "verify the upstream URL, release tag, and authentication token"
+
+[fetch_response_too_large]
+code = "pm.fetch.response_too_large"
+help = "confirm the upstream URL points to the expected asset"
+
+[fetch_trust_root]
+code = "pm.fetch.trust_root"
+help = "retry online so pm can refresh the Sigstore TUF trust root"
+
+[fetch_packslip_verify]
+code = "pm.fetch.packslip_verify"
+help = "verify the release's packslip.sigstore.json attestation"
+
+[fetch_signer_policy]
+code = "pm.fetch.signer_policy"
+help = "verify the pinned `fingerprint` or `pubkey` in pm.toml"
+
+[fetch_release_list]
+code = "pm.fetch.release_list"
+help = "check the version exists and is not yanked in the signed release list"
+
+[fetch_resource_not_found]
+code = "pm.fetch.resource_not_found"
+help = "check the `resource` name declared in the upstream packslip"
+
+[fetch_exec_refused]
+code = "pm.fetch.exec_refused"
+help = "select a non-executable asset resource instead"
+
+[fetch_no_matching_artifact]
+code = "pm.fetch.no_matching_artifact"
+help = "check the packslip archive entries for this resource"
+
+[fetch_digest_mismatch]
+code = "pm.fetch.digest_mismatch"
+help = "retry the download or verify the upstream release was not altered"
+
+[fetch_size_mismatch]
+code = "pm.fetch.size_mismatch"
+help = "retry the download or verify the upstream release was not altered"
+
+[fetch_oci_unpinned]
+code = "pm.fetch.oci_unpinned"
+help = "run `pm lock` or pin `@sha256:<digest>` in pm.toml"
+
+[fetch_oci_protocol]
+code = "pm.fetch.oci_protocol"
+help = "check registry credentials and OCI artifact media types"
+
+[fetch_git_unpinned]
+code = "pm.fetch.git_unpinned"
+help = "run `pm lock` or pin a 40-hex commit SHA in pm.toml"
+
+[fetch_git_command]
+code = "pm.fetch.git_command"
+help = "verify the git repository URL, ref, and credentials"
+
+[fetch_backend_disabled]
+code = "pm.fetch.backend_disabled"
+help = "rebuild pm with the requested source backend feature enabled"
+
+[fetch_io]
+code = "pm.fetch.io"
+help = "check filesystem permissions and disk space"

@@ -2630,6 +2630,7 @@ name = "pm-cli"
 version = "0.1.2"
 dependencies = [
  "anyhow",
+ "bok",
  "clap",
  "ctl-core",
  "ctl-fixture",

@@ -67,6 +67,7 @@ impl<'suite> TestEnv<'suite> {
             .env_remove("PM_GLOBAL")
             .env_remove("PM_FORMAT")
             .env_remove("NU_VERSION")
+            .env_remove("GITHUB_ACTIONS")
             .output()
     }
 
